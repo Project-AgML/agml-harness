@@ -236,17 +236,128 @@ def kb_summary(k, calls: int) -> dict:
     return out
 
 
+# Stages page: each item's path through the harness flow, one label per stage, drawn as a flow chart coloured by
+# outcome. Rule labels are facts read from the trace (no model). A run folder may also hold `turn_labels.jsonl`
+# (lines {"item_id", "stage", "label", "reason"}, stage one of LABEL_STAGES), written by a labelling model; those
+# labels replace the rule label for that stage and their reason is shown with the trace.
+LABEL_STAGES = ("first look", "decision", "result")
+TURN_LABELS = "turn_labels.jsonl"
+CODE_ERROR = re.compile(r"(^|\n)error: ")
+
+
+def _final_text(trace: list) -> str:
+    return next((s.get("text") for s in reversed(trace) if s.get("role") == "assistant" and (s.get("text") or "").strip()), "")
+
+
+def item_stages(rec: dict) -> dict:
+    """Rule labels for one traces.jsonl record: {"first look", "decision", "result", "changed"}.
+    first look: whether the flow offered a check after the first answer, and whether that answer was healthy.
+    decision: which tools the model called (or kept healthy / no call). result: what came back and whether the model
+    reused it (retrieve: text shown and used, as in source_use; run_python: images, text, or an error).
+    changed: the final answer differs from the first answer (None when there was no check)."""
+    trace = rec.get("trace") or []
+    first = rec.get("first_answer")
+    calls = [c.get("name") for s in trace if s.get("role") == "assistant" for c in s.get("tool_calls") or []]
+    real = [c for c in sorted(TOOL_NAMES) if c in calls]
+    if first is None:
+        look = "no check (look only)"
+    else:
+        look = "healthy first answer" if rec.get("healthy_first") else "first answer"
+    if first is None and not calls:
+        decision = "no check"
+    elif not calls:
+        decision = "kept healthy" if rec.get("healthy_first") else "no tool call"
+    elif not real:
+        decision = INVALID_CALL
+    else:
+        decision = " + ".join(real)
+    parts = []
+    results = [s for s in trace if s.get("role") == "tool"]
+    if any(s.get("name") == "retrieve" for s in results):
+        shown, used = source_use(trace)
+        parts.append("text used" if used else "text shown, not used" if shown else "nothing found")
+    code = [s for s in results if s.get("name") == "run_python"]
+    if code:
+        errs = sum(bool(CODE_ERROR.search(str(s.get("result", "")))) for s in code)
+        parts.append("code error" if errs == len(code) else "code images" if any(s.get("images") for s in code)
+                     else "code text only")
+    if not parts:
+        parts.append("tool error" if results else "no tool result")
+    changed = None if first is None else _norm(first) != _norm(_final_text(trace) or first)
+    return {"first look": look, "decision": decision, "result": " + ".join(parts), "changed": changed}
+
+
+def outcome(score: float, base: float | None = None, changed: bool | None = None) -> str:
+    """Outcome label. With a baseline score: against the baseline (fixed = baseline wrong, harness right). Without:
+    within the run, whether the check changed the answer and whether the final answer is right."""
+    right = score >= 0.5
+    if base is not None and base == base:
+        b = base >= 0.5
+        return "stayed right" if b and right else "fixed" if right else "broken" if b else "stayed wrong"
+    kind = "no check" if changed is None else "changed" if changed else "kept"
+    return f"{kind} · {'right' if right else 'wrong'}"
+
+
+OUTCOME_COLOURS = {"stayed right": "#3f8f5a", "fixed": "#2f6fb5", "broken": "#c2532f", "stayed wrong": "#9aa39d",
+                   "kept · right": "#3f8f5a", "changed · right": "#2f6fb5", "changed · wrong": "#c2532f",
+                   "kept · wrong": "#9aa39d", "no check · right": "#8fbf9c", "no check · wrong": "#c9cfcb"}
+
+
+def read_turn_labels(run_dir: Path) -> dict[tuple[str, str], dict]:
+    """(item_id, stage) -> {"label", "reason"} from the run's turn_labels.jsonl (empty if none; the last line wins)."""
+    f = Path(run_dir) / TURN_LABELS
+    out = {}
+    if f.exists():
+        for line in open(f):
+            if line.strip():
+                r = json.loads(line)
+                if r.get("stage") in LABEL_STAGES and r.get("label"):
+                    out[(str(r["item_id"]), r["stage"])] = {"label": r["label"], "reason": r.get("reason", "")}
+    return out
+
+
+def trace_stages(path: Path) -> dict[str, dict]:
+    """item_id -> item_stages for a whole run (slow once, then cached)."""
+    def build():
+        idx = trace_index(path)
+        out = {}
+        with open(path, "rb") as f:
+            for i, e in sorted(idx.items(), key=lambda kv: kv[1]["offset"]):
+                f.seek(e["offset"])
+                out[i] = item_stages(json.loads(f.read(e["length"])))
+        return out
+    return _cached(Path(path), "stages", build)
+
+
+def sankey_links(rows: list[dict], stages: list[str], colour_by: str = "outcome") -> tuple[list[str], list[tuple]]:
+    """Nodes ("stage: label") and links (source index, target index, count, colour key) between consecutive stages,
+    one link per (source, target, colour key)."""
+    nodes, links = [], {}
+    pos = lambda n: nodes.index(n) if n in nodes else (nodes.append(n) or len(nodes) - 1)
+    for st_ in stages:
+        for r in rows:
+            pos(f"{st_}: {r[st_]}")
+    for a, b in zip(stages, stages[1:]):
+        for r in rows:
+            k = (pos(f"{a}: {r[a]}"), pos(f"{b}: {r[b]}"), r[colour_by])
+            links[k] = links.get(k, 0) + 1
+    return nodes, [(s, t, n, c) for (s, t, c), n in links.items()]
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="View harness tool use and traces.")
     p.add_argument("--runs", nargs="+", required=True, help="Harness run dir(s) (or folders of runs).")
     p.add_argument("--baseline", nargs="*", default=[], help="agbench run dir(s) to compare against (e.g. the no-tools run).")
     p.add_argument("--data-dir", help="Folder with base-data/, if images live elsewhere than when the runs were made.")
+    p.add_argument("--kb", help="Local knowledge base folder (kb/) for the KB contents page.")
     p.add_argument("--port", type=int, default=8503)
     a = p.parse_args()
     cmd = [sys.executable, "-m", "streamlit", "run", __file__, "--server.port", str(a.port), "--",
            "--runs", *[str(Path(r).resolve()) for r in a.runs + a.baseline]]
     if a.data_dir:
         cmd += ["--data-dir", str(Path(a.data_dir).resolve())]
+    if a.kb:
+        cmd += ["--kb", str(Path(a.kb).resolve())]
     subprocess.run(cmd)
 
 
@@ -263,6 +374,7 @@ def app() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", nargs="+", required=True)
     parser.add_argument("--data-dir", default=None)
+    parser.add_argument("--kb", default=None)
     args, _ = parser.parse_known_args()
     split = st.sidebar.radio("Split tables by", ["ag task", "cv task"], help="Agricultural task (disease, pest/damage, "
                              "species, quality/maturity, ...) or computer-vision task (format: open-ended, multiple choice, ...)")
@@ -518,6 +630,69 @@ def app() -> None:
                 st.caption("Text")
                 st.text(s["text"][:2000])
 
+    def show_items(run_dir: str, v: pd.DataFrame, key: tuple, stage_rows: dict | None = None):
+        """Items of `v` with images, answers, sources and trace; 10 at first, 10 more per "Load more" (reset when `key`
+        changes). Only the shown items' traces are read from disk. stage_rows: item_id -> stage labels to show."""
+        stage_rows = stage_rows or {}
+        model_labels = read_turn_labels(Path(run_dir)) if stage_rows else {}
+        items = {it["item_id"]: it for it in read_jsonl(Path(run_dir) / "items.jsonl")}
+        base_recs = {r["name"]: frame(r["dir"]).set_index("item_id") for r in baselines if len(frame(r["dir"]))}
+        # Show 10 items, 10 more per "Load more"; the count resets when a filter changes. Only the shown items'
+        # traces are read from disk.
+        key = ("shown", run_dir, *key)
+        if st.session_state.get("shown_key") != key:
+            st.session_state.shown_key, st.session_state.n_shown = key, PAGE
+        n_shown = min(st.session_state.n_shown, len(v))
+        st.caption(f"{len(v)} items · showing {n_shown}")
+        idx = trace_index(Path(run_dir) / "traces.jsonl")
+        shown_rows = v.iloc[:n_shown]
+        traces = dict(zip(shown_rows.item_id, read_traces(Path(run_dir) / "traces.jsonl",
+                                                          [idx[i] for i in shown_rows.item_id if i in idx])))
+        for _, r in shown_rows.iterrows():
+            r = dict(r)
+            r["trace"] = traces.get(r["item_id"])
+            r["sources_shown"], r["sources_used"] = source_use(r["trace"]) if isinstance(r["trace"], list) else ([], [])
+            it = items.get(r["item_id"], {})
+            with st.container(border=True):
+                a, b = st.columns([1, 2])
+                with a:
+                    for img in list(filter(None, map(image_path, (it.get("images") or [])[:2]))):
+                        st.image(Image.open(img).convert("RGB"), width="stretch")
+                with b:
+                    st.markdown(f"**{'✅' if r['score'] >= 0.5 else '❌'}** `{r['item_id']}` · {r['dataset']} · {r['cv']} · "
+                                f"ag task: {r['ag_task']} · {int(r['n_tool_calls'])} tool calls, {r['tool_s']:.1f}s")
+                    if r.get("sources_shown"):
+                        st.caption("Sources shown: " + ", ".join(f"**{x}**" if x in r["sources_used"] else x
+                                                                 for x in r["sources_shown"]) + " (bold: used)")
+                    if it.get("prompt"):
+                        with st.expander("Prompt"):
+                            st.text(it["prompt"][:3000])
+                    st.markdown(f"**Answer:** {r['answer'] or '_(empty)_'}  \n**Ground truth:** {r['gt']}")
+                    if r["item_id"] in stage_rows:
+                        s_ = stage_rows[r["item_id"]]
+                        st.caption("Stages: " + " → ".join(f"{k}: **{s_[k]}**" for k in (*LABEL_STAGES, "outcome") if k in s_))
+                        for k in LABEL_STAGES:
+                            if (lab := model_labels.get((str(r["item_id"]), k))) and lab.get("reason"):
+                                st.caption(f"{k} (model label): {lab['reason']}")
+                    if isinstance(r.get("trace"), list) and (srcs := source_list(r["trace"])):
+                        used = [x for x in srcs if x["used"]]
+                        st.markdown("**Sources used:** " + ("; ".join(f"[{x['source']}] [{x['title'] or x['url']}]({x['url']})"
+                                                                     for x in used) or "_none (text shown but not reused)_"))
+                        with st.expander(f"All sources shown ({len(srcs)})"):
+                            st.dataframe(pd.DataFrame(srcs), hide_index=True, width="stretch")
+                    for n, br in base_recs.items():
+                        if r["item_id"] in br.index:
+                            x = br.loc[r["item_id"]]
+                            st.caption(f"{n}: {'✅' if x['score'] >= 0.5 else '❌'} {str(x['answer'])[:300]}")
+                    if isinstance(r.get("trace"), list):
+                        with st.expander(f"Trace ({int(r['n_tool_calls'])} tool calls: "
+                                         f"{', '.join(sorted({t if t in TOOL_NAMES else INVALID_CALL for t in r['tools_used']})) or 'none'})"):
+                            show_trace(r["trace"])
+        if n_shown < len(v) and st.button(f"Load {min(PAGE, len(v) - n_shown)} more"):
+            st.session_state.n_shown += PAGE
+            st.rerun()
+
+
     def page_traces():
         st.title("Traces")
         if not harness:
@@ -568,59 +743,216 @@ def app() -> None:
         if src != "all":
             shown = with_sources(run_dir).set_index("item_id").sources_shown
             v = v[v.item_id.map(lambda i: src in shown.get(i, []))]
-        items = {it["item_id"]: it for it in read_jsonl(Path(run_dir) / "items.jsonl")}
-        base_recs = {r["name"]: frame(r["dir"]).set_index("item_id") for r in baselines if len(frame(r["dir"]))}
-        # Show 10 items, 10 more per "Load more"; the count resets when a filter changes. Only the shown items'
-        # traces are read from disk.
-        key = ("shown", run_dir, dataset, fmt, which, tools, st.session_state.get("vs_base"), src)
-        if st.session_state.get("shown_key") != key:
-            st.session_state.shown_key, st.session_state.n_shown = key, PAGE
-        n_shown = min(st.session_state.n_shown, len(v))
-        st.caption(f"{len(v)} items · showing {n_shown}")
-        idx = trace_index(Path(run_dir) / "traces.jsonl")
-        shown_rows = v.iloc[:n_shown]
-        traces = dict(zip(shown_rows.item_id, read_traces(Path(run_dir) / "traces.jsonl",
-                                                          [idx[i] for i in shown_rows.item_id if i in idx])))
-        for _, r in shown_rows.iterrows():
-            r = dict(r)
-            r["trace"] = traces.get(r["item_id"])
-            r["sources_shown"], r["sources_used"] = source_use(r["trace"]) if isinstance(r["trace"], list) else ([], [])
-            it = items.get(r["item_id"], {})
-            with st.container(border=True):
-                a, b = st.columns([1, 2])
-                with a:
-                    for img in list(filter(None, map(image_path, (it.get("images") or [])[:2]))):
-                        st.image(Image.open(img).convert("RGB"), width="stretch")
-                with b:
-                    st.markdown(f"**{'✅' if r['score'] >= 0.5 else '❌'}** `{r['item_id']}` · {r['dataset']} · {r['cv']} · "
-                                f"ag task: {r['ag_task']} · {int(r['n_tool_calls'])} tool calls, {r['tool_s']:.1f}s")
-                    if r.get("sources_shown"):
-                        st.caption("Sources shown: " + ", ".join(f"**{x}**" if x in r["sources_used"] else x
-                                                                 for x in r["sources_shown"]) + " (bold: used)")
-                    if it.get("prompt"):
-                        with st.expander("Prompt"):
-                            st.text(it["prompt"][:3000])
-                    st.markdown(f"**Answer:** {r['answer'] or '_(empty)_'}  \n**Ground truth:** {r['gt']}")
-                    if isinstance(r.get("trace"), list) and (srcs := source_list(r["trace"])):
-                        used = [x for x in srcs if x["used"]]
-                        st.markdown("**Sources used:** " + ("; ".join(f"[{x['source']}] [{x['title'] or x['url']}]({x['url']})"
-                                                                     for x in used) or "_none (text shown but not reused)_"))
-                        with st.expander(f"All sources shown ({len(srcs)})"):
-                            st.dataframe(pd.DataFrame(srcs), hide_index=True, width="stretch")
-                    for n, br in base_recs.items():
-                        if r["item_id"] in br.index:
-                            x = br.loc[r["item_id"]]
-                            st.caption(f"{n}: {'✅' if x['score'] >= 0.5 else '❌'} {str(x['answer'])[:300]}")
-                    if isinstance(r.get("trace"), list):
-                        with st.expander(f"Trace ({int(r['n_tool_calls'])} tool calls: "
-                                         f"{', '.join(sorted({t if t in TOOL_NAMES else INVALID_CALL for t in r['tools_used']})) or 'none'})"):
-                            show_trace(r["trace"])
-        if n_shown < len(v) and st.button(f"Load {min(PAGE, len(v) - n_shown)} more"):
-            st.session_state.n_shown += PAGE
-            st.rerun()
+        show_items(run_dir, v, ("traces", dataset, fmt, which, tools, st.session_state.get("vs_base"), src))
 
-    st.navigation([st.Page(page_traces, title="Traces", default=True), st.Page(page_usage, title="Tool use"),
-                   st.Page(page_sources, title="Sources"), st.Page(page_kb, title="Knowledge base")]).run()
+    def page_stages():
+        import plotly.graph_objects as go
+
+        st.title("Stages")
+        if not harness:
+            st.info(f"No harness runs (with traces.jsonl) under {args.runs}.")
+            return
+        st.caption("Each item's path through the harness: first look → decision → result → outcome, one label per "
+                   "stage. Rule labels are read from the trace. A run folder with turn_labels.jsonl (from a labelling "
+                   "model) replaces them for the stages it covers. Bands are coloured by outcome.")
+        names = {f"{r['name']} · {Path(r['dir']).name}": r["dir"] for r in harness}
+        bs = base_scores()
+        c1, c2, c3 = st.columns([3, 2, 2])
+        run_dir = names[c1.selectbox("Run", list(names), key="stg_run")]
+        modes = ([f"vs baseline ({bs.columns[0]})"] if len(bs.columns) else []) + ["within run (did the check change it)"]
+        mode = c2.selectbox("Outcome", modes, key="stg_mode",
+                            help="vs baseline: fixed = baseline wrong, this run right; broken = the reverse. Within run: "
+                                 "whether the final answer differs from the first answer, and whether it is right.")
+        p = frame(run_dir)
+        grp = c3.selectbox(split, ["all", *sorted(p[by].dropna().unique())], key="stg_grp")
+        if grp != "all":
+            p = p[p[by] == grp]
+        stages = trace_stages(Path(run_dir) / "traces.jsonl")
+        labels = read_turn_labels(Path(run_dir))
+        base = bs.iloc[:, 0] if mode.startswith("vs baseline") else None
+        rows = []
+        for r in p[["item_id", "score", "ag_task", "cv"]].to_dict("records"):
+            s = stages.get(r["item_id"])
+            if s is None or base is not None and r["item_id"] not in base.index:  # vs baseline: shared items only
+                continue
+            row = {"item_id": r["item_id"], "score": r["score"], "ag_task": r["ag_task"], "cv": r["cv"]}
+            for k in LABEL_STAGES:
+                row[k] = labels.get((str(r["item_id"]), k), {}).get("label") or s[k]
+            row["outcome"] = outcome(r["score"], base.get(r["item_id"]) if base is not None else None, s["changed"])
+            rows.append(row)
+        if not rows:
+            st.info("No items with traces here.")
+            return
+        d = pd.DataFrame(rows)
+        st.caption(f"{len(d):,} items · model labels: {'yes' if labels else 'none (rule labels only)'}")
+        flow = [*LABEL_STAGES, "outcome"]
+        nodes, links = sankey_links(rows, flow)
+        counts = {n: sum(1 for r in rows if f"{n.split(': ', 1)[0]}: {r[n.split(': ', 1)[0]]}" == n) for n in nodes}
+        hexa = lambda c, a: f"rgba({int(c[1:3], 16)},{int(c[3:5], 16)},{int(c[5:7], 16)},{a})"
+        fig = go.Figure(go.Sankey(
+            arrangement="snap",
+            node=dict(label=[f"{n.split(': ', 1)[1]} ({counts[n]:,})" for n in nodes], pad=14, thickness=14,
+                      color=[OUTCOME_COLOURS.get(n.split(": ", 1)[1], "#1f6f5c") for n in nodes],
+                      customdata=[n.split(": ", 1)[0] for n in nodes],
+                      hovertemplate="%{customdata}: %{label}<extra></extra>"),
+            link=dict(source=[l[0] for l in links], target=[l[1] for l in links], value=[l[2] for l in links],
+                      color=[hexa(OUTCOME_COLOURS.get(l[3], "#9aa39d"), 0.45) for l in links],
+                      customdata=[l[3] for l in links],
+                      hovertemplate="%{source.label} → %{target.label}<br>%{customdata}: %{value:,}<extra></extra>")))
+        fig.update_layout(height=560, margin=dict(l=10, r=10, t=30, b=10), font=dict(size=12),
+                          annotations=[dict(x=i / (len(flow) - 1), y=1.06, xref="paper", yref="paper", text=f"<b>{s}</b>",
+                                            showarrow=False, xanchor=["left", "center", "center", "right"][i])
+                                       for i, s in enumerate(flow)])
+        st.plotly_chart(fig, width="stretch")
+
+        st.markdown("**Categories** (per stage: items, score, and outcome counts)")
+        outs = sorted(d.outcome.unique(), key=lambda o: list(OUTCOME_COLOURS).index(o) if o in OUTCOME_COLOURS else 99)
+        tab = []
+        for k in LABEL_STAGES:
+            for lab, g in d.groupby(k):
+                row = {"stage": k, "label": lab, "items": len(g), "% of items": round(len(g) / len(d) * 100, 1),
+                       "score (%)": round(g.score.mean() * 100, 1)}
+                row.update({o: int((g.outcome == o).sum()) for o in outs})
+                if "fixed" in outs or "broken" in outs:
+                    row["net (fixed − broken)"] = row.get("fixed", 0) - row.get("broken", 0)
+                if "changed · right" in outs or "changed · wrong" in outs:
+                    row["changed: right − wrong"] = row.get("changed · right", 0) - row.get("changed · wrong", 0)
+                tab.append(row)
+        st.dataframe(pd.DataFrame(tab), hide_index=True, width="stretch")
+        st.markdown(f"**By {split}** (one stage's labels × {split}; cells: items, or net fixed − broken)")
+        c4, c5 = st.columns(2)
+        stg = c4.selectbox("Stage", LABEL_STAGES, key="stg_by_stage")
+        val = c5.selectbox("Cells", ["items", "net (fixed − broken)", "score (%)"] if "fixed" in outs or "broken" in outs
+                           else ["items", "score (%)"], key="stg_by_val")
+        g = d.groupby([by, stg])
+        piv = (g.size() if val == "items" else (g.score.mean() * 100).round(1) if val == "score (%)"
+               else g.outcome.agg(lambda o: int((o == "fixed").sum() - (o == "broken").sum()))).unstack(fill_value=0)
+        st.dataframe(piv, width="stretch")
+
+        st.markdown("**Items in a category**")
+        c6, c7, c8 = st.columns([1, 2, 2])
+        k = c6.selectbox("Stage", flow, key="stg_pick_stage")
+        lab = c7.selectbox("Label", sorted(d[k].unique()), key="stg_pick_label")
+        o = c8.selectbox("Outcome", ["all", *outs], key="stg_pick_out")
+        sel = d[(d[k] == lab) & ((d.outcome == o) if o != "all" else True)]
+        v = frame(run_dir).set_index("item_id").loc[sel.item_id].reset_index()
+        show_items(run_dir, v, ("stages", grp, mode, k, lab, o), stage_rows=d.set_index("item_id").to_dict("index"))
+
+    def page_kb_contents():
+        from agml_agent import kb_view
+
+        st.title("KB contents")
+        if not args.kb or not (Path(args.kb) / "kb.sqlite").exists():
+            st.info("Start the viewer with --kb <knowledge base folder> (e.g. --kb kb) to see the knowledge base.")
+            return
+        root = Path(args.kb)
+        st.caption(f"{root} (read-only). Pages are cut at every heading; sections over ~1,500 characters are cut again at "
+                   "paragraph breaks; pieces under 80 characters, reference lists, credits and site navigation are "
+                   "dropped. Kind comes from the heading: symptom (symptoms, identification, damage, description), "
+                   "life_cycle, management, or other.")
+        st.subheader("Sites")
+        st.dataframe(pd.DataFrame(kb_view.site_overview(root)), hide_index=True, width="stretch")
+
+        st.subheader("How it is split")
+        stats_key = "kb_stats_on"
+        if not st.session_state.get(stats_key) and not st.button(
+                "Scan all sections and names (a few minutes the first time, then saved)"):
+            st.caption("Sections by site and kind, section lengths, and the names table by source need one full scan.")
+        else:
+            st.session_state[stats_key] = True
+            with st.spinner("Scanning sections..."):
+                ss = _cached(root / "kb.sqlite", "kbsections", lambda: kb_view.section_stats(root))
+            k = pd.DataFrame(ss["by_kind"])
+            st.markdown("**Sections by site and kind**")
+            piv = k.pivot_table(index="site", columns="kind", values="sections", aggfunc="sum", fill_value=0)
+            piv["all"] = piv.sum(axis=1)
+            st.dataframe(piv.sort_values("all", ascending=False), width="stretch")
+            with st.expander("Pages and mean section length by site and kind"):
+                st.dataframe(k, hide_index=True, width="stretch")
+            st.markdown("**Section length** (characters, sections per site)")
+            ln = pd.DataFrame(ss["lengths"]).pivot_table(index="chars", columns="site", values="sections", fill_value=0)
+            order = [kb_view.length_bin(lo) for lo in kb_view.LENGTH_BINS]
+            st.bar_chart(ln.reindex([o for o in order if o in ln.index]))
+            with st.spinner("Scanning names..."):
+                ns = pd.DataFrame(_cached(root / "names.sqlite", "kbnames", lambda: kb_view.names_stats(root)))
+            st.markdown("**Names table** (rows by source and kind; English = common names in English)")
+            st.dataframe(ns.pivot_table(index=["source", "kind", "language"], values="names", aggfunc="sum"),
+                         width="stretch")
+            with st.expander("By kingdom"):
+                st.dataframe(ns.pivot_table(index="source", columns="kingdom", values="names", aggfunc="sum",
+                                            fill_value=0), width="stretch")
+
+        st.subheader("Browse a page")
+        sites = {r["site"]: r["key"] for r in kb_view.site_overview(root)}
+        c1, c2 = st.columns([3, 1])
+        q = c1.text_input("Page title contains", key="kb_q", placeholder="e.g. early blight")
+        site = c2.selectbox("Site", ["all", *sites], key="kb_site")
+        pages = kb_view.find_pages(root, q, "" if site == "all" else sites[site])
+        if q and not pages:
+            st.caption("No page title contains that phrase.")
+        if pages:
+            st.dataframe(pd.DataFrame(pages), hide_index=True, width="stretch")
+            pick = st.selectbox("Page", range(len(pages)), key="kb_page",
+                                format_func=lambda i: f"{pages[i]['title']} · {pages[i]['site']}")
+            secs = kb_view.page_sections(root, pages[pick]["title"], pages[pick]["url"])
+            st.caption(f"{len(secs)} sections · {pages[pick]['url']}")
+            for x in secs:
+                with st.expander(f"{x['heading']} · {x['kind']} · {x['chars']} chars"):
+                    st.text(x["text"])
+
+        st.subheader("Lookup tester")
+        st.caption("What the retrieve tool returns with --kb-only, through the harness's own code. Candidates are "
+                   "looked up as the model names them; with --check-options the harness also adds the multiple-choice "
+                   "options, so list those too to reproduce a call.")
+        c1, c2, c3, c4 = st.columns([3, 1, 1, 1])
+        cands = c1.text_input("Candidates (comma-separated)", key="kb_cands", placeholder="early blight, target spot")
+        crop = c2.text_input("Crop", key="kb_crop", placeholder="tomato")
+        task = c3.selectbox("Task", ["", "disease", "pest", "species", "quality"], key="kb_task")
+        level = c4.selectbox("--clean-text", [2, 1, 0], key="kb_clean", format_func=lambda v: f"{v} (runs)" if v == 2 else str(v),
+                             help="How the retrieved text is cleaned and ordered (what is searched does not change).  \n"
+                                  "**0**: raw; sources take turns (first excerpt of each, then second...).  \n"
+                                  "**1**: per candidate, appearance text first (symptoms, damage), then identification, "
+                                  "then taxonomy; text naming the crop first. Drops disambiguation pages, site "
+                                  "boilerplate, Wikipedia pages about something else (\"rust\" → iron corrosion), and "
+                                  "USDA grades unless the task is quality.  \n"
+                                  "**2** (runs): level 1, plus Wikipedia's Symptoms/Description sections instead of only "
+                                  "the opening; taxonomy as one names line (scientific name, common names, synonyms); "
+                                  "EPPO/GBIF/Catalogue of Life names for a disease's common name hidden unless the text "
+                                  "names them (stops \"Fusarium wilt\" → onion basal rot).")
+        run = kb_view.RUN_LIMITS
+        mark = lambda v, d: f"{v:,} (runs)" if v == d else f"{v:,}"
+        c5, c6, c7, c8, c9 = st.columns(5)
+        n_sec = c5.selectbox("Sections per candidate", [1, 2, 3, 4, 6, 8, 12], index=3, key="kb_lim_sec",
+                             format_func=lambda v: mark(v, run["sections"]))
+        n_page = c6.selectbox("Sections from one page", [1, 2, 3, 4, 8], index=1, key="kb_lim_page",
+                              format_func=lambda v: mark(v, run["per_page"]))
+        n_chars = c7.selectbox("Characters per result", [2000, 4000, 6000, 9000, 12000, 20000], index=2, key="kb_lim_chars",
+                               format_func=lambda v: mark(v, run["result_chars"]),
+                               help="The whole tool result, split equally between the candidates.")
+        n_ex = c8.selectbox("Characters per excerpt", [400, 800, 1200, 1500, 2000, 3000], index=2, key="kb_lim_ex",
+                            format_func=lambda v: mark(v, run["excerpt_chars"]))
+        n_cand = c9.selectbox("Max candidates", [4, 6], key="kb_lim_cand",
+                              format_func=lambda v: f"{v} " + ("(runs)" if v == 4 else "(--check-options)"))
+        if cands.strip():
+            out = kb_view.lookup_preview(root, cands.split(","), crop, task, level, sections=n_sec, per_page=n_page,
+                                         result_chars=n_chars, excerpt_chars=n_ex, max_candidates=n_cand)
+            dropped = [c.strip() for c in cands.split(",") if c.strip()][n_cand:]
+            if dropped:
+                st.caption(f"Over the candidate limit, not looked up: {', '.join(dropped)}")
+            for c, info in out["names"].items():
+                srcs = out["found"].get(c, {})
+                st.markdown(f"**{c}** → names table: " + (f"{info['scientific_name']} ({info['source']}, {info['rank'] or 'rank ?'})"
+                                                          if info else "_not resolved_") +
+                            f" · sections found: {', '.join(f'{k} ({len(v)})' for k, v in srcs.items()) or 'none'}")
+            st.caption(f"Result: {len(out['text']):,} characters · budget per candidate "
+                       f"{n_chars // max(len(out['candidates']), 1):,}")
+            st.markdown("**What the model sees**")
+            st.code(out["text"], language=None, wrap_lines=True)
+
+    st.navigation([st.Page(page_traces, title="Traces", default=True), st.Page(page_stages, title="Stages"),
+                   st.Page(page_usage, title="Tool use"),
+                   st.Page(page_sources, title="Sources"), st.Page(page_kb, title="Knowledge base"),
+                   st.Page(page_kb_contents, title="KB contents")]).run()
 
 
 if __name__ == "__main__":

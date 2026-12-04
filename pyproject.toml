@@ -29,6 +29,8 @@ bench = [
     "opencv-python-headless>=4.9",
     "scikit-image>=0.22",
     "scipy>=1.11",
+    # trace viewer (agml-agent-view): Stages page flow chart
+    "plotly>=5.20",
 ]
 
 [project.scripts]
