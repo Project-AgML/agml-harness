@@ -229,14 +229,12 @@ RUN_PYTHON_SCHEMA = {
     "type": "function",
     "function": {
         "name": "run_python",
-        "description": ("Look at the image more closely with code: crop and enlarge a part of it, measure colours or "
-                        "sizes, or count regions, then see the result before you decide. `img` is a PIL image of the "
+        "description": ("Run Python code on the image you were given. `img` is a PIL image of the "
                         "picture you were given (`W` x `H` pixels; `imgs` lists all images when there are several; the "
                         "files are input_file_0.png, input_file_1.png, ...), with `np` (numpy) and `Image` (PIL) ready; "
                         "numpy, PIL, cv2, skimage and scipy can be imported. Text you print() and images you pass to "
                         "show(image) or img.show() or save as files (at most 2 per call) are returned to you. Coordinates in code are "
-                        "pixels; give your answer in the scale the question asks for. Example: "
-                        "show(img.crop((0, 0, W // 2, H // 2)).resize((W, H))) shows the top-left quarter enlarged. No "
+                        "pixels; give your answer in the scale the question asks for. No "
                         "network, other files or other libraries."),
         "parameters": {"type": "object", "properties": {"code": {"type": "string", "description": "Python code to run."}},
                        "required": ["code"]},
