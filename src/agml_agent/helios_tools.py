@@ -1,0 +1,225 @@
+"""Crop library tools for the Helios agent, shared by the MCP server and tests.
+
+Each tool runs the same command a person runs (sim/library/build.py, check.py, report.py), so an agent and a person get
+the same result. Builds take minutes to an hour, longer than a tool call, so they run as jobs: a tool starts the
+command in the background and returns a job id; `job_status` reports it. One job at a time (two heavy builds at once
+ran 3-5x slower), so starting a second job while one runs is refused.
+
+Jobs live in sim/out/jobs/<job_id>/ (outside git): job.json (command, start, kind, output dir), log.txt, exit (the
+exit code, written when the command ends).
+
+Trial plants (`plant_try`) are built with the same builder into sim/out/try/<job_id>/, never into library/, so an agent
+can test a foundation on a few plants before building 50.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HELIOS_PY = ROOT / "sim/.venv-helios/bin/python"   # the Helios environment (pyhelios3d)
+LIB = ROOT / "sim/library"
+JOBS = ROOT / "sim/out/jobs"
+TRY = ROOT / "sim/out/try"
+RENDERS = ROOT / "sim/out/library"
+
+
+def _rel(p: Path | str) -> Path:
+    p = Path(p)
+    return p if p.is_absolute() else ROOT / p
+
+
+def _inside(p: Path, *bases: Path) -> bool:
+    p = p.resolve()
+    return any(p == b.resolve() or b.resolve() in p.parents for b in bases)
+
+
+# ------------------------------------------------------------------------------------------------------------ jobs
+
+def _state(d: Path) -> dict:
+    info = json.loads((d / "job.json").read_text())
+    ex = d / "exit"
+    if ex.exists():
+        code = int(ex.read_text().strip() or 1)
+        return {**info, "state": "done" if code == 0 else "failed", "exit": code}
+    alive = True
+    try:
+        os.kill(info["pid"], 0)
+    except (ProcessLookupError, PermissionError):
+        alive = False
+    return {**info, "state": "running" if alive else "lost", "exit": None}
+
+
+def running(jobs: Path | None = None) -> list[dict]:
+    jobs = jobs or JOBS
+    if not jobs.exists():
+        return []
+    return [s for d in sorted(jobs.iterdir()) if (d / "job.json").exists() for s in [_state(d)] if s["state"] == "running"]
+
+
+def start(kind: str, argv: list[str], out: str | None = None, jobs: Path | None = None) -> dict:
+    """Start `argv` in the background as a job. Refused while another job runs."""
+    jobs = jobs or JOBS
+    busy = running(jobs)
+    if busy:
+        return {"ok": False, "error": f"job {busy[0]['job_id']} ({busy[0]['kind']}) is still running; one job at a time"}
+    job_id = time.strftime("%Y%m%d-%H%M%S") + f"-{kind}"
+    d = jobs / job_id
+    d.mkdir(parents=True)
+    cmd = " ".join(shlex.quote(a) for a in argv)
+    # the exit code is written by the shell, so a job's end is known even if this process is gone
+    p = subprocess.Popen(["bash", "-c", f"{cmd} > {shlex.quote(str(d / 'log.txt'))} 2>&1; echo $? > {shlex.quote(str(d / 'exit'))}"],
+                         cwd=ROOT, start_new_session=True)
+    info = {"job_id": job_id, "kind": kind, "command": cmd, "pid": p.pid, "out": out,
+            "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    (d / "job.json").write_text(json.dumps(info, indent=1))
+    return {"ok": True, **info}
+
+
+def status(job_id: str, tail: int = 30, jobs: Path | None = None) -> dict:
+    """A job's state (running | done | failed | lost), the end of its log and, for a finished build or trial, the
+    plants' targets against measured values."""
+    d = (jobs or JOBS) / job_id
+    if not (d / "job.json").exists():
+        return {"ok": False, "error": f"no job {job_id}"}
+    s = _state(d)
+    log = (d / "log.txt").read_text(errors="replace").splitlines() if (d / "log.txt").exists() else []
+    s["log_tail"] = log[-tail:]
+    if s["state"] == "done" and s["kind"] in ("build", "try") and s.get("out"):
+        s["plants"] = plants(s["out"])
+    return s
+
+
+# ---------------------------------------------------------------------------------------------- library commands
+
+def _build_argv(link_dir: str, out: str, variant: str, n: int, seed: int, age: float | None, built_by: str,
+                render: bool, renders: str | None = None) -> list[str]:
+    argv = [str(HELIOS_PY), str(LIB / "build.py"), "build", link_dir, out, "--variant", variant, "--n", str(n),
+            "--seed", str(seed), "--built-by", built_by]
+    if age is not None:
+        argv += ["--age", str(age)]
+    if not render:
+        argv += ["--no-render"]
+    elif renders:
+        argv += ["--renders", renders]
+    return argv
+
+
+def build(link_dir: str, library_dir: str, variant: str, n: int = 50, seed: int = 1, age: float | None = None,
+          built_by: str = "agent", render: bool = True, jobs: Path | None = None) -> dict:
+    """Start building a crop library version (append-only: an existing LIBRARY_DIR is refused by the builder)."""
+    if _rel(library_dir).exists():
+        return {"ok": False, "error": f"{library_dir} exists; versions are append-only, use a new version directory"}
+    return start("build", _build_argv(link_dir, library_dir, variant, n, seed, age, built_by, render), library_dir, jobs)
+
+
+def rebuild(library_dir: str, plant_ids: list[int] | None = None, jobs: Path | None = None) -> dict:
+    """Start the reproducibility check: rebuild plants from the manifest alone and compare with plants.jsonl."""
+    argv = [str(HELIOS_PY), str(LIB / "build.py"), "rebuild", library_dir]
+    if plant_ids:
+        argv += ["--plants", ",".join(map(str, plant_ids))]
+    return start("rebuild", argv, library_dir, jobs)
+
+
+def try_plants(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float | None = None,
+               render: bool = True, jobs: Path | None = None) -> dict:
+    """Start building a few trial plants (same builder) into sim/out/try/, not into library/."""
+    job_id_hint = time.strftime("%Y%m%d-%H%M%S")
+    out = TRY / job_id_hint
+    rd = str(out / "renders")
+    return start("try", _build_argv(link_dir, str(out), variant, n, seed, age, "agent (trial)", render, rd),
+                 str(out), jobs)
+
+
+def check(library_dir: str) -> dict:
+    r = subprocess.run([str(HELIOS_PY) if HELIOS_PY.exists() else sys.executable, str(LIB / "check.py"), library_dir],
+                       capture_output=True, text=True, cwd=ROOT)
+    return {"ok": r.returncode == 0, "report": r.stdout + r.stderr}
+
+
+def report(out_dir: str, library_dirs: list[str]) -> dict:
+    """Figures and the coverage table for libraries side by side (sim/library/report.py, main environment)."""
+    if not _inside(_rel(out_dir), ROOT / "sim/out", ROOT / "runs"):
+        return {"ok": False, "error": "out_dir must be under sim/out/ or runs/"}
+    r = subprocess.run([sys.executable, str(LIB / "report.py"), out_dir, *library_dirs],
+                       capture_output=True, text=True, cwd=ROOT)
+    md = _rel(out_dir) / "coverage.md"
+    return {"ok": r.returncode == 0, "log": (r.stdout + r.stderr)[-4000:],
+            "coverage_md": md.read_text() if md.exists() else None,
+            "figures": sorted(str(p.relative_to(ROOT)) for p in _rel(out_dir).glob("*.png"))}
+
+
+# ------------------------------------------------------------------------------------------------- reading results
+
+def plants(library_dir: str, ids: list[int] | None = None, traits: list[str] | None = None) -> list[dict]:
+    """Per plant: id, group, and for each trait target, measured and the miss (measured/target - 1)."""
+    f = _rel(library_dir) / "plants.jsonl"
+    if not f.exists():
+        return []
+    rows = []
+    for line in f.read_text().splitlines():
+        p = json.loads(line)
+        if ids is not None and p["i"] not in ids:
+            continue
+        tr = {}
+        for t in sorted(set(p.get("targets", {})) | set(p.get("measured", {}))):
+            if traits and t not in traits:
+                continue
+            tg, m = p.get("targets", {}).get(t), p.get("measured", {}).get(t)
+            miss = (m / tg - 1) if isinstance(tg, (int, float)) and isinstance(m, (int, float)) and tg else None
+            tr[t] = {"target": tg, "measured": m, "miss": None if miss is None else round(miss, 4)}
+        rows.append({"i": p["i"], "group": p.get("group"), "traits": tr})
+    return rows
+
+
+def render_path(library_dir: str, plant: int, close: bool = False) -> Path | None:
+    """The render of one plant: a trial's own renders, or the library's render cache."""
+    lib = _rel(library_dir)
+    name = f"{'close' if close else 'plant'}_{plant:03d}.png"
+    for base in (lib / "renders" / "plants",
+                 RENDERS / lib.relative_to(ROOT / "library") / "plants" if _inside(lib, ROOT / "library") else None):
+        if base is not None and (base / name).exists():
+            return base / name
+    return None
+
+
+# --------------------------------------------------------------------------------------------- the Helios source
+
+def helios_src() -> Path | None:
+    p = os.environ.get("HELIOS_SRC")
+    return Path(p) if p and Path(p).is_dir() else None
+
+
+def source_search(pattern: str, glob: str = "*.cpp", limit: int = 40, root: Path | None = None) -> dict:
+    """Lines matching a regex in the Helios source (read-only), as file:line: text."""
+    root = root or helios_src()
+    if root is None:
+        return {"ok": False, "error": "HELIOS_SRC is not set to a Helios checkout"}
+    rx = re.compile(pattern)
+    hits = []
+    for f in sorted(root.rglob(glob)):
+        for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+            if rx.search(line):
+                hits.append(f"{f.relative_to(root)}:{n}: {line.strip()[:200]}")
+                if len(hits) >= limit:
+                    return {"ok": True, "hits": hits, "truncated": True}
+    return {"ok": True, "hits": hits, "truncated": False}
+
+
+def source_read(path: str, start: int = 1, lines: int = 120, root: Path | None = None) -> dict:
+    root = root or helios_src()
+    if root is None:
+        return {"ok": False, "error": "HELIOS_SRC is not set to a Helios checkout"}
+    f = (root / path)
+    if not _inside(f, root) or not f.is_file():
+        return {"ok": False, "error": f"no file {path} in the Helios source"}
+    text = f.read_text(errors="replace").splitlines()
+    return {"ok": True, "path": path, "start": start, "total": len(text),
+            "text": "\n".join(f"{i}: {t}" for i, t in enumerate(text[start - 1:start - 1 + lines], start))}

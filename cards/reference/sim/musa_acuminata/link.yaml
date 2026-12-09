@@ -71,6 +71,11 @@ traits:
     parameter: finger length (a curved tube bending up 55 degrees; diameter 0.17 of its length)
     set: fruit_length (the card's only row is Cavendish, used for every plant)
     measure: median finger length along its principal axis
+  adult_leaf_number:
+    status: parameter
+    parameter: leaves in the crown, youngest to oldest (petiole angle and droop spread over them)
+    set: round(adult_leaf_number), at least 2 (card v2, 2026-12-09; was the model constant 10)
+    measure: number of leaf blades on the built plant (all are green; no dead leaves are built)
   plant_density:
     status: scene
 
@@ -80,10 +85,9 @@ development:
 
 conditions:
   black_sigatoka: {status: none, note: leaf streaks would need a leaf texture}
-  fusarium_wilt: {status: none, note: yellowing and wilting would need leaf colour and posture by leaf age}
+  fusarium_wilt: {status: none, note: "yellowing and wilting would need leaf colour and posture by leaf age; card v2 has measured size effects (height, leaves, girth, third leaf, hands, fingers) that a diseased variant could apply"}
 
 not_on_card:   # model choices (no source in the KB): see foundation.py
-  - functional leaves at bunch maturity (10; adult leaf count is a KB gap)
   - petiole length (0.45 m), leaf divergence (150 degrees), petiole angle (75 down to -5 degrees, youngest to
     oldest) and blade droop (25 to 80 degrees)
   - finger diameter (0.17 of length) and bend (55 degrees); hands turn 100 degrees round the rachis, fingers in two

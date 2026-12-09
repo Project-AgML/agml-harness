@@ -7,8 +7,14 @@ Crop-card tools (added 2026-12-09), the same functions as the commands, so an
 agent and a person get the same results: kb_search, kb_name, kb_release_info
 (agml-agent-kb search | name | release --show), papers_count, papers_coverage,
 papers_add (agml-agent-kb papers ...), validate_card (python -m
-agml_agent.cards validate) and library_check (sim/library/check.py). The KB
-folder is $AGML_KB or ./kb; paths are relative to the working directory.
+agml_agent.cards validate).
+
+Crop-library tools (the Helios agent's), the same commands as sim/library/:
+library_check, library_build, library_rebuild, plant_try, job_status,
+library_plants, plant_render, library_report, helios_source_search and
+helios_source_read (helios_tools.py). Builds run as background jobs, one at a
+time. The KB folder is $AGML_KB or ./kb; the Helios source is $HELIOS_SRC;
+paths are relative to the repository.
 
 Run directly (from a source checkout):
     uv run python -m agml_agent.mcp_server
@@ -188,16 +194,93 @@ def validate_card(card_path: str, vocab_dir: str = "cards/reference/vocab", chec
     return {"ok": not errs, "errors": errs, "kb_release": cards.kb_release_of(kbp) if check_quotes else None}
 
 
+# ---------------------------------------------------------------- crop libraries: the Helios agent's tools
+
 @mcp.tool()
 def library_check(library_dir: str) -> dict:
     """Check a crop library (sim/library/check.py): its manifest inputs still match the files, every settable
     trait is measured, plants within the card's ranges, misses over 10 %. Returns the checker's report."""
-    import subprocess
-    from pathlib import Path
-    py = Path("sim/.venv-helios/bin/python")
-    r = subprocess.run([str(py) if py.exists() else "python", "sim/library/check.py", library_dir],
-                       capture_output=True, text=True)
-    return {"ok": r.returncode == 0, "report": r.stdout + r.stderr}
+    from agml_agent import helios_tools as ht
+    return ht.check(library_dir)
+
+
+@mcp.tool()
+def library_build(link_dir: str, library_dir: str, variant: str, n: int = 50, seed: int = 1,
+                  age: float | None = None, built_by: str = "agent", render: bool = True) -> dict:
+    """Start building a crop library version from a simulation link (cards/.../sim/<species>/: link.yaml +
+    foundation.py) into a NEW version directory (versions are append-only). Runs as a background job, minutes to
+    an hour; returns a job_id for job_status. One job at a time. Same as `sim/library/build.py build`."""
+    from agml_agent import helios_tools as ht
+    return ht.build(link_dir, library_dir, variant, n, seed, age, built_by, render)
+
+
+@mcp.tool()
+def library_rebuild(library_dir: str, plants: list[int] | None = None) -> dict:
+    """Start the reproducibility check of a library: rebuild its plants from the manifest alone and compare with
+    plants.jsonl (all plants, or the listed ids). Background job; see job_status (failed = not reproducible).
+    Same as `sim/library/build.py rebuild`."""
+    from agml_agent import helios_tools as ht
+    return ht.rebuild(library_dir, plants)
+
+
+@mcp.tool()
+def plant_try(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float | None = None,
+              render: bool = True) -> dict:
+    """Build a few trial plants with the same builder into sim/out/try/ (never into library/), to compare one
+    plant with its targets before building 50. Background job; job_status returns targets against measured
+    values when done, and plant_render shows the images."""
+    from agml_agent import helios_tools as ht
+    return ht.try_plants(link_dir, variant, n, seed, age, render)
+
+
+@mcp.tool()
+def job_status(job_id: str, tail: int = 30) -> dict:
+    """A build, rebuild or trial job: running | done | failed | lost, the end of its log and, for a finished build
+    or trial, each plant's targets against measured values."""
+    from agml_agent import helios_tools as ht
+    return ht.status(job_id, tail)
+
+
+@mcp.tool()
+def library_plants(library_dir: str, plants: list[int] | None = None, traits: list[str] | None = None) -> list[dict]:
+    """Plants of a library or a trial (plants.jsonl): per plant and trait, the target from the card, the value
+    measured on the built mesh, and the miss (measured / target - 1)."""
+    from agml_agent import helios_tools as ht
+    return ht.plants(library_dir, plants, traits)
+
+
+@mcp.tool()
+def plant_render(library_dir: str, plant: int, close: bool = False):
+    """The render of one plant (side view, or with close=True the close-up of its main organ) from a library or a
+    trial, as an image to look at."""
+    from mcp.server.mcpserver import Image
+    from agml_agent import helios_tools as ht
+    p = ht.render_path(library_dir, plant, close)
+    return Image(path=p) if p else {"ok": False, "error": "no render for that plant (built with render=False?)"}
+
+
+@mcp.tool()
+def library_report(out_dir: str, library_dirs: list[str]) -> dict:
+    """Figures and the coverage table for one or more libraries side by side (sim/library/report.py): contact
+    sheet, targets against measured, the card's range against measured values. out_dir under sim/out/ or runs/.
+    Returns coverage.md and the figure paths."""
+    from agml_agent import helios_tools as ht
+    return ht.report(out_dir, library_dirs)
+
+
+@mcp.tool()
+def helios_source_search(pattern: str, glob: str = "*.cpp", limit: int = 40) -> dict:
+    """Search the Helios C++ source (read-only; $HELIOS_SRC) with a regex, e.g. 'buildWheatPlant|initializeWheat'
+    in PlantLibrary.cpp: the rules the parameters cannot change are in the code."""
+    from agml_agent import helios_tools as ht
+    return ht.source_search(pattern, glob, limit)
+
+
+@mcp.tool()
+def helios_source_read(path: str, start: int = 1, lines: int = 120) -> dict:
+    """Read lines of one Helios source file (path relative to $HELIOS_SRC, as helios_source_search gives it)."""
+    from agml_agent import helios_tools as ht
+    return ht.source_read(path, start, lines)
 
 
 def main() -> None:

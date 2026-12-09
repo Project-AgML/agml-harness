@@ -1,0 +1,130 @@
+"""Helios agent tools: jobs (one at a time, exit codes), trial and library plants, renders, the Helios source, and
+their MCP registration. No Helios build runs here: jobs run small shell commands."""
+
+import asyncio
+import json
+import sys
+import time
+
+from agml_agent import helios_tools as ht
+
+
+def wait(job_id, jobs, timeout=20):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        s = ht.status(job_id, jobs=jobs)
+        if s["state"] != "running":
+            return s
+        time.sleep(0.1)
+    raise AssertionError("job did not finish")
+
+
+def test_job_runs_and_reports_exit(tmp_path):
+    jobs = tmp_path / "jobs"
+    j = ht.start("try", [sys.executable, "-c", "print('hello')"], None, jobs)
+    assert j["ok"]
+    s = wait(j["job_id"], jobs)
+    assert s["state"] == "done" and s["exit"] == 0 and s["log_tail"] == ["hello"]
+    j = ht.start("rebuild", [sys.executable, "-c", "import sys; print('differs'); sys.exit(1)"], None, jobs)
+    s = wait(j["job_id"], jobs)
+    assert s["state"] == "failed" and s["exit"] == 1
+
+
+def test_one_job_at_a_time(tmp_path):
+    jobs = tmp_path / "jobs"
+    a = ht.start("build", [sys.executable, "-c", "import time; time.sleep(3)"], None, jobs)
+    b = ht.start("build", [sys.executable, "-c", "print(1)"], None, jobs)
+    assert a["ok"] and not b["ok"] and a["job_id"] in b["error"]
+    wait(a["job_id"], jobs)
+    assert not ht.running(jobs)
+
+
+def test_unknown_job(tmp_path):
+    assert not ht.status("nope", jobs=tmp_path)["ok"]
+
+
+def test_build_refuses_existing_version(tmp_path):
+    lib = tmp_path / "v1"
+    lib.mkdir()
+    r = ht.build("cards/x/sim/y", str(lib), "v1", jobs=tmp_path / "jobs")
+    assert not r["ok"] and "append-only" in r["error"]
+    assert not (tmp_path / "jobs").exists()
+
+
+def test_build_command_is_the_cli(tmp_path):
+    argv = ht._build_argv("L", "OUT", "v2", 5, 3, 40.0, "agent", False)
+    assert argv[1].endswith("sim/library/build.py") and argv[2:] == [
+        "build", "L", "OUT", "--variant", "v2", "--n", "5", "--seed", "3", "--built-by", "agent", "--age", "40.0",
+        "--no-render"]
+    assert ht._build_argv("L", "OUT", "v2", 1, 1, None, "a", True, "R")[-2:] == ["--renders", "R"]
+
+
+def fake_library(d):
+    d.mkdir(parents=True)
+    rows = [{"i": 0, "group": None, "targets": {"plant_height": 1.0, "fruit_length": 0.2},
+             "measured": {"plant_height": 1.05, "fruit_length": 0.2, "fruits_per_hand": 20.0}},
+            {"i": 1, "group": "tall", "targets": {"plant_height": 2.0}, "measured": {"plant_height": 1.8}}]
+    (d / "plants.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    return d
+
+
+def test_plants_targets_against_measured(tmp_path):
+    lib = fake_library(tmp_path / "lib")
+    ps = ht.plants(str(lib))
+    assert [p["i"] for p in ps] == [0, 1]
+    assert ps[0]["traits"]["plant_height"]["miss"] == 0.05
+    assert ps[0]["traits"]["fruits_per_hand"] == {"target": None, "measured": 20.0, "miss": None}
+    assert ps[1]["traits"]["plant_height"]["miss"] == -0.1
+    only = ht.plants(str(lib), ids=[1], traits=["plant_height"])
+    assert len(only) == 1 and list(only[0]["traits"]) == ["plant_height"]
+    assert ht.plants(str(tmp_path / "missing")) == []
+
+
+def test_finished_trial_reports_plants(tmp_path):
+    jobs, lib = tmp_path / "jobs", fake_library(tmp_path / "try")
+    j = ht.start("try", [sys.executable, "-c", "pass"], str(lib), jobs)
+    s = wait(j["job_id"], jobs)
+    assert s["plants"][1]["traits"]["plant_height"]["measured"] == 1.8
+
+
+def test_render_path_trial_and_library(tmp_path, monkeypatch):
+    trial = fake_library(tmp_path / "try")
+    (trial / "renders" / "plants").mkdir(parents=True)
+    (trial / "renders" / "plants" / "plant_000.png").write_bytes(b"png")
+    assert ht.render_path(str(trial), 0).name == "plant_000.png"
+    assert ht.render_path(str(trial), 1) is None
+    monkeypatch.setattr(ht, "ROOT", tmp_path)
+    monkeypatch.setattr(ht, "RENDERS", tmp_path / "sim/out/library")
+    lib = fake_library(tmp_path / "library/fam/sp/v1")
+    cache = tmp_path / "sim/out/library/fam/sp/v1/plants"
+    cache.mkdir(parents=True)
+    (cache / "close_001.png").write_bytes(b"png")
+    assert ht.render_path(str(lib), 1, close=True) == cache / "close_001.png"
+
+
+def test_report_only_writes_under_out_or_runs(tmp_path):
+    r = ht.report(str(tmp_path / "elsewhere"), [])
+    assert not r["ok"] and "sim/out/" in r["error"]
+
+
+def test_source_search_and_read(tmp_path):
+    src = tmp_path / "helios"
+    (src / "plugins").mkdir(parents=True)
+    (src / "plugins" / "PlantLibrary.cpp").write_text("void a(){}\nvoid buildWheatPlant(){\n  int tillers = 3;\n}\n")
+    r = ht.source_search(r"buildWheat", root=src)
+    assert r["ok"] and r["hits"] == ["plugins/PlantLibrary.cpp:2: void buildWheatPlant(){"]
+    r = ht.source_read("plugins/PlantLibrary.cpp", 2, 2, root=src)
+    assert r["text"] == "2: void buildWheatPlant(){\n3:   int tillers = 3;" and r["total"] == 4
+    assert not ht.source_read("../outside.txt", root=src)["ok"]
+
+
+def test_source_needs_helios_src(monkeypatch):
+    monkeypatch.delenv("HELIOS_SRC", raising=False)
+    assert not ht.source_search("x")["ok"]
+
+
+def test_mcp_helios_tools_registered():
+    from agml_agent import mcp_server as m
+    names = {t.name for t in asyncio.run(m.mcp.list_tools())}
+    assert {"library_check", "library_build", "library_rebuild", "plant_try", "job_status", "library_plants",
+            "plant_render", "library_report", "helios_source_search", "helios_source_read"} <= names

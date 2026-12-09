@@ -314,7 +314,7 @@ import giant_herb as gh  # noqa: E402  (on sys.path once a foundation is loaded)
 
 BAN_T = {"plant_height": 3.5, "pseudostem_diameter": 0.25, "leaf_lamina_length": 2.2, "leaf_lamina_width": 0.7,
          "inflorescence_length": 0.9, "hands_per_inflorescence": 8.6, "fruits_per_inflorescence": 150.4,
-         "fruit_length": 0.2}
+         "fruit_length": 0.2, "adult_leaf_number": 10.4}
 
 
 def test_banana_link_matches_card_and_vocab():
@@ -328,7 +328,8 @@ def test_banana_link_matches_card_and_vocab():
 
 def test_banana_settings_and_bunch():
     s = ban.prepare(ban.settings(BAN_T, "v1"), 400, 1, "v1")
-    assert (s["hands"], s["fruits"]) == (9, 150)
+    assert (s["hands"], s["fruits"], s["leaves"]) == (9, 150, 10)
+    assert ban.settings({**BAN_T, "adult_leaf_number": 12.35}, "v1")["leaves"] == 12
     sizes = gh.hand_sizes(150, 9)
     assert sum(sizes) == 150 and sizes[0] > sizes[-1]
     fingers = [p for p in gh.bunch([0, 0, 2], s["hands"], s["fruits"], s["fruit_length"], s["hand_spacing"])

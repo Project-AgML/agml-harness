@@ -20,13 +20,13 @@ VARIANTS = ("v1",)
 GROUPS = ["dessert"]        # the card's only group row is fruit length (Cavendish), taken for every plant
 SAMPLED = {"plant_height": None, "pseudostem_diameter": None, "leaf_lamina_length": None, "leaf_lamina_width": None,
            "inflorescence_length": None, "hands_per_inflorescence": None, "fruits_per_inflorescence": None,
-           "fruit_length": None}
+           "fruit_length": None, "adult_leaf_number": None}
 HEIGHT_KNOB = {"parameter": "pseudostem_height", "trials": (2.0, 4.0), "range": (1.0, 9.0)}
-RENDER_HEIGHT = 9.0             # m framed by the plant renders (7 m pseudostem plus the leaf crown)
+RENDER_HEIGHT = 7.0             # m framed by the plant renders (2.6 m Cavendish pseudostem; the 2.3 m leaves spread wide; card v2)
 CLOSE_UP_DISTANCE = 2.2         # m from the bunch for the close-up
 
 # model choices, not card values (the card has no source for them; see link.yaml)
-LEAVES = 10                     # functional leaves at bunch maturity (adult leaf count is a KB gap)
+LEAVES = 10                     # functional leaves when a target has none (card v1 had no adult leaf count)
 PETIOLE_LENGTH = 0.45           # m
 DIVERGENCE = np.radians(150)    # azimuth between successive leaves
 ELEVATION = (np.radians(75), np.radians(-5))   # petiole angle of the youngest and the oldest leaf
@@ -38,7 +38,8 @@ def settings(t: dict, variant: str) -> dict:
     hands = max(1, int(round(t["hands_per_inflorescence"])))
     return {"pseudostem_diameter": t["pseudostem_diameter"], "leaf_length": t["leaf_lamina_length"],
             "leaf_width": t["leaf_lamina_width"], "bunch_length": t["inflorescence_length"], "hands": hands,
-            "fruits": max(hands, int(round(t["fruits_per_inflorescence"]))), "fruit_length": t["fruit_length"]}
+            "fruits": max(hands, int(round(t["fruits_per_inflorescence"]))), "fruit_length": t["fruit_length"],
+            "leaves": max(2, int(round(t.get("adult_leaf_number", LEAVES))))}
 
 
 def height_target(t: dict, variant: str) -> float:
@@ -67,8 +68,9 @@ def plant_parts(s: dict, stem_height: float, seed: int) -> list[dict]:
     parts = [stem]
     r0 = stem["top_radius"]
     turn = rng.uniform(0, 2 * np.pi)
-    for k in range(LEAVES):
-        f = k / (LEAVES - 1)
+    n = s.get("leaves", LEAVES)
+    for k in range(n):
+        f = k / (n - 1)
         az = turn + k * DIVERGENCE + rng.normal(0, np.radians(8))
         base = np.array([r0 * np.cos(az), r0 * np.sin(az), stem_height - 0.04 * k])
         el = ELEVATION[0] + f * (ELEVATION[1] - ELEVATION[0]) + rng.normal(0, np.radians(4))
@@ -161,6 +163,7 @@ def measure(ctx, plant, _, s: dict, variant: str) -> tuple[dict, dict]:
         mid, el, er = _blade_rows(blades[(k, 0)], blades[(k, 1)])
         lengths.append(float(np.linalg.norm(np.diff(mid, axis=0), axis=1).sum()))   # along the midrib
         widths.append(float(np.linalg.norm(el - er, axis=1).max()))                 # straight across, widest
+    tr["adult_leaf_number"] = len(leaves)
     tr["leaf_lamina_length"] = float(np.median(lengths))
     tr["leaf_lamina_width"] = float(np.median(widths))
     fingers = _by(ctx, part="finger", keys=("hand", "finger"))

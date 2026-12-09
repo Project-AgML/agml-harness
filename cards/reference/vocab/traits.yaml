@@ -436,3 +436,24 @@ traits:
       accessed: '2026-12-08'
     added_by: claude (reference, by hand)
     added: '2026-12-08'
+  adult_leaf_number:
+    organ: leaf
+    category: count
+    units:
+    - count
+    measure: number of standing functional leaves (at least half of the blade green) on the plant at flowering; counted
+      on the built plant as leaves that are not marked dead
+    co: TO:0000241
+    definition: A shoot system morphology trait (TO:0000077) which is the number of leaves (PO:0025034) in a shoot system
+      (PO:0009006) of a plant.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000241
+      quote: 'TO:0000241 leaf number. Definition: A shoot system morphology trait (TO:0000077) which is the number of leaves
+        (PO:0025034) in a shoot system (PO:0009006) of a plant.'
+      accessed: '2026-12-09'
+    - ref: doi:10.1093/hr/uhag139
+      quote: 'Number of functional leaves (count) | NFL | At flowering, count of leaves that have 50% or more of their surface
+        photosynthetic active tissue'
+      accessed: '2026-12-09'
+    added_by: claude (reference, by hand)
+    added: '2026-12-09'
