@@ -1,0 +1,148 @@
+# The trait dictionary: each trait defined once, for every crop. `measure` says exactly what is measured, so the
+# Helios agent can later measure the same thing on a built plant (geometry) or read it from the simulation.
+# category: size | count | angle | development | optics | field
+# units: the units a card may use for this trait (first = preferred).
+traits:
+  # --- whole plant ---
+  plant_height:
+    organ: plant
+    category: size
+    units: [m]
+    measure: ground to the highest point of the plant in its natural posture, excluding awns
+  tillers_per_plant:
+    organ: tiller
+    category: count
+    units: [count]
+    measure: number of tillers on one plant, main shoot not included
+  branches_per_plant:
+    organ: branch
+    category: count
+    units: [count]
+    measure: number of branches on the main stem
+  suckers_per_plant:
+    organ: sucker
+    category: count
+    units: [count]
+    measure: number of suckers around one plant
+  tiller_angle:
+    organ: tiller
+    category: angle
+    units: [deg]
+    measure: angle between a tiller's culm (base to inflorescence) and the vertical
+
+  # --- stem ---
+  leaves_per_stem:
+    organ: leaf
+    category: count
+    units: [count]
+    measure: final number of leaves on the main stem (or culm)
+  internode_length:
+    organ: internode
+    category: size
+    units: [m]
+    measure: distance between two successive nodes along the stem
+  stem_diameter:
+    organ: stem
+    category: size
+    units: [m]
+    measure: stem diameter at the middle of the lowest elongated internode
+
+  # --- leaf ---
+  leaf_length:
+    organ: leaf_lamina
+    category: size
+    units: [m]
+    measure: lamina base (ligule or petiole junction) to tip, along the midrib
+  leaf_width:
+    organ: leaf_lamina
+    category: size
+    units: [m]
+    measure: widest point of the lamina, perpendicular to the midrib
+  leaf_angle:
+    organ: leaf_lamina
+    category: angle
+    units: [deg]
+    measure: angle between the stem axis and the lamina at its base (0 = upright along the stem)
+  sheath_length:
+    organ: leaf_sheath
+    category: size
+    units: [m]
+    measure: node to ligule, along the stem
+  petiole_length:
+    organ: petiole
+    category: size
+    units: [m]
+    measure: stem attachment to the base of the blade (or first leaflet)
+  leaflets_per_leaf:
+    organ: leaflet
+    category: count
+    units: [count]
+    measure: number of leaflets on one compound leaf
+
+  # --- inflorescence and fruit ---
+  peduncle_length:
+    organ: peduncle
+    category: size
+    units: [m]
+    measure: top node to the base of the inflorescence
+  inflorescence_length:
+    organ: inflorescence
+    category: size
+    units: [m]
+    measure: base of the lowest spikelet or flower to the tip of the top one, excluding awns
+  spikelets_per_inflorescence:
+    organ: spikelet
+    category: count
+    units: [count]
+    measure: number of spikelets on one inflorescence
+  awn_length:
+    organ: awn
+    category: size
+    units: [m]
+    measure: base to tip of the longest awn of a spikelet
+  awns_per_spikelet:
+    organ: awn
+    category: count
+    units: [count]
+    measure: number of awns on one spikelet
+  fruits_per_plant:
+    organ: fruit
+    category: count
+    units: [count]
+    measure: number of fruits (pods, fingers, ...) on one plant
+  fruit_length:
+    organ: fruit
+    category: size
+    units: [m]
+    measure: longest dimension of one fruit
+  seeds_per_fruit:
+    organ: seed
+    category: count
+    units: [count]
+    measure: number of seeds in one fruit
+
+  # --- development (read from the simulation clock, not from geometry) ---
+  phyllochron:
+    organ: leaf
+    category: development
+    units: [Cd, d]
+    measure: time between the appearance of two successive leaves on the main stem (Cd = degree days)
+
+  # --- optics ---
+  leaf_chlorophyll:
+    organ: leaf_lamina
+    category: optics
+    units: [ug_cm2]
+    measure: chlorophyll a+b per leaf area (µg/cm²), as PROSPECT takes it
+
+  # --- field (the stand, not one plant) ---
+  row_spacing:
+    organ: plant
+    category: field
+    units: [m]
+    measure: distance between the centres of two neighbouring rows
+  plant_density:
+    organ: plant
+    category: field
+    units: [plants_m2]
+    measure: established plants per square metre

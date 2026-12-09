@@ -1,0 +1,23 @@
+# Organs, shared by every crop. part_of says what an organ sits on (a card's organ tree must agree).
+# po: Plant Ontology id. Filled only where known; null = to look up (http://purl.obolibrary.org/obo/PO_...).
+organs:
+  plant:        {part_of: null,            po: null,         description: the whole plant}
+  root:         {part_of: plant,           po: PO:0009005,   description: root system}
+  stem:         {part_of: plant,           po: PO:0009047,   description: main stem or culm}
+  tiller:       {part_of: plant,           po: null,         description: basal shoot of a grass, with its own culm and inflorescence}
+  branch:       {part_of: stem,            po: null,         description: side shoot of a dicot or tree}
+  sucker:       {part_of: plant,           po: null,         description: shoot from the base or rhizome of a perennial (banana)}
+  internode:    {part_of: stem,            po: PO:0020142,   description: stem segment between two nodes}
+  node:         {part_of: stem,            po: null,         description: stem point where a leaf is attached}
+  leaf:         {part_of: stem,            po: PO:0025034,   description: whole leaf}
+  leaf_lamina:  {part_of: leaf,            po: PO:0020039,   description: blade of a leaf}
+  leaf_sheath:  {part_of: leaf,            po: PO:0020104,   description: lower part of a grass leaf wrapped around the stem}
+  petiole:      {part_of: leaf,            po: null,         description: stalk joining a leaf blade to the stem}
+  leaflet:      {part_of: leaf,            po: null,         description: one blade of a compound leaf}
+  peduncle:     {part_of: stem,            po: null,         description: stalk carrying an inflorescence}
+  inflorescence: {part_of: stem,           po: PO:0009049,   description: flowering structure (spike, panicle, raceme, tassel, bunch)}
+  spikelet:     {part_of: inflorescence,   po: PO:0009051,   description: unit of a grass inflorescence}
+  awn:          {part_of: spikelet,        po: null,         description: bristle on the lemma of a grass floret}
+  flower:       {part_of: inflorescence,   po: PO:0009046,   description: flower}
+  fruit:        {part_of: inflorescence,   po: PO:0009001,   description: fruit (pod, berry, grain cluster, finger of a banana)}
+  seed:         {part_of: fruit,           po: PO:0009010,   description: seed or grain}

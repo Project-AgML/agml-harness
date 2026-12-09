@@ -1,0 +1,120 @@
+"""Validate crop libraries from their manifests, without Helios (main environment).
+
+    uv run python sim/library/check.py library/            # every manifest.yaml below
+    uv run python sim/library/check.py library/reference/poaceae/triticum_aestivum/v2
+
+Errors (exit 1):
+- an input file (card, link, foundation, prototypes, shared code, builder) no longer hashes as recorded
+- plants.jsonl does not match its recorded hash or count
+- the trait targets do not re-sample from the card and seed in the manifest (sampling is pure, so this checks it
+  without building anything)
+- a plant lacks a trait the link marks settable for this variant (status parameter or build)
+Warnings: measured values outside the card's range; large target-vs-measured misses (listed, so outliers stay
+visible); a build from an uncommitted tree. Whether the geometry rebuilds the same is build.py rebuild (Helios).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).parent))
+import library_core as core  # noqa: E402
+
+ROOT = core.ROOT
+MISS = 0.10   # relative target-vs-measured miss that is listed as a warning
+SETTABLE = {"parameter", "build"}
+
+
+def link_status(link: dict, variant: str) -> dict:
+    """Each trait's link entry for a variant: the base entry, overridden by the variant's block if it has one."""
+    out = {t: dict(v) for t, v in (link.get("traits") or {}).items()}
+    for t, v in (link.get(variant) or {}).items():
+        out[t] = {**out.get(t, {}), **v}
+        if "measure" in v or "status" in v:
+            out[t].pop("measured_as", None)
+    return out
+
+
+def value(plant: dict, trait: str, entry: dict):
+    if trait in plant["measured"]:
+        return plant["measured"][trait]
+    return plant.get("extra", {}).get(entry.get("measured_as", "")) if entry.get("measured_as") else None
+
+
+def check(lib: Path) -> tuple[list[str], list[str]]:
+    err, warn = [], []
+    man = yaml.safe_load((lib / "manifest.yaml").read_text())
+    for k, v in man["inputs"].items():
+        f = ROOT / v["path"]
+        if not f.exists():
+            err.append(f"input {k} missing: {v['path']}")
+        elif core.sha256(f) != v["sha256"]:
+            err.append(f"input {k} changed since the build: {v['path']}")
+    pf = lib / man["plants"]["file"]
+    if core.sha256(pf) != man["plants"]["sha256"]:
+        err.append("plants.jsonl does not match its recorded hash")
+    plants = [json.loads(x) for x in pf.read_text().splitlines() if x.strip()]
+    if len(plants) != man["plants"]["count"]:
+        err.append(f"{len(plants)} plants, manifest says {man['plants']['count']}")
+    if man["git"].get("dirty"):
+        warn.append(f"built from an uncommitted tree (commit {man['git']['commit'][:7]}); the input hashes are the record")
+    if err:
+        return err, warn
+
+    card = yaml.safe_load((ROOT / man["inputs"]["card"]["path"]).read_text())
+    link = yaml.safe_load((ROOT / man["inputs"]["link"]["path"]).read_text())
+    smp = man["sampling"]
+    again = core.card_targets(card, smp["n"], smp["seed"], smp["sampled"], smp["groups"])
+    for p, q in zip(plants, again):
+        if p["group"] != q["group"] or any(abs(p["targets"][t] - q["targets"][t]) > 1e-12 for t in q["targets"]):
+            err.append(f"plant {p['i']}: targets do not re-sample from the card and seed")
+    status = link_status(link, man["variant"])
+    for trait, entry in status.items():
+        if entry.get("status") not in SETTABLE:
+            continue
+        missing = [p["i"] for p in plants if value(p, trait, entry) is None]
+        if missing:
+            err.append(f"{trait} ({entry['status']}) not measured on plants {missing[:10]}")
+            continue
+        if entry.get("measured_as"):
+            continue  # not the card's quantity (e.g. ear with awns), so no range or target comparison
+        rows = core.trait_rows(card, trait)
+        if rows:
+            lo, hi = min(r["min"] for r in rows), max(r["max"] for r in rows)
+            out = [p["i"] for p in plants if not lo <= value(p, trait, entry) <= hi]
+            if out:
+                warn.append(f"{trait}: plants {out[:10]} outside the card's range {lo:g}-{hi:g}")
+        far = [(p["i"], round(value(p, trait, entry) / p["targets"][trait] - 1, 3)) for p in plants
+               if p["targets"].get(trait) and abs(value(p, trait, entry) / p["targets"][trait] - 1) > MISS]
+        if far:
+            warn.append(f"{trait}: {len(far)} plants miss their target by more than {MISS:.0%}: {far[:6]}")
+    return err, warn
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("paths", type=Path, nargs="+")
+    a = ap.parse_args()
+    libs = sorted({m.parent for p in a.paths for m in ([p / "manifest.yaml"] if (p / "manifest.yaml").exists()
+                                                       else p.rglob("manifest.yaml"))})
+    if not libs:
+        sys.exit("no manifest.yaml found")
+    bad = 0
+    for lib in libs:
+        err, warn = check(lib)
+        bad += bool(err)
+        print(f"{lib}: {'FAIL' if err else 'ok'}")
+        for e in err:
+            print(f"  error: {e}")
+        for w in warn:
+            print(f"  warning: {w}")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

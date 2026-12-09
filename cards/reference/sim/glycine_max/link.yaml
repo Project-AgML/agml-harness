@@ -1,0 +1,121 @@
+# Simulation link for the reference soybean card (Claude, by hand, 2026-12-08). Read with the Helios source at the
+# tag below: plugins/plantarchitecture/src/PlantLibrary.cpp initializeSoybeanShoots() / buildSoybeanPlant() and
+# Assets.cpp SoybeanPhytomerCreationFunction(), SoybeanFruitPrototype(). Used to score the Helios agent later.
+#
+# status:
+#   parameter  a model parameter sets it; sampled from the card, then measured on the built plant
+#   build      a library build parameter sets it (bounded by the model)
+#   fixed      baked into the model (a mesh or a constant); not variable
+#   scene      set when a field is laid out, not on the plant
+#   none       no counterpart in the model
+foundation: helios:soybean
+helios: {core: v1.3.100, pyhelios: 0.1.44}
+card: cards/reference/crops/fabaceae/glycine_max.yaml
+code: foundation.py
+prototypes: [legume_pod]
+variants:
+  v1: the Helios soybean model as it is; only its parameters are set
+  v2: as v1, plus the Python pod (legume_pod, seeds per pod from the card) and branches beyond the model's 5
+build_age_days: 150         # the model flowers at about 40 days and sets pods 10 days later; pods reach full size by
+                            # about 140 days (probed). 150 days = R8, within the card's 104-159 days to maturity
+
+traits:
+  plant_height:
+    status: parameter
+    parameter: trifoliate (main stem) internode_length_max (default 0.045 m); branch internodes keep the model's
+               ratio to it (0.035 / 0.045)
+    set: solved per plant from two trial builds (height is linear in it)
+    measure: main-stem height, base to the apex of the main stem with leaves excluded
+             (PlantArchitecture.getPlantStemHeight), as the card's source measures it ("from the cotyledon node to the
+             highest point of the growing point", doi:10.3390/plants15111670). Helios has no cotyledon node, so the
+             base is the ground (a few cm more). Changed 2026-12-08 - measuring the highest point of the plant, leaves
+             included, gave a false floor of about 0.31 m
+  stem_node_number:
+    status: parameter
+    parameter: trifoliate max_nodes (default 16-19), plus the one-node unifoliate base shoot
+    set: round(stem_node_number) - 1; indeterminate growth reaches it by 150 days (a node every 3.5 days)
+    measure: nodes on the rank-0 shoots (unifoliate + trifoliate)
+  internode_length:
+    status: build
+    parameter: none of its own; the card relates it to height and nodes (internode_length = plant_height /
+               stem_node_number)
+    set: the sampler keeps sampled height / nodes inside its card row, moving height or nodes when a plant falls
+         outside (library_core.limit); height and nodes are also sampled correlated (the card's relations)
+    measure: main-stem height / main-stem node number, as the card's source defines it
+  branches_per_plant:
+    status: parameter
+    parameter: trifoliate vegetative_bud_break_probability_min (default 0.5)
+    set: the model branches only from the 5 lowest main-stem nodes (SoybeanPhytomerCreationFunction), so 0-5.
+         The probability is bisected on the final plant (same seed) until the branch count matches round(target)
+    measure: number of rank-1 shoots (branches from the main stem)
+    note: the card goes to 10.2 branches; v1 stops at 5
+  leaflet_length:
+    status: parameter
+    parameter: leaf prototype_scale on trifoliate and branch (default 0.10-0.14 m)
+    set: leaflet_length / 1.02 (the terminal leaflet measures 1.02 x prototype_scale base to tip, its 3 mm petiolule
+         included; lateral leaflets are 0.9 of it, leaflet_scale)
+    measure: the longest leaflet (the terminal one) of the 4th node from the top of the main stem, straight from
+             Helios's leaf base to its farthest point (the leaflet mesh is an oval grid under a texture, so the
+             outline is the texture's)
+  leaflets_per_leaf:
+    status: fixed
+    note: trifoliate (leaves_per_petiole 3), which is the card's value (3)
+    measure: leaflets on the measured leaf
+  petiole_length:
+    status: parameter
+    parameter: phytomer petiole.length on trifoliate and branch (default 0.12-0.16 m, at the short end of the card)
+    set: petiole_length (the petiole object's length along its axis is the parameter, less 1-4% for its curve; probed)
+    measure: the petiole of the 5th node from the top of the main stem (the card's measure), along its axis
+    note: added to the card 2026-12-08 (SoyMGI panel 12.5-33.6 cm, doi:10.1002/tpg2.20304)
+  pods_per_plant:
+    status: parameter
+    parameter: fruit_set_probability (default 0.4) and inflorescence flowers_per_peduncle (default 1-4)
+    set: flowers per peduncle = the smallest constant (up to 40) whose capacity at fruit set 1 reaches the target
+         (pods set a whole peduncle at a time, so counts move in steps of it); then the fruit-set probability is
+         searched on the final plant (finish() in foundation.py; same seed), raising flowers per peduncle when every
+         peduncle already sets and the plant is still short of pods; the closest build is kept
+    measure: number of fruit objects
+    note: flowers per peduncle (raceme size) is not on the card
+  fruit_length:
+    status: parameter
+    parameter: inflorescence fruit_prototype_scale (default 0.10-0.12) on SoybeanPod.obj
+    set: fruit_length / 1.1647 (the mesh's length along its principal axis at scale 1)
+    measure: median pod length along its principal axis
+    note: the model's default pods are 11.7-13.9 cm, above the card's 3-8 cm
+  seeds_per_fruit:
+    status: fixed
+    note: part of the pod mesh
+  row_spacing:
+    status: scene
+  plant_density:
+    status: scene
+
+development:
+  status: fixed
+  note: phenological thresholds (0, 40, 5, 5, 30, 1000 days) and a 3.5-day phyllochron; one calendar. Leaves stay
+        green at 150 days (no senescence), unlike a field soybean at R8
+
+conditions:
+  manganese_deficiency: {status: none, note: leaf optics (interveinal chlorosis) would need a leaf texture or spectra}
+  magnesium_deficiency: {status: none, note: as manganese}
+  frogeye_leaf_spot: {status: none, note: would need a leaf texture}
+
+not_on_card:
+  - petiole pitch (15-40 degrees from the stem)
+  - leaf pitch, roll and curvature
+  - flowers per peduncle (raised to reach the pod target)
+  - branch insertion angle (20-30 degrees)
+
+# v2 (2026-12-08): Python on top of the unchanged Helios (foundation.py, variant v2). Traits it changes:
+v2:
+  seeds_per_fruit:
+    status: parameter
+    set: the pod is a Python fruit prototype (legume_pod), a tube swelling over each seed; round(seeds_per_fruit)
+    measure: median over the plant's pods of the seed sections (tagged pod_part = seed)
+  fruit_length:
+    set: fruit_prototype_scale = fruit_length (the Python pod is unit-long; its width is absolute, about 9 mm)
+    measure: median pod length along its principal axis
+  branches_per_plant:
+    set: up to 5 as in v1; branches beyond 5 are added as child shoots on the next main-stem nodes at 35 days
+         (PlantArchitecture.addChildShoot), then the plant grows on to 150 days
+    measure: number of rank-1 shoots

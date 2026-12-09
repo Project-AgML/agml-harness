@@ -1,0 +1,141 @@
+import copy
+from pathlib import Path
+
+import pytest
+
+from agml_agent import cards
+
+# The card tests use a fixed hand-written vocab (fixtures), so they do not change as the real vocab grows.
+VOCAB = cards.load_vocab(Path(__file__).parent / "fixtures" / "cards_vocab")
+REAL_VOCAB = Path(__file__).parents[1] / "cards" / "vocab"
+SRC = [{"ref": "https://example.org/wheat", "quote": "Spikes carry 15 to 25 spikelets.", "accessed": "2026-12-07"}]
+CARD = {
+    "identity": {"accepted_name": "Triticum aestivum", "family": "Poaceae", "form": "tillering_grass",
+                 "groups": {"semi_dwarf": "carries Rht dwarfing alleles"}},
+    "organs": {"stem": "plant", "tiller": "plant", "leaf": "stem", "leaf_lamina": "leaf",
+               "inflorescence": "stem", "spikelet": "inflorescence"},
+    "development": {"scale": "Zadoks", "stages": [{"bbch": 5, "local": "Z50-59",
+                                                  "days_after_sowing": {"min": 55, "max": 70}, "sources": SRC}]},
+    "traits": [{"trait": "spikelets_per_inflorescence", "min": 15, "typical": 20, "max": 25, "unit": "count",
+                "group": "semi_dwarf", "stage": 7, "sources": SRC}],
+    "conditions": [{"id": "nitrogen_deficiency", "kind": "nutrient",
+                    "effects": [{"trait": "leaf_chlorophyll", "change": "decrease"}], "sources": SRC}],
+}
+
+
+def errs(card, path=None):
+    return cards.validate_card(card, VOCAB, path)
+
+
+def edited(fn):
+    c = copy.deepcopy(CARD)
+    fn(c)
+    return c
+
+
+def test_valid_card_and_path():
+    assert errs(CARD) == []
+    assert cards.card_path(CARD) == "crops/poaceae/triticum_aestivum.yaml"
+    assert errs(CARD, Path("cards/crops/poaceae/triticum_aestivum.yaml")) == []
+    assert any("file should be at" in e for e in errs(CARD, Path("cards/crops/wheat.yaml")))
+
+
+@pytest.mark.parametrize("fn, expect", [
+    (lambda c: c["traits"][0].update(sources=[]), "no sources"),
+    (lambda c: c["traits"][0]["sources"][0].update(quote=" "), "empty quote"),
+    (lambda c: c["traits"][0]["sources"][0].update(ref="a book"), "ref must be a url"),
+    (lambda c: c["traits"][0]["sources"][0].update(accessed="last week"), "accessed must be"),
+    (lambda c: c["traits"][0].update(trait="spike_colourfulness"), "not in traits vocab"),
+    (lambda c: c["traits"][0].update(min=30), "min <= typical <= max"),
+    (lambda c: c["traits"][0].pop("max"), "needs min and max"),
+    (lambda c: c["traits"][0].update(unit="m"), "unit 'm' not one of"),
+    (lambda c: c["traits"][0].update(stage=12), "stage must be BBCH"),
+    (lambda c: c["traits"][0].update(group="landrace"), "not in identity.groups"),
+    (lambda c: c["traits"].append(dict(CARD["traits"][0], trait="awn_length", unit="m")), "not an organ of this card"),
+    (lambda c: c["organs"].update(spikelet="panicle"), "parent 'panicle'"),
+    (lambda c: c["organs"].update(glume="spikelet"), "not in organs vocab"),
+    (lambda c: c["identity"].update(form="shrub"), "unknown form"),
+    (lambda c: c["identity"].pop("family"), "identity.family: missing"),
+    (lambda c: c["development"]["stages"][0].update(bbch=10), "bbch must be"),
+    (lambda c: c["conditions"][0].update(kind="sadness"), "kind must be"),
+    (lambda c: c["conditions"][0]["effects"][0].update(change="worse"), "change must be"),
+    (lambda c: c.update(appearance={}), "unknown section"),
+])
+def test_each_problem_is_reported(fn, expect):
+    found = errs(edited(fn))
+    assert any(expect in e for e in found), found
+
+
+def test_fixture_vocab_is_consistent():
+    for name, o in VOCAB.organs.items():
+        assert o["part_of"] is None or o["part_of"] in VOCAB.organs, name
+    for name, t in VOCAB.traits.items():
+        assert t["organ"] in VOCAB.organs and t["units"] and t["measure"], name
+    assert set(VOCAB.stages) == set(range(10))
+
+
+def test_real_vocab_is_sourced():
+    assert cards.validate_vocab(cards.load_vocab(REAL_VOCAB)) == []
+
+
+def test_vocab_problems_are_reported():
+    v = cards.load_vocab(REAL_VOCAB)
+    v.organs = dict(v.organs, spike={"part_of": "stem", "added_by": "botanist", "added": "2026-12-07", "sources": SRC},
+                    awn={"part_of": "spike", "added_by": "", "added": "soon", "sources": []})
+    v.traits = {"awn_length": {"organ": "awn", "category": "length", "units": [], "measure": " ",
+                               "added_by": "botanist", "added": "2026-12-07", "sources": SRC}}
+    v.stages = {k: s for k, s in v.stages.items() if k != 9}
+    found = cards.validate_vocab(v)
+    for expect in ["stages: must be BBCH 0-9", "organs.spike: part_of 'stem'", "organs.awn: no sources",
+                   "organs.awn: added_by missing", "organs.awn: added must be", "traits.awn_length: category",
+                   "traits.awn_length: units missing", "traits.awn_length: measure missing"]:
+        assert any(expect in e for e in found), (expect, found)
+    assert not any("organs.spike: no sources" in e for e in found)
+
+
+def test_check_quotes(tmp_path):
+    import sqlite3
+    db = tmp_path / "kb.sqlite"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE docs (title, heading, text, site, url, kind)")
+    con.execute("INSERT INTO docs VALUES ('t', 'h', 'Spikes carry 15 to\n25 spikelets.', 's', 'https://example.org/wheat', 'other')")
+    con.execute("INSERT INTO docs VALUES ('t', 'h', 'Awns were 3 to 10 cm long.', 'papers', 'https://doi.org/10.1/x', 'other')")
+    con.commit()
+    assert cards.check_quotes(CARD, db) == []
+    card = edited(lambda c: c["traits"].append(dict(c["traits"][0], sources=[
+        {"ref": "doi:10.1/x", "quote": "awns were 3 to 10 cm", "accessed": "2026-12-08"},
+        {"ref": "doi:10.1/x", "quote": "awns were 5 cm", "accessed": "2026-12-08"},
+        {"ref": "https://example.org/other", "quote": "x", "accessed": "2026-12-08"}])))
+    found = cards.check_quotes(card, db)
+    assert len(found) == 2 and "quote not found" in found[0] and "is not in the KB" in found[1]
+
+
+def test_relations_validated():
+    from agml_agent.cards import _relations
+    v = cards.load_vocab(Path("cards/reference/vocab"))
+    src = [{"ref": "doi:10.1/x", "quote": "q", "accessed": "2026-12-08"}]
+    card = {"traits": [{"trait": "plant_height", "unit": "m"}, {"trait": "stem_node_number", "unit": "count"},
+                       {"trait": "internode_length", "unit": "m"}]}
+    ok = [{"kind": "ratio", "trait": "internode_length", "of": ["plant_height", "stem_node_number"], "sources": src},
+          {"kind": "correlation", "traits": ["plant_height", "stem_node_number"], "r": 0.69, "sources": src}]
+    assert _relations({**card, "relations": ok}, v) == []
+    bad = [{"kind": "ratio", "trait": "internode_length", "of": ["stem_node_number", "plant_height"], "sources": src},
+           {"kind": "correlation", "traits": ["plant_height", "stem_node_number"], "r": 1.2, "sources": src},
+           {"kind": "correlation", "traits": ["stem_node_number", "plant_height"], "r": 0.5},
+           {"kind": "correlation", "traits": ["plant_height", "leaflet_length"], "r": 0.1, "sources": src},
+           {"kind": "regression"}]
+    errs = _relations({**card, "relations": bad}, v)
+    assert any("a ratio of two traits" in e for e in errs) and any("between -1 and 1" in e for e in errs)
+    assert any("listed twice" in e for e in errs) and any("no sources" in e for e in errs)
+    assert any("not traits of this card" in e for e in errs) and any("kind must be" in e for e in errs)
+
+
+def test_unitless_ratio_relation():
+    from agml_agent.cards import _relations
+    v = cards.load_vocab(Path("cards/reference/vocab"))
+    src = [{"ref": "doi:10.1/x", "quote": "q", "accessed": "2026-12-08"}]
+    card = {"traits": [{"trait": "flag_leaf_length", "unit": "m"}, {"trait": "flag_leaf_width", "unit": "m"},
+                       {"trait": "flag_leaf_length_width_ratio", "unit": "ratio"}]}
+    ok = {"kind": "ratio", "trait": "flag_leaf_length_width_ratio", "of": ["flag_leaf_length", "flag_leaf_width"],
+          "sources": src}
+    assert _relations({**card, "relations": [ok]}, v) == []

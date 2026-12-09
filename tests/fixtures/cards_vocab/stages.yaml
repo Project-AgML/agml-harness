@@ -1,0 +1,13 @@
+# BBCH principal growth stages (Meier 2001, BBCH monograph), shared by every crop. A card maps its crop's own scale
+# (Zadoks for cereals, V/R for soybean, ...) onto these in `development`.
+stages:
+  0: germination, sprouting, bud development
+  1: leaf development (main shoot)
+  2: formation of side shoots, tillering
+  3: stem elongation or rosette growth, shoot development (main shoot)
+  4: development of harvestable vegetative parts, booting
+  5: inflorescence emergence, heading
+  6: flowering
+  7: development of fruit
+  8: ripening or maturity of fruit and seed
+  9: senescence, beginning of dormancy

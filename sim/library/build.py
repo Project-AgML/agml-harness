@@ -1,0 +1,239 @@
+"""Build a crop library from a simulation link, or rebuild one to check it is reproducible (Helios environment).
+
+    sim/.venv-helios/bin/python sim/library/build.py build LINK_DIR LIBRARY_DIR --variant v2 [--n 50] [--seed 1]
+        [--age DAYS] [--built-by WHO] [--renders DIR | --no-render] [--timelapse]
+    sim/.venv-helios/bin/python sim/library/build.py rebuild LIBRARY_DIR [--plants 0,1,2]
+
+build: LINK_DIR is cards/<set>/sim/<species>/ (link.yaml + foundation.py). Trait targets are sampled from the card
+the link names, each plant is built with the foundation code, its height calibrated, its traits measured and
+(optionally) rendered. LIBRARY_DIR (e.g. library/reference/poaceae/triticum_aestivum/v2) gets:
+  manifest.yaml  every input with its sha256, software versions, git commit, sampling design, seed, plants' hash
+  plants.jsonl   per plant: seed, group, targets, card rows, settings, height calibration, measured traits, extra
+Versions are append-only: an existing LIBRARY_DIR is never overwritten. Renders go to --renders (default
+sim/out/library/<LIBRARY_DIR relative to library/>), outside git; they can differ by GPU and driver, so they are not
+part of the record.
+
+rebuild: checks the inputs still hash as recorded, rebuilds the plants from the manifest alone (targets
+re-sampled from the card and seed) and compares them with plants.jsonl. Exit 1 on any difference.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import platform
+import subprocess
+import sys
+import time
+from importlib.metadata import version
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+sys.path.insert(0, str(Path(__file__).parent))
+import library_core as core  # noqa: E402
+
+ROOT = core.ROOT
+TOLERANCE = 1e-9   # relative, for numbers compared on rebuild
+
+
+def git_state() -> dict:
+    def run(*a):
+        return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    return {"commit": run("rev-parse", "HEAD"), "dirty": bool(run("status", "--porcelain"))}
+
+
+def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: float) -> tuple[dict, object]:
+    """Build, calibrate and measure one plant. Returns its record and the final build (for rendering)."""
+    knob = fd.HEIGHT_KNOB
+    s = fd.prepare(fd.settings(p["targets"], variant), age, seed, variant)
+    target = fd.height_target(p["targets"], variant)
+    (k0, k1), (lo, hi) = knob["trials"], knob["range"]
+    h = []
+    for k in (k0, k1):
+        h.append(fd.height(*fd.build(s, k, age, seed, variant)))
+    k = core.solve_linear(k0, h[0], k1, h[1], target, lo, hi)
+    if hasattr(fd, "finish"):  # optional: settings that need the final knob (e.g. counts calibrated on the real plant)
+        s = fd.finish(s, k, age, seed, variant)
+    built = fd.build(s, k, age, seed, variant)
+    traits, extra = fd.measure(*built, s, variant)
+    rec = {"i": i, "seed": seed, "group": p["group"], "targets": p["targets"], "card_rows": p["card_rows"],
+           "settings": s, "height_knob": {knob["parameter"]: k, "trial_heights": h, "target": target},
+           "measured": traits, "extra": extra}
+    return json.loads(json.dumps(rec)), built
+
+
+def render(built, path: Path, look=None, distance: float = 0.45, height_m: float = 1.9) -> None:
+    """Oblique side view, the same camera for every plant so their sizes compare; or a close-up at `look`."""
+    from pyhelios import Visualizer
+    from pyhelios.types import RGBcolor, vec3
+
+    ctx = built[0]
+    vis = Visualizer(360, 640, antialiasing_samples=4, headless=True) if look is None else Visualizer(480, 480, 8, headless=True)
+    vis.buildContextGeometry(ctx)
+    vis.setBackgroundColor(RGBcolor(1, 1, 1))
+    vis.setLightingModel("phong")
+    vis.setLightDirection(vec3(0.6, -0.4, 0.7))
+    vis.hideWatermark()
+    if look is None:
+        vis.setCameraFieldOfView(40)
+        h = height_m * 1.45
+        vis.setCameraPosition(vec3(-0.45 * h, -0.9 * h, height_m * 0.5), vec3(0, 0, height_m * 0.5))
+    else:
+        vis.setCameraFieldOfView(30)
+        c = vec3(*look)
+        vis.setCameraPosition(vec3(c.x - 0.3 * distance, c.y - distance, c.z + 0.1 * distance), c)
+    vis.printWindow(str(path))
+    vis.closeWindow()
+
+
+def plants_from(manifest: dict, fd, card: dict) -> list[dict]:
+    smp = manifest["sampling"]
+    return core.card_targets(card, smp["n"], smp["seed"], smp["sampled"], smp["groups"])
+
+
+def cmd_build(a) -> None:
+    link_dir, lib = a.link_dir.resolve(), a.library.resolve()
+    if (lib / "manifest.yaml").exists():
+        sys.exit(f"{lib} already has a manifest: library versions are append-only, build a new version instead")
+    link = yaml.safe_load((link_dir / "link.yaml").read_text())
+    if a.variant not in (link.get("variants") or {}):
+        sys.exit(f"variant {a.variant} not in {link_dir / 'link.yaml'}: {list(link.get('variants') or {})}")
+    fd = core.load_foundation(link_dir)
+    files = core.link_files(link_dir)
+    files["builder"] = Path(__file__).resolve().relative_to(ROOT).as_posix()
+    card = yaml.safe_load((ROOT / files["card"]).read_text())
+    age = a.age if a.age is not None else link["build_age_days"]
+    pyhelios = version("pyhelios3d")
+    if str(link.get("helios", {}).get("pyhelios")) != pyhelios:
+        print(f"note: link pins pyhelios {link.get('helios', {}).get('pyhelios')}, installed {pyhelios}", file=sys.stderr)
+    renders = None if a.no_render else (a.renders or ROOT / "sim/out/library" / lib.relative_to(ROOT / "library")).resolve()
+    if renders:
+        (renders / "plants").mkdir(parents=True, exist_ok=True)
+    # hash the inputs now, as they are when the code is loaded; they are checked again at the end, so an edit made
+    # during the build cannot be recorded against code that did not run
+    inputs = {k: {"path": p, "sha256": core.sha256(ROOT / p)} for k, p in files.items()}
+    lib.mkdir(parents=True, exist_ok=True)
+    started = time.strftime("%Y-%m-%d %H:%M:%S")
+
+    if a.timelapse and renders:  # the model's defaults by age (development as the model has it); not in the record
+        (renders / "timelapse").mkdir(exist_ok=True)
+        with open(renders / "timelapse.jsonl", "w") as f:
+            for d in (20, 35, 50, 65, 80, 90, 110):
+                built = fd.build(None, fd.HEIGHT_KNOB["trials"][0], d, a.seed, a.variant)
+                render(built, renders / "timelapse" / f"age_{d:03d}.png", height_m=getattr(fd, "RENDER_HEIGHT", 1.9))
+                ctx, pa, pid = built
+                f.write(json.dumps({"age": d, "height": pa.getPlantHeight(pid), "fruits": len(pa.getPlantFruitObjectIDs(pid))}) + "\n")
+
+    manifest = {"library": lib.relative_to(ROOT).as_posix(), "variant": a.variant, "built_by": a.built_by,
+                "sampling": {"design": "Latin hypercube over the sampled traits, one column per trait in order",
+                             "distribution": "triangular on the card row's typical value when it has one, else uniform",
+                             "seed": a.seed, "n": a.n, "groups": list(fd.GROUPS), "sampled": dict(fd.SAMPLED),
+                             "plant_seed": "seed * 1000 + i"},
+                "build": {"age_days": age, "height_knob": fd.HEIGHT_KNOB}}
+    timing = []
+    with open(lib / "plants.jsonl", "w") as f:
+        for i, p in enumerate(plants_from(manifest, fd, card)):
+            t0 = time.perf_counter()
+            rec, built = plant_record(fd, link, p, i, a.seed * 1000 + i, a.variant, age)
+            if renders:
+                frame = getattr(fd, "RENDER_HEIGHT", 1.9)
+                render(built, renders / "plants" / f"plant_{i:03d}.png", height_m=frame)
+                if i < 8 and rec["extra"].get("close_up"):
+                    render(built, renders / "plants" / f"close_{i:03d}.png", look=rec["extra"]["close_up"],
+                           distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45))
+            f.write(json.dumps(rec) + "\n")
+            timing.append(round(time.perf_counter() - t0, 2))
+            m = rec["measured"]
+            counts = ", ".join(f"{t} {p['targets'][t]:.1f} -> {m[t]}" for t in p["targets"]
+                               if t.endswith(("_per_plant", "_number")) and t in m)
+            print(f"plant {i:3d} {p['group']:15s} height {p['targets']['plant_height']:.2f} -> {m['plant_height']:.2f} m, "
+                  f"{counts}, {timing[-1]} s", flush=True)
+
+    changed = [v["path"] for v in inputs.values() if core.sha256(ROOT / v["path"]) != v["sha256"]]
+    if changed:
+        sys.exit(f"inputs changed during the build ({', '.join(changed)}): no manifest written; build again")
+    manifest = {
+        **{k: manifest[k] for k in ("library", "variant", "built_by")},
+        "built": {"started": started, "finished": time.strftime("%Y-%m-%d %H:%M:%S")},
+        "inputs": inputs,
+        "software": {"pyhelios": pyhelios, "helios_core": link.get("helios", {}).get("core"),
+                     "python": platform.python_version(), "numpy": np.__version__, "platform": platform.platform()},
+        "git": git_state(),
+        "sampling": manifest["sampling"], "build": manifest["build"],
+        "plants": {"file": "plants.jsonl", "count": a.n, "sha256": core.sha256(lib / "plants.jsonl")},
+        "renders": {"stored": False, "cache": renders.relative_to(ROOT).as_posix() if renders else None,
+                    "median_seconds_per_plant": float(np.median(timing)) if timing else None},
+    }
+    (lib / "manifest.yaml").write_text(
+        f"# Crop library manifest, written by {files['builder']}. Rebuild and compare:\n"
+        f"#   sim/.venv-helios/bin/python {files['builder']} rebuild {manifest['library']}\n"
+        + yaml.safe_dump(manifest, sort_keys=False, width=120))
+    print(lib / "manifest.yaml")
+
+
+def differences(a, b, path="") -> list[str]:
+    """Where two JSON values differ (numbers to TOLERANCE, relative)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        out = [f"{path}.{k}: missing on one side" for k in set(a) ^ set(b)]
+        return out + [d for k in a.keys() & b.keys() for d in differences(a[k], b[k], f"{path}.{k}")]
+    if isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            return [f"{path}: length {len(a)} vs {len(b)}"]
+        return [d for k, (x, y) in enumerate(zip(a, b)) for d in differences(x, y, f"{path}[{k}]")]
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+        return [] if abs(a - b) <= TOLERANCE * max(1.0, abs(a), abs(b)) else [f"{path}: {a} vs {b}"]
+    return [] if a == b else [f"{path}: {a!r} vs {b!r}"]
+
+
+def cmd_rebuild(a) -> None:
+    lib = a.library.resolve()
+    man = yaml.safe_load((lib / "manifest.yaml").read_text())
+    changed = [f"{k} ({v['path']})" for k, v in man["inputs"].items() if core.sha256(ROOT / v["path"]) != v["sha256"]]
+    if changed:
+        sys.exit("inputs changed since the library was built, so it cannot be reproduced from them: " + ", ".join(changed))
+    if core.sha256(lib / "plants.jsonl") != man["plants"]["sha256"]:
+        sys.exit("plants.jsonl does not match the hash in its manifest")
+    if version("pyhelios3d") != man["software"]["pyhelios"]:
+        print(f"note: built with pyhelios {man['software']['pyhelios']}, installed {version('pyhelios3d')}", file=sys.stderr)
+    link_dir = (ROOT / man["inputs"]["link"]["path"]).parent
+    fd = core.load_foundation(link_dir)
+    link = yaml.safe_load((link_dir / "link.yaml").read_text())
+    card = yaml.safe_load((ROOT / man["inputs"]["card"]["path"]).read_text())
+    stored = [json.loads(x) for x in (lib / "plants.jsonl").read_text().splitlines() if x.strip()]
+    plants = plants_from(man, fd, card)
+    which = [int(x) for x in a.plants.split(",")] if a.plants else range(len(stored))
+    bad = 0
+    for i in which:
+        rec, _ = plant_record(fd, link, plants[i], i, man["sampling"]["seed"] * 1000 + i, man["variant"], man["build"]["age_days"])
+        d = differences(stored[i], rec)
+        bad += bool(d)
+        print(f"plant {i:3d}: " + ("same" if not d else f"{len(d)} differences, first: " + "; ".join(d[:3])), flush=True)
+    print(f"{len(list(which)) - bad} of {len(list(which))} plants rebuilt the same (numbers to {TOLERANCE:g} relative)")
+    sys.exit(1 if bad else 0)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("link_dir", type=Path)
+    b.add_argument("library", type=Path)
+    b.add_argument("--variant", required=True)
+    b.add_argument("--n", type=int, default=50)
+    b.add_argument("--seed", type=int, default=1)
+    b.add_argument("--age", type=float)
+    b.add_argument("--built-by", default="claude (reference, by hand)")
+    b.add_argument("--renders", type=Path)
+    b.add_argument("--no-render", action="store_true")
+    b.add_argument("--timelapse", action="store_true")
+    r = sub.add_parser("rebuild")
+    r.add_argument("library", type=Path)
+    r.add_argument("--plants", help="comma-separated plant indices (default: all)")
+    a = ap.parse_args()
+    cmd_build(a) if a.cmd == "build" else cmd_rebuild(a)
+
+
+if __name__ == "__main__":
+    main()

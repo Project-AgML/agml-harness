@@ -1,0 +1,357 @@
+# Reference card (Claude, by hand, 2026-12-08), used only to score the botanist agent. Every source is in the local
+# KB (kb/kb.sqlite, build 2026-12-08); `validate --kb` checks that each quote is found at its url. Values converted to
+# the trait's unit (cm -> m) where needed; the quote keeps the paper's unit.
+identity:
+  accepted_name: Triticum aestivum
+  common_names: [bread wheat, soft wheat, common wheat]
+  synonyms: [Triticum sativum, Triticum vulgare]
+  family: Poaceae
+  eppo_code: TRZAX        # names table: EPPO TRZAX, GBIF 7795888, USDA PLANTS TRAE
+  gbif_id: "7795888"
+  form: tillering_grass
+  groups:
+    landrace: traditional cultivars (here Chinese landraces); taller
+    modern_cultivar: modern bred cultivars, mostly semi-dwarf
+    winter: autumn-sown, needs a cold period; heading about 170-220 days after sowing
+    spring: spring-sown, no cold requirement; heading about 85-130 days after sowing
+
+organs:            # organ: parent
+  stem: plant
+  tiller: plant
+  internode: stem
+  leaf: stem
+  leaf_lamina: leaf
+  leaf_sheath: leaf
+  flag_leaf: stem
+  peduncle: stem
+  inflorescence: stem      # the spike (PO: "Triticeae spike")
+  spikelet: inflorescence
+  floret: spikelet
+  awn: floret              # on the lemma; absent in awnless types
+  fruit: floret            # the grain (caryopsis)
+
+development:
+  scale: Zadoks            # Zadoks and Feekes are the cereal scales; BBCH codes follow Zadoks
+  stages:
+    - bbch: 5
+      local: Z50-59 heading
+      group: winter
+      days_after_sowing: {min: 168, max: 218}
+      sources:
+        - ref: doi:10.1186/s12870-021-03180-6
+          quote: "Days to heading | E1 | 260 | 214.8 | 2.904 | 204.0 | 218.0"
+          accessed: 2026-12-08
+        - ref: doi:10.1186/s12870-021-03180-6
+          quote: "E4 | 188 | 180.1 | 4.056 | 168.0 | 188.0"
+          accessed: 2026-12-08
+    - bbch: 5
+      local: Z50-59 heading
+      group: spring
+      days_after_sowing: {min: 84, max: 127}
+      context: 232 accessions, water-limited and well-watered (heading counted in days)
+      sources:
+        - ref: doi:10.3390/ijms231810575
+          quote: "DH, # | 106.09 | 84.00 | 127.00"
+          accessed: 2026-12-08
+    - bbch: 6
+      local: Z60-69 flowering
+      group: winter
+      days_after_sowing: {min: 195.7, max: 218.16}
+      sources:
+        - ref: doi:10.1186/s12870-024-05841-8
+          quote: "FD (days) | 206.41 ± 0.40 | 199.17 | 218.16 | 2.42 | 1.93 | | 201.19 ± 0.17 | 195.70 | 215.08"
+          accessed: 2026-12-08
+    - bbch: 8
+      local: Z80-92 ripening to harvest
+      group: winter
+      days_after_sowing: {min: 209, max: 258}
+      sources:
+        - ref: doi:10.1186/s12870-021-03180-6
+          quote: "Days to maturity | E1 | 135 | 253.0 | 1.789 | 249.0 | 258.0"
+          accessed: 2026-12-08
+        - ref: doi:10.1186/s12870-021-03180-6
+          quote: "E4 | 188 | 217 | 2.904 | 209 | 222"
+          accessed: 2026-12-08
+    - bbch: 8
+      local: sowing to harvest
+      days_after_sowing: {min: 110, max: 130}
+      sources:
+        - ref: https://en.wikipedia.org/wiki/Wheat
+          quote: "Wheat normally needs between 110 and 130 days between sowing and harvest, depending upon climate, seed type, and soil conditions."
+          accessed: 2026-12-08
+
+traits:
+  - trait: plant_height
+    group: landrace
+    min: 0.761
+    typical: 1.322
+    max: 1.598
+    unit: m
+    stage: 8
+    context: 12 traits of Chinese landraces (CLs) vs modern cultivars (MCCs)
+    sources:
+      - ref: doi:10.1186/s12870-024-05841-8
+        quote: "PH (cm) | 132.20 ± 0.89 | 76.09 | 159.77"
+        accessed: 2026-12-08
+  - trait: plant_height
+    group: modern_cultivar
+    min: 0.581
+    typical: 0.873
+    max: 1.401
+    unit: m
+    stage: 8
+    sources:
+      - ref: doi:10.1186/s12870-024-05841-8
+        quote: "| 87.32 ± 1.16 | 58.06 | 140.09"
+        accessed: 2026-12-08
+  - trait: plant_height
+    min: 0.475
+    typical: 1.07
+    max: 1.527
+    unit: m
+    stage: 8
+    context: 232 accessions, water-limited (min) and well-watered (max); height including spike
+    sources:
+      - ref: doi:10.3390/ijms231810575
+        quote: "PH, cm | 101.15 | 47.50 | 139.00 | 21.12 | 20.88 | 0.75 | 112.84 | 53.83 | 152.67"
+        accessed: 2026-12-08
+
+  - trait: tillers_per_plant
+    group: landrace
+    min: 11.24
+    typical: 14.09
+    max: 17.88
+    unit: count
+    context: effective (spike-bearing) tillers; plants grown at low density in breeding trials
+    sources:
+      - ref: doi:10.1186/s12870-024-05841-8
+        quote: "ETN (number) | 14.09 ± 0.11 | 11.24 | 17.88"
+        accessed: 2026-12-08
+  - trait: tillers_per_plant
+    group: modern_cultivar
+    min: 8.1
+    typical: 12.0
+    max: 15.59
+    unit: count
+    context: effective (spike-bearing) tillers; plants grown at low density in breeding trials
+    sources:
+      - ref: doi:10.1186/s12870-024-05841-8
+        quote: "| 12.00 ± 0.06 | 8.10 | 15.59"
+        accessed: 2026-12-08
+  - trait: tillers_per_plant
+    min: 2
+    typical: 5
+    max: 7
+    unit: count
+    context: dense field stands (model of high-density canopies); spaced plants and winter crops tiller far more
+    sources:
+      - ref: doi:10.1016/j.plaphe.2026.100290
+        quote: "At high density, the model frequently generated phenotypes with a wide range of tiller numbers (2–7 tillers per plant), but the highest-yielding solutions consistently converged on about 5 tillers"
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Wheat
+        quote: "winter crops may have up to 35 tillers (shoots) per plant (depending on cultivar)."
+        accessed: 2026-12-08
+
+  - trait: flag_leaf_length
+    min: 0.1187
+    typical: 0.217
+    max: 0.3545
+    unit: m
+    context: 232 accessions, water-limited (min) and well-watered (max)
+    sources:
+      - ref: doi:10.3390/ijms231810575
+        quote: "LL, cm | 20.62 | 11.87 | 30.58 | 3.49 | 17.00 | 0.32 | 22.85 | 15.05 | 35.45"
+        accessed: 2026-12-08
+  - trait: flag_leaf_width
+    min: 0.0087
+    typical: 0.0167
+    max: 0.0228
+    unit: m
+    context: 232 accessions, water-limited (min) and well-watered (max)
+    sources:
+      - ref: doi:10.3390/ijms231810575
+        quote: "LW, cm | 1.65 | 0.87 | 2.23 | 0.21 | 12.69 | 0.20 | 1.70 | 1.16 | 2.28"
+        accessed: 2026-12-08
+  - trait: flag_leaf_length_width_ratio
+    min: 5.69
+    max: 24.0
+    unit: ratio
+    context: flag leaf length / width; 272 US hard winter wheat accessions over three environments (11.6-24.0) and
+             a bread wheat RIL population over six environments (5.69-16.17)
+    sources:
+      - ref: doi:10.1007/s00122-024-04701-1
+        quote: "FLR (ratio) | 15.9 | 11.6 | 24.0 | 1.8 | 9.17 | 0.83"
+        accessed: 2026-12-08
+      - ref: doi:10.1186/s12870-026-08859-2
+        quote: "2019QL | 12.36 | 10.65 | 11.15 | 5.69–15.13"
+        accessed: 2026-12-08
+      - ref: doi:10.1186/s12870-026-08859-2
+        quote: "2020QL | 11.49 | 9.03 | 11.02 | 6.01–16.17"
+        accessed: 2026-12-08
+  - trait: peduncle_length
+    min: 0.1533
+    typical: 0.36
+    max: 0.5683
+    unit: m
+    context: 232 accessions, water-limited (min) and well-watered (max)
+    sources:
+      - ref: doi:10.3390/ijms231810575
+        quote: "PedL, cm | 32.84 | 15.33 | 54.33 | 7.75 | 23.61 | 0.67 | 38.96 | 18.17 | 56.83"
+        accessed: 2026-12-08
+
+  - trait: inflorescence_length
+    min: 0.0433
+    typical: 0.10
+    max: 0.1754
+    unit: m
+    context: spike length without awns; two panels (232 accessions; Chinese landraces and modern cultivars)
+    sources:
+      - ref: doi:10.3390/ijms231810575
+        quote: "SL, cm | 10.88 | 4.33 | 16.75 | 1.75 | 16.09 | 0.25 | 9.86 | 5.17 | 15.17"
+        accessed: 2026-12-08
+      - ref: doi:10.1186/s12870-024-05841-8
+        quote: "SL (cm) | 10.54 ± 0.15 | 6.03 | 13.98 | 17.64 | 2.07 | | 9.77 ± 0.08 | 6.56 | 17.54"
+        accessed: 2026-12-08
+  - trait: spikelets_per_inflorescence
+    min: 17.37
+    typical: 20.2
+    max: 25.15
+    unit: count
+    context: Chinese landraces (18.23-24.84) and modern cultivars (17.37-25.15)
+    sources:
+      - ref: doi:10.1186/s12870-024-05841-8
+        quote: "SN (number) | 20.54 ± 0.08 | 18.23 | 24.84 | 5.10 | 2.05 | | 19.93 ± 0.05 | 17.37 | 25.15"
+        accessed: 2026-12-08
+  - trait: florets_per_spikelet
+    min: 2
+    max: 6
+    unit: count
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Wheat
+        quote: "The flowers are grouped into spikelets, each with between two and six flowers."
+        accessed: 2026-12-08
+  - trait: awn_length
+    min: 0.0
+    typical: 0.053
+    max: 0.098
+    unit: m
+    context: 287 (mostly winter) genotypes; 0 = awnless; awned types are more frequent in hot, drought-prone regions
+    sources:
+      - ref: doi:10.1186/s12870-021-03180-6
+        quote: "Awn length (cm) | E1 | 258 | 5.718 | 1.806 | 0.000 | 9.700"
+        accessed: 2026-12-08
+      - ref: doi:10.1186/s12870-021-03180-6
+        quote: "E2 | 249 | 5.286 | 1.550 | 0.000 | 9.800"
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Wheat
+        quote: "Depending on variety, wheat may be awned or not."
+        accessed: 2026-12-08
+
+  - trait: row_spacing
+    min: 0.10
+    typical: 0.20
+    max: 0.30
+    unit: m
+    context: field trials (plots); 20 cm is the most common
+    sources:
+      - ref: doi:10.3389/fpls.2024.1501029
+        quote: "Each row was 2.0 m in length with 20 plants, and the row spacing was 10 cm."
+        accessed: 2026-12-08
+      - ref: doi:10.1007/s00122-024-04701-1
+        quote: "The experimental unit within each replicate was a four-row plot that was 1.25 m long with an inter-row spacing of 20 cm."
+        accessed: 2026-12-08
+      - ref: doi:10.1038/s41598-026-47633-0
+        quote: "Row length was 3 m with a row spacing of 30 cm and a plant spacing of 15 cm."
+        accessed: 2026-12-08
+  - trait: plant_density
+    min: 83
+    typical: 165
+    max: 333
+    unit: plants_m2
+    context: low and high density canopies; establishment of 153-176 plants per m2 in a field trial
+    sources:
+      - ref: doi:10.3389/fpls.2025.1490483
+        quote: "Two treatments were established: a low planting density canopy (T1, 83 plants/m²) and a high planting density canopy (T2, 333 plants m-2)"
+        accessed: 2026-12-08
+      - ref: doi:10.1002/csc2.21115
+        quote: "a nonsignificant difference (153–176 plants m−2) was observed between the two planting systems"
+        accessed: 2026-12-08
+
+relations:
+  # ratio: the flag leaf's length / width stays in its row above. correlation: plant height with flag leaf length
+  # and width in one bread wheat panel; the same paper finds no correlation between length and width, so that pair
+  # is left independent. Other pairs have no bread wheat source in the KB (a tetraploid population's table was
+  # left out).
+  - kind: ratio
+    trait: flag_leaf_length_width_ratio
+    of: [flag_leaf_length, flag_leaf_width]
+    sources:
+      - ref: doi:10.1186/s12870-026-08859-2
+        quote: "The FLA and the FLR were calculated by the formulas FLA = (FLL × FLW) × 0.75 and FLR = FLL/FLW."
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [plant_height, flag_leaf_length]
+    r: 0.40
+    context: 272 US hard winter wheat accessions, three environments
+    sources:
+      - ref: doi:10.1007/s00122-024-04701-1
+        quote: "Plant height showed a significant positive correlation with FLL (r = 0.40, P ≤ 0.001), a nonsignificant correlation with FLANG (0.09), but a significant negative correlation with FLW (r = − 0.16, P ≤ 0.01)"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [plant_height, flag_leaf_width]
+    r: -0.16
+    context: 272 US hard winter wheat accessions, three environments
+    sources:
+      - ref: doi:10.1007/s00122-024-04701-1
+        quote: "Plant height showed a significant positive correlation with FLL (r = 0.40, P ≤ 0.001), a nonsignificant correlation with FLANG (0.09), but a significant negative correlation with FLW (r = − 0.16, P ≤ 0.01)"
+        accessed: 2026-12-08
+
+conditions:
+  - id: nitrogen_deficiency
+    kind: nutrient
+    visible: slow growth; uniform yellowing, older leaves first; smaller leaves and shoots
+    effects:
+      - {trait: leaf_chlorophyll, change: decrease}
+      - {trait: flag_leaf_length, change: decrease}
+    sources:
+      - ref: https://ipm.ucanr.edu/home-and-landscape/nitrogen-deficiency/
+        quote: "Slow growth and uniform yellowing of older leaves are usually the first symptoms of nitrogen (N) deficiency. Nitrogen-deficient plants produce smaller than normal fruit, leaves, and shoots"
+        accessed: 2026-12-08
+  - id: drought
+    kind: water
+    visible: rolled flag leaves, smaller leaves, early leaf senescence, shorter plants
+    effects:
+      - {trait: flag_leaf_length, change: decrease}
+      - {trait: plant_height, change: decrease}
+    sources:
+      - ref: doi:10.3389/fpls.2022.1000877
+        quote: "Under drought stress, plants experience numerous morphological changes, such as reduced leaf size, leaf rolling, leaf senescence, and limited leaf extension"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/ijms231810575
+        quote: "PH, cm | 101.15 | 47.50 | 139.00 | 21.12 | 20.88 | 0.75 | 112.84"
+        accessed: 2026-12-08
+  - id: leaf_rust
+    kind: disease
+    visible: reddish orange pustules scattered or clustered on the upper leaf surface; dark and shiny as the plant matures
+    effects: []
+    sources:
+      - ref: https://ipm.ucanr.edu/agriculture/small-grains/leaf-rusts-of-wheat-and-barley-crown-rust-of-oats/
+        quote: "Pustules on wheat are reddish orange and scattered or clustered on upper leaf surfaces."
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Wheat_leaf_rust
+        quote: "Small brown pustules develop on the leaf blades in a random scatter distribution."
+        accessed: 2026-12-08
+  - id: lodging
+    kind: mechanical
+    visible: stems bent over or lying flat after wind and rain; tall plants lodge more
+    effects: []
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Wheat
+        quote: "reduce lodging, when a tall ear stalk falls over in the wind."
+        accessed: 2026-12-08
+
+notes: >
+  Gaps (nothing usable in the KB, 2026-12-08): phyllochron values (only definitions and a cited title), leaf angle
+  (one paper, flag leaf 68-72 degrees, reference direction not stated), leaf chlorophyll in µg/cm² (papers report
+  SPAD units only), final leaf number (Wikipedia gives only maxima: 15 winter, 9 spring), tiller angle, internode
+  length. Tiller numbers from breeding trials are for widely spaced plants; field stands carry fewer.

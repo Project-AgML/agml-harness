@@ -1,0 +1,71 @@
+# Crop library manifest, written by sim/library/build.py. Rebuild and compare:
+#   sim/.venv-helios/bin/python sim/library/build.py rebuild library/reference/musaceae/musa_acuminata/v1
+library: library/reference/musaceae/musa_acuminata/v1
+variant: v1
+built_by: claude (reference, by hand)
+built:
+  started: '2026-12-08 18:40:19'
+  finished: '2026-12-08 18:41:51'
+inputs:
+  link:
+    path: cards/reference/sim/musa_acuminata/link.yaml
+    sha256: 81ae153cafc032f2806fffa92a380cca1cfc0f0aba31f6fc06b51a192aed11c3
+  card:
+    path: cards/reference/crops/musaceae/musa_acuminata.yaml
+    sha256: cda5f7effadbdd4304c910f8ddeea275269704eee9a87fcc28fb85ea9a8a3294
+  foundation:
+    path: cards/reference/sim/musa_acuminata/foundation.py
+    sha256: 08942be7b6575b967608520bb6615a0d650c664340e88ea7a987fc3215f63d3a
+  prototype:giant_herb:
+    path: cards/reference/sim/prototypes/giant_herb.py
+    sha256: c3f6131bc8bcdc3998b7c48aaa9cdebc23fad5a17d0afcc536145a73717b00a0
+  library_core:
+    path: sim/library/library_core.py
+    sha256: ca3f32157fc2478d233ca75c8eec0e4620061663f292d7afe3afba4c96515b3b
+  builder:
+    path: sim/library/build.py
+    sha256: aab86c5f0a14acc8dd68916a5da695c41caee6987f7ea97c60f078d6a681e775
+software:
+  pyhelios: 0.1.44
+  helios_core: v1.3.100
+  python: 3.12.3
+  numpy: 2.5.5
+  platform: Linux-7.0.0-44-generic-x86_64-with-glibc2.39
+git:
+  commit: b7cdf55f93afc87e7611257ce3a8cd2cd289a55f
+  dirty: true
+sampling:
+  design: Latin hypercube over the sampled traits, one column per trait in order
+  distribution: triangular on the card row's typical value when it has one, else uniform
+  seed: 1
+  n: 50
+  groups:
+  - dessert
+  sampled:
+    plant_height: null
+    pseudostem_diameter: null
+    leaf_lamina_length: null
+    leaf_lamina_width: null
+    inflorescence_length: null
+    hands_per_inflorescence: null
+    fruits_per_inflorescence: null
+    fruit_length: null
+  plant_seed: seed * 1000 + i
+build:
+  age_days: 400
+  height_knob:
+    parameter: pseudostem_height
+    trials:
+    - 2.0
+    - 4.0
+    range:
+    - 1.0
+    - 9.0
+plants:
+  file: plants.jsonl
+  count: 50
+  sha256: a53afd68924c4ee0e1bcc5e7dee3d73cc41ca057a4804e0190f7eced7303eba9
+renders:
+  stored: false
+  cache: sim/out/library/reference/musaceae/musa_acuminata/v1
+  median_seconds_per_plant: 1.74

@@ -1,0 +1,126 @@
+# Simulation link for the reference wheat card (Claude, by hand, 2026-12-08). Read with the Helios source at the tag
+# below: plugins/plantarchitecture/src/PlantLibrary.cpp initializeWheatShoots() / buildWheatPlant() and
+# Assets.cpp WheatPhytomerCreationFunction(). Used to score the Helios agent later, like the reference cards.
+#
+# status:
+#   parameter  a model parameter sets it; sampled from the card, then measured on the built plant
+#   build      a library build parameter sets it (bounded by the model)
+#   fixed      baked into the model (a mesh or a constant); not variable
+#   scene      set when a field is laid out, not on the plant
+#   none       no counterpart in the model
+foundation: helios:wheat
+helios: {core: v1.3.100, pyhelios: 0.1.44}
+card: cards/reference/crops/poaceae/triticum_aestivum.yaml
+code: foundation.py         # this crop's Python on top of PyHelios (next to this file)
+prototypes: [grass_spike]   # shared organ code, in ../prototypes/<name>.py
+variants:                   # the libraries this link can build; each library records which one it used
+  v1: the Helios wheat model as it is; only its parameters are set
+  v2: as v1, plus the Python spike (grass_spike) and secondary tillers (see the v2 block at the end)
+build_age_days: 90          # main stem: 8 leaves at a 6-day phyllochron, then about 25 days internode elongation and
+                            # a 12-day ear; at 90 days the ears are full size and in grain fill (BBCH 7)
+
+traits:
+  plant_height:
+    status: parameter
+    parameter: shoot mainstem/tiller internode_length_max (default 0.15 m)
+    set: solved per plant; height is linear in it (the top four culm internodes are 1, 0.75, 0.5 and 0.25 of it),
+         so two trial builds give the slope and a third build uses the solved value
+    measure: bounding-box height of the built plant (PlantArchitecture.getPlantHeight). It includes the awns, so
+             the target is card height + the plant's awn length, and the awn length is taken off when comparing
+  tillers_per_plant:
+    status: build
+    parameter: build parameter tiller_count (0-4, whole numbers; default 0)
+    set: tillers_per_plant - 1 (the card counts the main stem), clipped to 0-4
+    measure: number of ears (fruit objects) on the plant
+    note: the model's limit is 5 ears per plant. The field-stand row of the card (2-7) is used; the breeding-trial
+          rows (8-18, widely spaced plants) are out of reach
+  flag_leaf_length:
+    status: parameter
+    parameter: phytomer leaf.prototype_scale (default 0.24 m) = length of the longest blade, the one below the flag
+    set: flag_leaf_length / 0.88 (the flag blade is built at 0.88 of the longest; wheatBladeLengthFraction())
+    measure: midrib length of the highest blade on the plant (centre line through slices of the blade)
+  flag_leaf_width:
+    status: parameter
+    parameter: leaf prototype leaf_aspect_ratio (default 0.065)
+    set: flag_leaf_width / flag_leaf_length
+    measure: widest slice of the same blade, across the midrib. The model folds the blade along the midrib
+             (midrib_fold_fraction 0.3), so the measured width is a little under the nominal one
+  flag_leaf_length_width_ratio:
+    status: build
+    parameter: none of its own; the card relates it to flag leaf length and width
+    set: the sampler keeps sampled length / width inside its card row, moving length or width when a plant falls
+         outside (library_core.limit); plant height is sampled correlated with both (the card's relations)
+    measure: measured flag leaf length / measured width
+  peduncle_length:
+    status: parameter
+    parameter: phytomer peduncle.length (default 0.32 m), the whole peduncle
+    set: peduncle_length
+    measure: length of the built peduncle + the flag-leaf sheath it hides in. Only the part above the flag ligule is
+             built (max(0.01, peduncle - sheath)); the sheath is 0.78 x the flag blade (wheatSheathLength())
+  inflorescence_length:
+    status: parameter
+    parameter: inflorescence fruit_prototype_scale (default 0.1) on the WheatSpike.obj mesh
+    set: (inflorescence_length + awn_length) / 1.106, the mesh's length at scale 1 (spike and awns together)
+    measure: length of the ear along its main axis. It includes the awns (spike and awns are one mesh and scale
+             together), so spike length alone is not separable
+    measured_as: ear_length_with_awns    # a plant's `extra` key in the library, not a card trait value
+  awn_length:
+    status: fixed
+    note: part of the spike mesh, in fixed proportion to the spike; an awnless wheat cannot be built
+  spikelets_per_inflorescence:
+    status: fixed
+    note: fixed by the spike mesh
+  florets_per_spikelet:
+    status: fixed
+    note: fixed by the spike mesh
+  row_spacing:
+    status: scene
+    note: buildPlantCanopyFromLibrary plant spacing, when a field is laid out
+  plant_density:
+    status: scene
+    note: as row_spacing (in-row spacing and germination rate)
+
+development:
+  status: fixed
+  note: the model's phyllochron is 6 days (spring wheat at 14 C mean) and 8 main-stem leaves; its calendar is one
+        spring-wheat timeline. The card's days to heading (84-218) depend on sowing season and site, so the library
+        is built at a stage (age 90 days, BBCH 7), not at the card's days
+
+conditions:
+  nitrogen_deficiency: {status: none, note: leaf optics (PROSPECT chlorophyll in LeafOptics) would carry it; the card has no µg/cm² values}
+  drought: {status: none, note: leaf roll exists in the model (setPlantLeafRoll, roll_fraction); not linked yet}
+  leaf_rust: {status: none, note: would need a leaf texture or spectra}
+  lodging: {status: none, note: stem pose (PlantPose) could bend culms; not linked yet}
+
+not_on_card:            # model parameters with no card trait (kept at the model's values)
+  - leaf pitch (-40 to -20 degrees; flag leaf 33 degrees off the culm)
+  - main-stem leaf number (max_nodes 8)
+  - tiller insertion angle (15-30 degrees, from the library sorghum)
+  - blade curvature and waviness
+
+# v2 (2026-12-08): Python on top of the unchanged Helios (foundation.py, variant v2). Traits it changes:
+v2:
+  inflorescence_length:
+    status: parameter
+    set: fruit_prototype_scale = spike length; the ear is a Python fruit prototype (setFruitPrototypeFunction),
+         a unit-long rachis with the spikelets along it, so awns no longer scale with it
+    measure: length of the ear without its awn primitives (tagged spike_part = awn)
+  awn_length:
+    status: parameter
+    set: an awn from each floret tip, of the card's length (0 = awnless)
+    measure: longest awn on the main ear
+  spikelets_per_inflorescence:
+    status: parameter
+    set: spikelets alternating on the two sides of the rachis, evenly spaced
+    measure: distinct spikelets on the main ear
+  florets_per_spikelet:
+    status: parameter
+    set: florets fanned within each spikelet (each 11 mm long; floret size is not on the card)
+    measure: florets / spikelets on the main ear
+  tillers_per_plant:
+    status: parameter
+    set: up to 4 tillers as in v1; ears beyond 5 come from secondary tillers (the tillers get one bud per axil, at a
+         bud-break probability = extra ears / the secondary tillers that grow at probability 1)
+    measure: number of ears
+  plant_height:
+    measure: highest point of the plant without the awn primitives (no longer bounding box - awn)

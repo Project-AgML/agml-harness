@@ -1,0 +1,24 @@
+# Growth forms. A crop's form decides which plant foundation the Helios agent needs (one model per form, with
+# crop-specific organs and values from the card).
+forms:
+  tillering_grass:
+    description: grass whose shoots branch at the base into tillers, each ending in an inflorescence
+    examples: [wheat, barley, rice, oat]
+  single_stem_grass:
+    description: grass with one main culm (few or no productive tillers), large leaves along it
+    examples: [maize, sorghum]
+  upright_herb:
+    description: herbaceous dicot with a main stem, side branches and leaves at nodes
+    examples: [soybean, cowpea, bean, tomato]
+  vine:
+    description: climbing or trailing stem supported by a trellis or the ground
+    examples: [grapevine, cucumber]
+  rosette:
+    description: short stem with leaves crowded at the base
+    examples: [lettuce, strawberry]
+  tree:
+    description: woody perennial with a trunk and branching canopy
+    examples: [apple, almond]
+  giant_herb:
+    description: large non-woody plant whose "stem" is rolled leaf sheaths, with suckers at the base
+    examples: [banana]

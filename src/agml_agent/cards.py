@@ -1,0 +1,306 @@
+"""Crop cards: one sourced YAML record per crop, checked against shared vocabularies (cards/README.md).
+
+    python -m agml_agent.cards validate [CARD_OR_DIR ...] [--vocab cards/vocab] [--kb kb/kb.sqlite]
+
+validate_card() returns a list of problems (empty = valid). It checks structure and references only: that ids exist
+in the vocabularies, ranges are ordered, units are allowed and every value has a source. Whether a source says what
+the card claims is read by a person; --kb checks that each quote is found in the local KB under its url.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+ROOT = Path("cards")
+SECTIONS = {"identity", "organs", "development", "traits", "relations", "conditions", "notes"}
+RELATION_KINDS = {"ratio", "correlation"}
+CONDITION_KINDS = {"nutrient", "water", "temperature", "disease", "pest", "mechanical", "weed"}
+CHANGES = {"increase", "decrease", "change"}
+
+
+@dataclass
+class Vocab:
+    organs: dict
+    stages: dict
+    traits: dict
+    forms: dict
+
+
+def load_vocab(vocab_dir: Path = ROOT / "vocab") -> Vocab:
+    def load(name):
+        return yaml.safe_load((vocab_dir / f"{name}.yaml").read_text())[name]
+    return Vocab(load("organs"), {int(k): v for k, v in load("stages").items()}, load("traits"), load("forms"))
+
+
+TRAIT_CATEGORIES = {"size", "count", "angle", "development", "optics", "field"}
+
+
+def validate_vocab(vocab: Vocab) -> list[str]:
+    """Every vocab entry is sourced and dated; organ and trait references resolve."""
+    errs = []
+    if set(vocab.stages) != set(range(10)):
+        errs.append("stages: must be BBCH 0-9")
+    for kind in ("stages", "organs", "traits", "forms"):
+        for key, e in getattr(vocab, kind).items():
+            w = f"{kind}.{key}"
+            if not isinstance(e, dict):
+                errs.append(f"{w}: must be a mapping")
+                continue
+            errs += _sources(e.get("sources"), w)
+            if not e.get("added_by"):
+                errs.append(f"{w}: added_by missing")
+            if not _is_date(e.get("added")):
+                errs.append(f"{w}: added must be YYYY-MM-DD")
+    for key, o in vocab.organs.items():
+        if isinstance(o, dict) and o.get("part_of") is not None and o["part_of"] not in vocab.organs:
+            errs.append(f"organs.{key}: part_of {o['part_of']!r} is not an organ")
+    for key, t in vocab.traits.items():
+        if not isinstance(t, dict):
+            continue
+        if t.get("organ") not in vocab.organs:
+            errs.append(f"traits.{key}: organ {t.get('organ')!r} is not an organ")
+        if t.get("category") not in TRAIT_CATEGORIES:
+            errs.append(f"traits.{key}: category must be one of {sorted(TRAIT_CATEGORIES)}")
+        if not t.get("units"):
+            errs.append(f"traits.{key}: units missing")
+        if not str(t.get("measure", "")).strip():
+            errs.append(f"traits.{key}: measure missing")
+    return errs
+
+
+def _is_date(v) -> bool:
+    if isinstance(v, dt.date):
+        return True
+    try:
+        dt.date.fromisoformat(str(v))
+        return True
+    except ValueError:
+        return False
+
+
+def _relations(card: dict, vocab: Vocab) -> list[str]:
+    """relations: how the card's traits go together, each sourced.
+    - ratio: `trait` is `of[0]` / `of[1]`, per count (internode_length = plant_height / stem_node_number) or a
+      unitless ratio of two traits in one unit (flag leaf length / width); the trait's own
+      card row bounds the ratio, which keeps independently sampled traits from making an impossible plant.
+    - correlation: Pearson r between two traits, from one study; pairs not listed are taken as independent."""
+    errs, pairs = [], set()
+    unit = {v.get("trait"): v.get("unit") for v in card.get("traits") or []}
+    for i, r in enumerate(card.get("relations") or []):
+        w = f"relations[{i}]"
+        if not isinstance(r, dict) or r.get("kind") not in RELATION_KINDS:
+            errs.append(f"{w}: kind must be one of {sorted(RELATION_KINDS)}")
+            continue
+        names = [r.get("trait")] + list(r.get("of") or []) if r["kind"] == "ratio" else list(r.get("traits") or [])
+        need = 3 if r["kind"] == "ratio" else 2
+        if len(names) != need or len(set(names)) != need:
+            errs.append(f"{w}: needs " + ("trait and of: [numerator, denominator]" if need == 3 else "traits: [a, b]"))
+            continue
+        bad = [t for t in names if t not in unit]
+        if bad:
+            errs.append(f"{w}: {bad} not traits of this card")
+            continue
+        if r["kind"] == "ratio":
+            per_count = unit[names[0]] == unit[names[1]] and unit[names[2]] == "count"      # e.g. m per node
+            pure = unit[names[0]] == "ratio" and unit[names[1]] == unit[names[2]]          # e.g. m / m
+            if not (per_count or pure):
+                errs.append(f"{w}: {names[0]} ({unit[names[0]]}) must be {names[1]} ({unit[names[1]]}) per "
+                            f"{names[2]} ({unit[names[2]]}, a count), or a ratio of two traits in the same unit")
+        else:
+            rv = r.get("r")
+            if not isinstance(rv, (int, float)) or isinstance(rv, bool) or not -1 < rv < 1:
+                errs.append(f"{w}: r must be a number between -1 and 1, got {rv!r}")
+            if frozenset(names) in pairs:
+                errs.append(f"{w}: {names} listed twice")
+            pairs.add(frozenset(names))
+        errs += _sources(r.get("sources"), w)
+    return errs
+
+
+def card_path(card: dict) -> str:
+    """Where a card belongs: crops/<family>/<genus_species>.yaml."""
+    ident = card.get("identity") or {}
+    slug = re.sub(r"[^a-z0-9]+", "_", str(ident.get("accepted_name", "")).lower()).strip("_")
+    return f"crops/{str(ident.get('family', '')).lower()}/{slug}.yaml"
+
+
+def _sources(srcs, where: str) -> list[str]:
+    if not srcs:
+        return [f"{where}: no sources"]
+    errs = []
+    for i, s in enumerate(srcs):
+        w = f"{where}.sources[{i}]"
+        if not isinstance(s, dict):
+            errs.append(f"{w}: must be a mapping with ref, quote, accessed")
+            continue
+        ref = str(s.get("ref", ""))
+        if not (ref.startswith(("http://", "https://", "doi:"))):
+            errs.append(f"{w}: ref must be a url or doi:..., got {ref!r}")
+        if not str(s.get("quote", "")).strip():
+            errs.append(f"{w}: empty quote")
+        if not _is_date(s.get("accessed")):
+            errs.append(f"{w}: accessed must be YYYY-MM-DD, got {s.get('accessed')!r}")
+    return errs
+
+
+def _range(v: dict, where: str) -> list[str]:
+    nums = {k: v[k] for k in ("min", "typical", "max") if v.get(k) is not None}
+    if "min" not in nums or "max" not in nums:
+        return [f"{where}: needs min and max"]
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in nums.values()):
+        return [f"{where}: min/typical/max must be numbers"]
+    order = [nums[k] for k in ("min", "typical", "max") if k in nums]
+    return [] if order == sorted(order) else [f"{where}: needs min <= typical <= max, got {nums}"]
+
+
+def validate_card(card: dict, vocab: Vocab, path: Path | None = None) -> list[str]:
+    if not isinstance(card, dict):
+        return ["card must be a mapping"]
+    errs = [f"unknown section {k!r}" for k in card if k not in SECTIONS]
+
+    ident = card.get("identity") or {}
+    for k in ("accepted_name", "family", "form"):
+        if not ident.get(k):
+            errs.append(f"identity.{k}: missing")
+    if ident.get("form") and ident["form"] not in vocab.forms:
+        errs.append(f"identity.form: unknown form {ident['form']!r}")
+    groups = set((ident.get("groups") or {}).keys())
+    if path is not None and not path.as_posix().endswith(card_path(card)):
+        errs.append(f"file should be at {card_path(card)}")
+
+    organs = card.get("organs") or {}
+    if not organs:
+        errs.append("organs: missing")
+    for organ, parent in organs.items():
+        if organ not in vocab.organs:
+            errs.append(f"organs.{organ}: not in organs vocab")
+        if parent != "plant" and parent not in organs:
+            errs.append(f"organs.{organ}: parent {parent!r} is not an organ of this card")
+    present = set(organs) | {"plant"}
+
+    dev = card.get("development") or {}
+    for i, st in enumerate(dev.get("stages") or []):
+        w = f"development.stages[{i}]"
+        if st.get("bbch") not in vocab.stages:
+            errs.append(f"{w}: bbch must be one of 0-9, got {st.get('bbch')!r}")
+        if "days_after_sowing" in st:
+            errs += _range(st["days_after_sowing"] or {}, f"{w}.days_after_sowing")
+        errs += _sources(st.get("sources"), w)
+
+    for i, v in enumerate(card.get("traits") or []):
+        w = f"traits[{i}] ({v.get('trait')})"
+        t = vocab.traits.get(v.get("trait"))
+        if t is None:
+            errs.append(f"{w}: not in traits vocab")
+            continue
+        if t["organ"] not in present:
+            errs.append(f"{w}: organ {t['organ']!r} is not an organ of this card")
+        if v.get("unit") not in t["units"]:
+            errs.append(f"{w}: unit {v.get('unit')!r} not one of {t['units']}")
+        errs += _range(v, w)
+        if v.get("stage") is not None and v["stage"] not in vocab.stages:
+            errs.append(f"{w}: stage must be BBCH 0-9")
+        if v.get("group") is not None and v["group"] not in groups:
+            errs.append(f"{w}: group {v['group']!r} not in identity.groups")
+        errs += _sources(v.get("sources"), w)
+
+    errs += _relations(card, vocab)
+
+    for i, c in enumerate(card.get("conditions") or []):
+        w = f"conditions[{i}] ({c.get('id')})"
+        if c.get("kind") not in CONDITION_KINDS:
+            errs.append(f"{w}: kind must be one of {sorted(CONDITION_KINDS)}")
+        for j, e in enumerate(c.get("effects") or []):
+            if e.get("trait") not in vocab.traits:
+                errs.append(f"{w}.effects[{j}]: trait {e.get('trait')!r} not in traits vocab")
+            if e.get("change") not in CHANGES:
+                errs.append(f"{w}.effects[{j}]: change must be one of {sorted(CHANGES)}")
+        errs += _sources(c.get("sources"), w)
+    return errs
+
+
+def kb_url(ref: str) -> str:
+    """The KB url a source points to: doi:X is stored as https://doi.org/X (papers)."""
+    return "https://doi.org/" + ref[4:] if ref.startswith("doi:") else ref
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def all_sources(obj, where: str = "") -> list[tuple[str, dict]]:
+    """Every source in a card or vocab mapping, with where it is."""
+    out = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "sources" and isinstance(v, list):
+                out += [(where, s) for s in v if isinstance(s, dict)]
+            else:
+                out += all_sources(v, f"{where}.{k}" if where else str(k))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            out += all_sources(v, f"{where}[{i}]")
+    return out
+
+
+def check_quotes(obj, kb_path: Path) -> list[str]:
+    """Each quote must appear (whitespace and case aside) in the KB text stored under its url: the card cites the
+    local KB only."""
+    import sqlite3
+
+    con = sqlite3.connect(f"file:{kb_path}?mode=ro", uri=True)
+    errs, cache = [], {}
+    for where, s in all_sources(obj):
+        url = kb_url(str(s.get("ref", "")))
+        if url not in cache:
+            cache[url] = _norm(" ".join(t for (t,) in con.execute("SELECT text FROM docs WHERE url = ?", (url,))))
+        if not cache[url]:
+            errs.append(f"{where}: {s.get('ref')} is not in the KB")
+        elif _norm(str(s.get("quote", ""))) not in cache[url]:
+            errs.append(f"{where}: quote not found at {s.get('ref')}: {str(s.get('quote'))[:80]!r}")
+    return errs
+
+
+def card_files(paths: list[Path]) -> list[Path]:
+    out = []
+    for p in paths:
+        out += sorted(q for q in p.rglob("*.yaml") if not q.name.startswith("_")) if p.is_dir() else [p]
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("validate", help="check the vocabularies, then the cards against them")
+    v.add_argument("paths", nargs="*", type=Path, default=[ROOT / "crops"])
+    v.add_argument("--vocab", type=Path, default=ROOT / "vocab")
+    v.add_argument("--kb", type=Path, default=None, help="also check every quote against this kb.sqlite")
+    a = ap.parse_args(argv)
+    vocab = load_vocab(a.vocab)
+    verrs = validate_vocab(vocab)
+    if a.kb:
+        for f in sorted(a.vocab.glob("*.yaml")):
+            verrs += [f"{f.name}: {e}" for e in check_quotes(yaml.safe_load(f.read_text()), a.kb)]
+    print(f"{'ok  ' if not verrs else 'FAIL'} {a.vocab}")
+    for e in verrs:
+        print(f"     - {e}")
+    bad = int(bool(verrs))
+    for f in card_files(a.paths):
+        card = yaml.safe_load(f.read_text())
+        errs = validate_card(card, vocab, f) + (check_quotes(card, a.kb) if a.kb else [])
+        print(f"{'ok  ' if not errs else 'FAIL'} {f}")
+        for e in errs:
+            print(f"     - {e}")
+        bad += bool(errs)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

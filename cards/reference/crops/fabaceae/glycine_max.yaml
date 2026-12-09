@@ -1,0 +1,346 @@
+# Reference card (Claude, by hand, 2026-12-08), used only to score the botanist agent. Every source is in the local
+# KB (kb/kb.sqlite, build 2026-12-08); `validate --kb` checks that each quote is found at its url. cm -> m.
+identity:
+  accepted_name: Glycine max
+  common_names: [soybean, soya bean]
+  synonyms: []
+  family: Fabaceae
+  eppo_code: GLXMA        # names table: EPPO GLXMA, GBIF 5359660, USDA PLANTS GLMA4
+  gbif_id: "5359660"
+  form: upright_herb
+  groups:
+    determinate: node growth stops once flowering begins
+    indeterminate: nodes keep forming after flowering; suits longer seasons
+    vegetable: vegetable (edamame) soybean, large pods
+
+organs:            # organ: parent
+  stem: plant
+  node: stem
+  internode: stem
+  branch: stem
+  leaf: stem               # trifoliate compound leaf
+  petiole: leaf
+  leaflet: leaf
+  fruit: stem              # the pod, borne in leaf axils on stem and branches
+
+development:
+  scale: Fehr-Caviness V/R # V stages (trifoliates) and R stages (R1 flowering .. R8 maturity)
+  stages:
+    - bbch: 6
+      local: R1-R2 flowering
+      days_after_sowing: {min: 41, max: 127}
+      context: Central European field trials 2018-2020, mostly late-maturing material
+      sources:
+        - ref: doi:10.1007/s13353-024-00889-6
+          quote: "Days to flowering | 53.6 | 41 | 91 | 62.6 | 50 | 109 | 75.1 | 56 | 127"
+          accessed: 2026-12-08
+    - bbch: 8
+      local: R7-R8 maturity
+      days_after_sowing: {min: 104, max: 159}
+      context: 63 genotypes, 2018-2020
+      sources:
+        - ref: doi:10.3389/fpls.2026.1922888
+          quote: "Days to maturity | 131.36 | 12.30 | 104 | 159"
+          accessed: 2026-12-08
+
+traits:
+  - trait: plant_height
+    min: 0.218
+    typical: 0.635
+    max: 1.276
+    unit: m
+    stage: 8
+    context: 63 genotypes over three years (n = 492); measured from the cotyledon node to the apex of the main stem
+             (leaves excluded), as in the GWAS panel
+    sources:
+      - ref: doi:10.3389/fpls.2026.1922888
+        quote: "Plant height | 63.47 | 17.94 | 21.8 | 127.6"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/plants15111670
+        quote: "Fenyang | Plant Height | FY_PH | 84.21 | 22.55 | 25.00 | 144.2"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/plants15111670
+        quote: "Plant height was measured using a ruler from the cotyledon node to the highest point of the growing point"
+        accessed: 2026-12-08
+  - trait: stem_node_number
+    min: 5.6
+    typical: 15
+    max: 22.67
+    unit: count
+    context: nodes on the main stem; GWAS panel (Fenyang) and 30 vegetable soybeans (12.33-22.67)
+    sources:
+      - ref: doi:10.3390/plants15111670
+        quote: "Main Stem Node Number | FY_NN | 13.79 | 3.16 | 5.60 | 21.40"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "Number of nodes on main stem | 12.33 | 22.67 | 17.29"
+        accessed: 2026-12-08
+  - trait: internode_length
+    min: 0.0222
+    typical: 0.0433
+    max: 0.0725
+    unit: m
+    context: main-stem average (plant height / main-stem nodes) at maturity, 181 accessions in four environments
+             2020-2022 under normal light (3.72-16.25 cm under shade, left out; the card's plants grow in the field)
+    sources:
+      - ref: doi:10.3390/ijms27125598
+        quote: "Under normal light (denoted as N), the PH, NMS, and AIL exhibited ranges from 14.82 to 108.83 cm, 5.00 to 15.67, and 2.22 to 7.25 cm, with respective averages of 41.67 cm, 9.47, and 4.33 cm across the four environments."
+        accessed: 2026-12-08
+  - trait: branches_per_plant
+    min: 0
+    typical: 2.89
+    max: 10.2
+    unit: count
+    sources:
+      - ref: doi:10.3389/fpls.2026.1922888
+        quote: "Number of branches | 2.89 | 1.86 | 0 | 10.2"
+        accessed: 2026-12-08
+  - trait: leaflets_per_leaf
+    min: 3
+    typical: 3
+    max: 3
+    unit: count
+    context: trifoliate; mutants with many leaflets exist and are left out
+    sources:
+      - ref: https://www.feedipedia.org/node/753
+        quote: "Leaves are trifoliate and leaflets are oval to lanceolate"
+        accessed: 2026-12-08
+  - trait: leaflet_length
+    min: 0.04984
+    typical: 0.1034
+    max: 0.1609
+    unit: m
+    context: terminal leaflet at the 4th upper node, one environment (19JZ)
+    sources:
+      - ref: doi:10.1186/s12870-026-09865-0
+        quote: "the mean LL of the terminal leaflet at the 4th upper node (4 M) was 103.40 mm (range: 49.84–160.90 mm) in 19JZ"
+        accessed: 2026-12-08
+  - trait: petiole_length
+    min: 0.125
+    typical: 0.2326
+    max: 0.3361
+    unit: m
+    context: leaf at the 5th node from the top, R3-R5, SoyMGI panel (Minnesota, 2016-2018); wild-type plants elsewhere
+             16.3-19.5 cm (super-short-petiole mutants, 1.8-2.7 cm, left out)
+    sources:
+      - ref: doi:10.1002/tpg2.20304
+        quote: "Petiole length‐5th (cm) | 23.26 | 12.50 | 33.61"
+        accessed: 2026-12-08
+      - ref: doi:10.1002/tpg2.20304
+        quote: "Leaf samples were collected from the 5th and 6th node counting from the top of the plant."
+        accessed: 2026-12-08
+      - ref: doi:10.3390/ijms241311024
+        quote: "The average petiole length in the M4 population was 2.68 ± 0.52 cm in the Gmssp mutants and 19.51 ± 5.20 cm in the WT"
+        accessed: 2026-12-08
+  - trait: pods_per_plant
+    min: 4
+    typical: 50
+    max: 226
+    unit: count
+    context: Central European field trials 2018-2020 (yearly means 42.8-57.8)
+    sources:
+      - ref: doi:10.1007/s13353-024-00889-6
+        quote: "Number of pods per plant | 42.8 | 4 | 226 | 50.2 | 13 | 107 | 57.8 | 10 | 141"
+        accessed: 2026-12-08
+  - trait: fruit_length
+    min: 0.03
+    max: 0.08
+    unit: m
+    context: pod length; vegetable soybeans at the top of the range (5.6-7.8 cm)
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Soybean
+        quote: "each pod is 3–8 cm long and usually contains two to four (rarely more) seeds"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "pod length ranging from 5.60 cm to 7.80 cm"
+        accessed: 2026-12-08
+  - trait: seeds_per_fruit
+    min: 1
+    typical: 2
+    max: 4
+    unit: count
+    sources:
+      - ref: doi:10.1007/s13353-024-00889-6
+        quote: "Number of seeds per pod | 1.7 | 1 | 2 | 1.9 | 1 | 2 | 2.0 | 1 | 3"
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Soybean
+        quote: "usually contains two to four (rarely more) seeds"
+        accessed: 2026-12-08
+  - trait: row_spacing
+    min: 0.19
+    typical: 0.38
+    max: 0.76
+    unit: m
+    context: US north-central practice; 1.52 m tested but cut yield
+    sources:
+      - ref: doi:10.1016/j.heliyon.2024.e35054
+        quote: "narrower row spacings (reduced from 0.76 to 0.38 m)"
+        accessed: 2026-12-08
+      - ref: doi:10.1016/j.heliyon.2024.e35054
+        quote: "four row spacings (0.19, 0.38, 0.76, and 1.52 m)"
+        accessed: 2026-12-08
+  - trait: plant_density
+    min: 8.5
+    typical: 33
+    max: 200
+    unit: plants_m2
+    context: 8.5-12.5 in strip intercropping; 33 (330,000 plants/ha) in sole crop; 200 is a target in a climate trial
+    sources:
+      - ref: doi:10.3389/fpls.2023.1264378
+        quote: "three planting densities (8.5, 10, and 12.5 plants m−2)"
+        accessed: 2026-12-08
+      - ref: doi:10.3389/fpls.2025.1604251
+        quote: "The planting used an equal row spacing of 40 cm, with a density 33×104 plants ha-1."
+        accessed: 2026-12-08
+      - ref: doi:10.3389/fpls.2026.1811299
+        quote: "a target plant density of 200 plants m-²"
+        accessed: 2026-12-08
+
+relations:
+  # how traits go together. ratio: the trait's own row above bounds of[0] / of[1]. correlation: Pearson r from one
+  # study; all pairs among these five traits come from one table, so the matrix is consistent. Pairs not listed
+  # (leaflet, petiole, seeds per pod) are taken as independent.
+  - kind: ratio
+    trait: internode_length
+    of: [plant_height, stem_node_number]
+    sources:
+      - ref: doi:10.3390/ijms27125598
+        quote: "Average internode length (AIL) was calculated as the average length of main stem internodes, determined by dividing plant height by number of nodes (cm)."
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [plant_height, stem_node_number]
+    r: 0.69
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod); 0.69-0.95 among height, bottom pod height and nodes in a grain soybean RIL population over six environments
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Plant height was strongly positively correlated with the number of nodes on the main stem (r = 0.69, p < 0.01)"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/plants15132005
+        quote: "PH, BPH, and NNMS showed highly significant positive correlations (p < 0.01) with each other, with correlation coefficients ranging from 0.69 to 0.95"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [plant_height, branches_per_plant]
+    r: 0.6
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Plant height was strongly positively correlated with the number of nodes on the main stem (r = 0.69, p < 0.01) and number of branches (r = 0.60, p < 0.01)"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [plant_height, pods_per_plant]
+    r: 0.7
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "and also significantly correlated with the number of effective pods per plant (r = 0.70, p < 0.01)"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [plant_height, fruit_length]
+    r: 0.17
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Pearson Correlation | Growth Period | Plant Height | Stem Diameter | Number of Nodes on Main Stem | Number of Branches | First Pod Height | Number of Effective Pods per Plant | Length of Standard Pod"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "Plant height | 0.56 ** | 1 | 0.31 | 0.69 ** | 0.60 ** | 0.11 | 0.70 ** | 0.17"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [stem_node_number, branches_per_plant]
+    r: 0.4
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Pearson Correlation | Growth Period | Plant Height | Stem Diameter | Number of Nodes on Main Stem | Number of Branches | First Pod Height | Number of Effective Pods per Plant | Length of Standard Pod"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "Number of nodes on main stem | 0.33 | 0.69 ** | 0.42 * | 1 | 0.40 * | 0.46 * | 0.54 ** | 0.04"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [stem_node_number, pods_per_plant]
+    r: 0.54
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Pearson Correlation | Growth Period | Plant Height | Stem Diameter | Number of Nodes on Main Stem | Number of Branches | First Pod Height | Number of Effective Pods per Plant | Length of Standard Pod"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "Number of nodes on main stem | 0.33 | 0.69 ** | 0.42 * | 1 | 0.40 * | 0.46 * | 0.54 ** | 0.04"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [stem_node_number, fruit_length]
+    r: 0.04
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Pearson Correlation | Growth Period | Plant Height | Stem Diameter | Number of Nodes on Main Stem | Number of Branches | First Pod Height | Number of Effective Pods per Plant | Length of Standard Pod"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "Number of nodes on main stem | 0.33 | 0.69 ** | 0.42 * | 1 | 0.40 * | 0.46 * | 0.54 ** | 0.04"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [branches_per_plant, pods_per_plant]
+    r: 0.45
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Pearson Correlation | Growth Period | Plant Height | Stem Diameter | Number of Nodes on Main Stem | Number of Branches | First Pod Height | Number of Effective Pods per Plant | Length of Standard Pod"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "Number of branches | 0.28 | 0.60 ** | 0.32 | 0.40 * | 1 | 0.07 | 0.45 * | 0.18"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [branches_per_plant, fruit_length]
+    r: 0.18
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Pearson Correlation | Growth Period | Plant Height | Stem Diameter | Number of Nodes on Main Stem | Number of Branches | First Pod Height | Number of Effective Pods per Plant | Length of Standard Pod"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "Number of branches | 0.28 | 0.60 ** | 0.32 | 0.40 * | 1 | 0.07 | 0.45 * | 0.18"
+        accessed: 2026-12-08
+  - kind: correlation
+    traits: [pods_per_plant, fruit_length]
+    r: 0.17
+    context: 30 vegetable soybean accessions, Shanghai 2023-2024 (Pearson r of accession means; pod length is the standard pod)
+    sources:
+      - ref: doi:10.3390/foods15132382
+        quote: "Pearson Correlation | Growth Period | Plant Height | Stem Diameter | Number of Nodes on Main Stem | Number of Branches | First Pod Height | Number of Effective Pods per Plant | Length of Standard Pod"
+        accessed: 2026-12-08
+      - ref: doi:10.3390/foods15132382
+        quote: "Number of effective pods per plant | 0.46 * | 0.70 ** | 0.43 * | 0.54 ** | 0.45 * | 0.18 | 1 | 0.17"
+        accessed: 2026-12-08
+
+conditions:
+  - id: manganese_deficiency
+    kind: nutrient
+    visible: interveinal chlorosis; whole plant pale green
+    effects:
+      - {trait: leaf_chlorophyll, change: decrease}
+    sources:
+      - ref: https://content.ces.ncsu.edu/mid-season-soybean-manganese-deficiency
+        quote: "Manganese deficiency presents as interveinal chlorosis, and the whole plant can appear pale green"
+        accessed: 2026-12-08
+  - id: magnesium_deficiency
+    kind: nutrient
+    visible: interveinal chlorosis on older (lower) leaves first
+    effects:
+      - {trait: leaf_chlorophyll, change: decrease}
+    sources:
+      - ref: https://content.ces.ncsu.edu/mid-season-soybean-magnesium-deficiency
+        quote: "Magnesium deficiency is first seen as interveinal chlorosis on older (lower) leaves"
+        accessed: 2026-12-08
+  - id: frogeye_leaf_spot
+    kind: disease
+    visible: small circular to angular lesions (1-5 mm), brown to grey with a reddish-brown border, sometimes a yellow halo
+    effects: []
+    sources:
+      - ref: https://content.ces.ncsu.edu/frogeye-leaf-spot-of-soybean-1
+        quote: "Early FLS symptoms are small, dark, water soaked, circular to angular lesion (generally 1-5 mm diameter). As the disease progresses, the lesions expand and becomes brown to grayish with a brown-reddish border."
+        accessed: 2026-12-08
+
+notes: >
+  Gaps (nothing usable in the KB, 2026-12-08): petiole length (only means for wild type vs mutants, 16-20 cm),
+  leaflet width as a range, internode length, leaf angle, chlorophyll in µg/cm². Days to flowering and maturity depend
+  strongly on maturity group and latitude; the two panels here are Central European and Chinese.

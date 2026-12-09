@@ -1,0 +1,206 @@
+# Reference card (Claude, by hand, 2026-12-08), used only to score the botanist agent. Every source is in the local
+# KB (kb/kb.sqlite, build 2026-12-08); `validate --kb` checks that each quote is found at its url. cm -> m,
+# plants/ha -> plants/m2. Dessert bananas (Cavendish, Gros Michel) are triploid M. acuminata (AAA); plantains and
+# other cooking bananas are M. acuminata x balbisiana hybrids and would get their own card.
+identity:
+  accepted_name: Musa acuminata
+  common_names: [banana, dessert banana]
+  synonyms: []
+  family: Musaceae
+  eppo_code: MUBAC        # names table: EPPO MUBAC, GBIF 2762680
+  gbif_id: "2762680"
+  form: giant_herb
+  groups:
+    cavendish: Cavendish subgroup (Dwarf Cavendish, Grand Nain, Robusta); the main export bananas
+    gros_michel: tall cultivar, nearly lost to Panama disease
+
+organs:            # organ: parent
+  pseudostem: plant        # rolled leaf sheaths; the true stem grows up through it only at flowering
+  leaf: pseudostem
+  leaf_sheath: leaf
+  petiole: leaf
+  leaf_lamina: leaf
+  peduncle: pseudostem
+  inflorescence: peduncle  # the bunch, in tiers (hands) of fruits (fingers)
+  hand: inflorescence
+  fruit: hand
+  sucker: plant
+
+development:
+  scale: none              # no crop scale in the KB; months after planting
+  stages:
+    - bbch: 8
+      local: bunch harvest
+      days_after_sowing: {min: 365, max: 456}
+      context: counted from planting a sucker or plantlet (12-15 months); bunches mature 100-150 days after flowering
+      sources:
+        - ref: https://agritech.tnau.ac.in/horticulture/horti_fruits_banana.html
+          quote: "The bunches will be ready for harvest after 12 to 15 months of planting."
+          accessed: 2026-12-08
+        - ref: https://agritech.tnau.ac.in/horticulture/horti_fruits_banana.html
+          quote: "Bunches attain maturity from 100 to 150 days after flowering depending on variety, soil, weather condition and elevation."
+          accessed: 2026-12-08
+
+traits:
+  - trait: plant_height
+    min: 1.86
+    typical: 5.0
+    max: 7.0
+    unit: m
+    context: base of the pseudostem to where the two youngest leaves meet (the field convention, quoted below);
+             Dwarf Cavendish 1.86 m on average in a field trial, Gros Michel 7 m or more. The encyclopaedia figures
+             (Dwarf Cavendish about 3 m, most about 5 m) do not say how they were measured
+    sources:
+      - ref: doi:10.1111/pbi.70516
+        quote: "control plants matured to an average height of 186 ± 13 cm with large, expanded green leaves"
+        accessed: 2026-12-08
+      - ref: doi:10.3389/fmicb.2023.1216018
+        quote: "The measurement of plant height was the range from the base of the pseudostem to the intersection of the newest two leaves."
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Banana
+        quote: "Most are around 5 m tall, with a range from 'Dwarf Cavendish' plants at around 3 m to 'Gros Michel' at 7 m or more."
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Se%C3%B1orita_banana
+        quote: "Señorita bananas are some of the shortest banana cultivars, growing to a height of only 2.44 m"
+        accessed: 2026-12-08
+  - trait: pseudostem_diameter
+    min: 0.134
+    max: 0.5
+    unit: m
+    context: Señorita girth 42 cm at 1 m height (diameter 0.134 m); Musa in general 20-50 cm
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Se%C3%B1orita_banana
+        quote: "growing to a height of only 2.44 m with a pseudostem girth of 42 cm at 1 m height"
+        accessed: 2026-12-08
+      - ref: https://www.feedipedia.org/node/4670
+        quote: "The stem (pseudostem) is cylindrical, made of overlapping leaf-sheaths, 20-50 cm diameter."
+        accessed: 2026-12-08
+  - trait: leaf_lamina_length
+    min: 1.0
+    max: 2.7
+    unit: m
+    context: Musa blades 1-4 m; cultivated bananas up to 2.7 m
+    sources:
+      - ref: https://www.feedipedia.org/node/4670
+        quote: "The leaves are broad blades, 1-4 m long x 0.7-1 m wide, with a pronounced supporting midrib"
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Banana
+        quote: "Leaves are spirally arranged and may grow 2.7 m long and 60 cm wide."
+        accessed: 2026-12-08
+  - trait: leaf_lamina_width
+    min: 0.6
+    max: 1.0
+    unit: m
+    context: Musa blades 0.7-1 m wide; cultivated bananas 60 cm at 2.7 m long
+    sources:
+      - ref: https://www.feedipedia.org/node/4670
+        quote: "The leaves are broad blades, 1-4 m long x 0.7-1 m wide, with a pronounced supporting midrib"
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Banana
+        quote: "Leaves are spirally arranged and may grow 2.7 m long and 60 cm wide."
+        accessed: 2026-12-08
+  - trait: inflorescence_length
+    min: 0.5
+    max: 1.5
+    unit: m
+    context: the bunch, top hand to bottom hand (Musa in general)
+    sources:
+      - ref: https://www.feedipedia.org/node/4670
+        quote: "It develops into a 50-150 cm bunch where each node becomes a \"hand\" of fruits."
+        accessed: 2026-12-08
+  - trait: hands_per_inflorescence
+    min: 5
+    typical: 9
+    max: 15
+    unit: count
+    context: 5-15 nodes on the bunch axis, each a hand (Musa in general); dessert bananas about nine
+    sources:
+      - ref: https://www.feedipedia.org/node/4670
+        quote: "The inflorescence bears 5-15 nodes, each producing 12-20 female flowers."
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Banana
+        quote: "made up of around nine tiers called hands, with up to 20 fruits to a hand."
+        accessed: 2026-12-08
+  - trait: fruits_per_hand
+    min: 12
+    max: 20
+    unit: count
+    context: 12-20 female flowers per node (Musa in general); up to 20 fruits per hand
+    sources:
+      - ref: https://www.feedipedia.org/node/4670
+        quote: "The inflorescence bears 5-15 nodes, each producing 12-20 female flowers."
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Banana
+        quote: "made up of around nine tiers called hands, with up to 20 fruits to a hand."
+        accessed: 2026-12-08
+  - trait: fruits_per_inflorescence
+    min: 90
+    typical: 162
+    max: 300
+    unit: count
+    context: fingers per bunch; Dwarf Cavendish up to 90, M. acuminata mean 161.76 ± 60.62, Mysore (AAB) 150-300
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Dwarf_Cavendish_banana
+        quote: "Each plant can bear up to 90 fingers."
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Musa_acuminata
+        quote: "Each fruit bunch can have an average of 161.76 ± 60.62 fingers"
+        accessed: 2026-12-08
+      - ref: https://en.wikipedia.org/wiki/Banana
+        quote: "made up of around nine tiers called hands, with up to 20 fruits to a hand."
+        accessed: 2026-12-08
+  - trait: fruit_length
+    group: cavendish
+    min: 0.15
+    max: 0.25
+    unit: m
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Dwarf_Cavendish_banana
+        quote: "The fruits of the Dwarf Cavendish cultivar range from about 15 to 25 cm in length"
+        accessed: 2026-12-08
+  - trait: plant_density
+    min: 0.1875
+    typical: 0.46
+    max: 0.5
+    unit: plants_m2
+    context: 1875-5000 plants per hectare; 4600 for Cavendish (3 suckers per pit at 1.8 x 3.6 m)
+    sources:
+      - ref: https://agritech.tnau.ac.in/horticulture/horti_fruits_banana.html
+        quote: "Plant 3 suckers / pit at a spacing of 1.8 x 3.6m (4600 plants/ha) for Cavendish varieties and 2 m x 3 m for Nendran (5000 plants/ha)."
+        accessed: 2026-12-08
+      - ref: doi:10.3389/fmicb.2025.1659278
+        quote: "The spacing adopted was 2.1 × 2.1 m, giving a banana plant density of 2,267 plants per hectare."
+        accessed: 2026-12-08
+
+relations:
+  - kind: ratio
+    trait: fruits_per_hand
+    of: [fruits_per_inflorescence, hands_per_inflorescence]
+    sources:
+      - ref: doi:10.3389/fmicb.2025.1659278
+        quote: "The mean number of fingers per hand was calculated by counting the number of fingers in each hand and dividing by the total number of hands."
+        accessed: 2026-12-08
+
+conditions:
+  - id: black_sigatoka
+    kind: disease
+    visible: rusty brown specks, then streaks parallel to the secondary veins; leaves blacken and die
+    effects: []
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Black_sigatoka
+        quote: "Black Sigatoka is also known as black leaf streak, causing streaks that run parallel to the secondary veins of banana leaves."
+        accessed: 2026-12-08
+  - id: fusarium_wilt
+    kind: disease
+    visible: yellowing and wilting of the leaves
+    effects: []
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Fusarium_wilt
+        quote: "It causes wilting and yellowing of the leaves."
+        accessed: 2026-12-08
+
+notes: >
+  The KB is thin for banana (2026-12-08). Papers are mostly Fusarium wilt (TR4) and seedling or sucker-nursery
+  trials, so adult-plant organ sizes come from Wikipedia cultivar pages only. Gaps (2026-12-08, after the library work added leaf blade size, pseudostem diameter, hands and fingers per hand from
+  Feedipedia, Wikipedia and field-trial papers): adult leaf count, sucker number, peduncle length, flowering time. Needs more banana papers in the ingestion queries
+  (agronomic evaluations of cultivars, e.g. Cavendish trials).

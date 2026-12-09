@@ -10,3 +10,7 @@ build/
 runs/
 farm_outputs/
 kb/
+
+# simulation outputs and the Helios environment (libraries in library/ are rebuilt from their manifests)
+sim/out/
+sim/.venv-helios/

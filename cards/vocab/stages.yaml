@@ -1,0 +1,66 @@
+# BBCH principal growth stages 0-9, shared by every crop. A card maps its crop's own scale (Zadoks, V/R, ...)
+# onto these in `development`. Seeded by hand (complete, fixed scale); not grown by the agent.
+# Primary source: Meier U. (ed.) 2018, Growth stages of mono- and dicotyledonous plants, BBCH Monograph,
+#   doi:10.5073/20180906-074619. Quotes are from the local KB: Wikipedia "BBCH-scale" (enwiki dump 2026-11-01, which
+#   cites Meier 2001), indexed since the 2026-12-08 KB build (botany category rule).
+stages:
+  0:
+    name: Germination, sprouting, bud development
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "0: Germination, sprouting, bud development", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  1:
+    name: Leaf development
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "1: Leaf development", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  2:
+    name: Formation of side shoots, tillering
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "2: Formation of side shoots, tillering", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  3:
+    name: Stem elongation or rosette growth, shoot development
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "3: Stem elongation or rosette growth, shoot development", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  4:
+    name: Development of harvestable vegetative plant parts, bolting
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "4: Development of harvestable vegetative plant parts, bolting", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  5:
+    name: Inflorescence emergence, heading
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "5: Inflorescence emergence, heading", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  6:
+    name: Flowering
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "6: Flowering", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  7:
+    name: Development of fruit
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "7: Development of fruit", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  8:
+    name: Ripening or maturity of fruit and seed
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "8: Ripening or maturity of fruit and seed", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
+  9:
+    name: Senescence, beginning of dormancy
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/BBCH-scale", quote: "9: Senescence, beginning of dormancy", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07
