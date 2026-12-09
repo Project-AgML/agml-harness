@@ -17,6 +17,7 @@ Layout of the knowledge-base folder (default ./kb, or $AGML_KB):
     agml-agent-kb build                                  extract sections and index them
     agml-agent-kb search "coffee leaf rust" [--crop coffee]
     agml-agent-kb stats
+    agml-agent-kb papers count|coverage|add ...           grow the papers for a crop card (kb_paper_tools.py)
 """
 
 from __future__ import annotations
@@ -78,7 +79,21 @@ def sites() -> dict[str, dict]:
     if _SITES is None:
         cfg = yaml.safe_load(files("agml_agent").joinpath("config", "kb_sites.yaml").read_text())
         _SITES = {s["name"]: s for s in cfg["sites"]}
+        # paper queries added with `agml-agent-kb papers add` (kb_paper_tools.py) live in their own file
+        extra = files("agml_agent").joinpath("config", "kb_paper_queries.yaml")
+        added = (yaml.safe_load(extra.read_text()) or {}).get("queries", {}) if extra.is_file() else {}
+        if added:
+            qs = _SITES["papers"]["papers"]["queries"]
+            if clash := set(added) & set(qs):
+                raise ValueError(f"kb_paper_queries.yaml: {sorted(clash)} already in kb_sites.yaml")
+            qs.update(added)
     return _SITES
+
+
+def reset_sites() -> None:
+    """Forget the loaded config (after a query is added)."""
+    global _SITES
+    _SITES = None
 
 
 # ---------------------------------------------------------------- crawl
@@ -117,11 +132,11 @@ class Crawler:
             return False
         return True
 
-    def get(self, url: str) -> requests.Response | None:
+    def get(self, url: str, timeout: float = TIMEOUT) -> requests.Response | None:
         time.sleep(max(0.0, self._last + self.delay - time.monotonic()))
         self._last = time.monotonic()
         try:
-            return requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+            return requests.get(url, headers=HEADERS, timeout=timeout)
         except requests.RequestException:
             return None
 
@@ -174,6 +189,9 @@ class Crawler:
     def run(self) -> dict:
         if self.cfg.get("files"):
             return self.files()
+        if self.cfg.get("papers"):
+            from agml_agent import kb_papers
+            return kb_papers.fetch(self)
         queue, seen = [], set(self.done)
         for u in self.seeds():
             if u not in seen and self.ok(u):
@@ -466,6 +484,32 @@ class _Sink:
         self.db.replace(root / "kb.sqlite")
 
 
+def paper_docs(d: Path, r: dict, name: str) -> list[dict] | None:
+    """The sections of one downloaded paper (a pages.jsonl record of the papers site), or None if it is not used:
+    not downloaded, malformed XML, or a machine-learning paper (benchmark leakage). Used by build and by
+    kb_paper_tools.index_papers, so an added paper is indexed as a rebuild would index it."""
+    from agml_agent import kb_papers
+
+    if not r.get("file"):
+        return None
+    try:
+        title, secs = kb_papers.jats_sections(gzip.decompress((d / r["file"]).read_bytes()))
+    except Exception:  # malformed XML
+        return None
+    abstract = next((t for h, t in secs if h == "Abstract"), "")
+    if LEAK.search((title or r.get("title") or "") + " " + abstract):
+        return None  # machine-learning papers: benchmark leakage
+    u = f"https://doi.org/{r['doi']}" if r.get("doi") else f"https://europepmc.org/article/PMC/{r['pmcid']}"
+    out = []
+    for head0, text0 in secs:
+        if NOT_CONTENT.match(head0.split(" / ")[-1]) or LEAK.search(text0):
+            continue  # as for Wikipedia sections: none that mention datasets or ML
+        for head, text in sections(text0, head0):
+            out.append({"site": name, "url": u, "title": title or r.get("title") or "", "heading": head,
+                        "kind": kind_of(head), "text": text})
+    return out
+
+
 def build(root: Path) -> dict:
     import trafilatura
 
@@ -484,6 +528,25 @@ def build(root: Path) -> dict:
                     for head, text in sections(x["text"], x["heading"]):
                         out.add({"site": name, "url": x["url"], "title": x["title"], "heading": head,
                                  "kind": kind_of(head), "text": text})
+        elif cfg.get("parse") == "obo":
+            from agml_agent import kb_ontology
+
+            for f in sorted((d / "files").glob("*.obo")):
+                for t in kb_ontology.terms(f):
+                    out.add({"site": name, "kind": "other", **kb_ontology.term_section(t)})
+        elif cfg.get("parse") == "jats":
+            from agml_agent import kb_papers
+
+            n_papers = 0
+            for line in (d / "pages.jsonl").read_text().splitlines():
+                r = json.loads(line)
+                docs = paper_docs(d, r, name)
+                if docs is None:
+                    continue
+                n_papers += 1
+                for x in docs:
+                    out.add(x)
+            counts[name] = {"papers": n_papers}
         elif cfg.get("parse") == "wikipedia":
             from agml_agent import kb_wikipedia
 
@@ -912,6 +975,8 @@ def main() -> None:
     s.add_argument("--crop", default="")
     s.add_argument("--limit", type=int, default=4)
     sub.add_parser("stats", help="Print the manifest.")
+    from agml_agent import kb_paper_tools
+    kb_paper_tools.add_cli(sub)
     a = p.parse_args()
     root = kb_dir(a.kb)
     if a.cmd == "crawl":
@@ -922,6 +987,8 @@ def main() -> None:
         print(json.dumps(build_names(root), indent=2))
     elif a.cmd == "name":
         print(json.dumps(Names(root).lookup(" ".join(a.query)), indent=2, ensure_ascii=False))
+    elif a.cmd == "papers":
+        kb_paper_tools.run_cli(a, root)
     elif a.cmd == "search":
         for r in KB(root).search([" ".join(a.query)], a.crop, a.limit):
             print(f"[{r['site']}] {r['title']} > {r['heading']} ({r['kind']})\n  {r['text'][:400]}\n  {r['url']}\n")

@@ -128,3 +128,54 @@ sites:
     files: [https://dumps.wikimedia.org/enwiki/20261101/enwiki-20261101-pages-articles-multistream.xml.bz2,
             https://dumps.wikimedia.org/enwiki/20261101/enwiki-20261101-pages-articles-multistream-index.txt.bz2]
     parse: wikipedia
+
+  # Ontologies (OBO Foundry; purl.obolibrary.org redirects to these GitHub files): Plant Ontology (organs and growth
+  # stages) and Plant Trait Ontology, the vocabulary sources of the crop cards. One section per term. Added 2026-12-07.
+  - name: ontologies
+    label: Plant Ontology and Plant Trait Ontology
+    robots: https://raw.githubusercontent.com/robots.txt
+    files: [https://raw.githubusercontent.com/Planteome/plant-ontology/master/po.obo,
+            https://raw.githubusercontent.com/Planteome/plant-trait-ontology/master/to.obo]
+    parse: obo
+
+  # Open-access papers with full text in Europe PMC (REST API; www.ebi.ac.uk robots.txt: crawl delay 10 s), for the
+  # organ sizes, counts and timing the crop cards need. One query per crop: the crop named in title or abstract and a
+  # morphology, development or stand term in the abstract. Machine-learning papers are excluded (query and build).
+  # Inspired by Project-AgML/AgML-Journal-Ingestion. Added 2026-12-07.
+  - name: papers
+    label: Open-access papers (Europe PMC)
+    robots: https://www.ebi.ac.uk/robots.txt
+    parse: jats
+    papers:
+      api: https://www.ebi.ac.uk/europepmc/webservices/rest
+      per_query: 200
+      exclude: [deep learning, machine learning, neural network, computer vision, convolutional, object detection,
+                image dataset, YOLO]
+      queries:
+        wheat:
+          crop: [Triticum aestivum, bread wheat, common wheat]
+          about: &plant_terms [plant height, leaf length, leaf width, leaf angle, flag leaf, internode length,
+                  tiller number, tillers per plant, spike length, spikelets per spike, awn length, grains per spike,
+                  phyllochron, leaf appearance, growth stage, row spacing, plant density, seeding rate, plant architecture,
+                  morphological traits, canopy architecture]
+        soybean:
+          crop: [Glycine max, soybean]
+          about: [plant height, leaflet, petiole length, leaf area, leaf angle, internode length, node number,
+                  branch number, branches per plant, pods per plant, seeds per pod, pod length, phyllochron,
+                  growth stage, row spacing, plant density, seeding rate, plant architecture, morphological traits,
+                  canopy architecture]
+        banana:
+          crop: [Musa, banana, plantain]
+          about: [pseudostem height, pseudostem girth, pseudostem circumference, leaf length, leaf width,
+                  number of leaves, leaf emission, sucker, bunch weight, hands per bunch, fingers per hand,
+                  finger length, plant density, spacing, growth stage, phenology, morphological traits,
+                  plant architecture]
+        banana_agronomy:   # added 2026-12-09: field growth and yield of cultivars, for the banana card's gaps (leaf
+                           # count and shape, dessert-banana bunch figures); wilt papers left out, the first query has them
+          crop: [Musa, banana, plantain]
+          about: [growth and yield, yield components, agronomic performance, agronomic traits,
+                  agronomic characteristics, cultivar evaluation, genotype evaluation, vegetative growth,
+                  bunch characteristics, fruit characteristics, Cavendish, Grand Nain, Grande Naine, Williams,
+                  Dwarf Cavendish, Gros Michel, leaf area, leaf area index, leaf emergence, leaf production,
+                  functional leaves, canopy, light interception]
+          exclude: [Fusarium, wilt, TR4]

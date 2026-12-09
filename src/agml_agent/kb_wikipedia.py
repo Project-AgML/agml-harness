@@ -2,7 +2,9 @@
 
 Which articles: chosen by a rule that does not look at benchmark class names (that would itself be a mild leak):
   - every article with a taxonomy infobox (Taxobox, Automatic taxobox, Speciesbox, Virusbox, ...): all organisms;
-  - articles in plant-disease, plant-pathogen, pest, weed, crop, fruit, vegetable or cultivar categories.
+  - articles in plant-disease, plant-pathogen, pest, weed, crop, fruit, vegetable or cultivar categories;
+  - articles in the BBCH-scale, Plant morphology and Plant anatomy categories (growth stages and organ terms for the
+    crop cards; added 2026-12-07).
 Redirects to the kept articles become names ("Late blight" -> "Phytophthora infestans").
 
 The dump is read in parallel by its multistream index (each bz2 stream holds about 100 pages). Output, under
@@ -30,6 +32,7 @@ AGRI_CATEGORY = re.compile(r"\[\[\s*category\s*:[^\]|]*(plant pathogens|plant di
                            r"insect pests|pests \(organism\)|pest insects|pest animals|weeds|noxious weeds|invasive plant|"
                            r"crops|fruits|vegetables|cultivars|cereals|legumes|spices|medicinal plants|"
                            r"physiological plant disorders|plant nutrition|nutrient deficiency)", re.I)
+BOTANY_CATEGORY = re.compile(r"\[\[\s*category\s*:\s*(bbch-scale|plant morphology|plant anatomy)\s*[\]|]", re.I)
 PAGE = re.compile(r"<page>(.*?)</page>", re.S)
 SKIP_HEADINGS = re.compile(r"^(references?|external links|see also|further reading|notes|bibliography|sources|gallery|"
                            r"footnotes|citations|literature|works cited|in popular culture|etymology)$", re.I)
@@ -39,6 +42,54 @@ HEADING = re.compile(r"^(={2,6})\s*(.*?)\s*\1\s*$", re.M)
 def _field(page: str, tag: str) -> str:
     m = re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", page, re.S)
     return html.unescape(m.group(1)) if m else ""
+
+
+# Templates whose text is part of the sentence; every other template is removed. Added 2026-12-07: measurements
+# are written as {{convert|0.5|in|cm}}, and removing them left "awn lengths of ;" (KB check for the wheat card).
+CONVERT = {"convert", "cvt"}
+KEEP_INNER = {"nowrap", "small", "nobr"}
+DASHES = {"ndash": "–", "snd": " – ", "spaced ndash": " – ", "mdash": "—", "spaced en dash": " – "}
+RANGE_WORDS = {"-": "–", "–": "–", "to": " to ", "and": " and ", "or": " or ", "x": " × ", "×": " × ", "by": " by ",
+               "+": " + ", "to(-)": " to ", "and(-)": " and ", "+/-": " ± ", "±": " ± "}
+NUMBER = re.compile(r"^[−-]?\d[\d,]*(\.\d+)?(e[−-]?\d+)?$|^[−-]?\.\d+$|^\d+/\d+$", re.I)
+
+
+def _convert(values: list[str]) -> str:
+    """{{convert|2|-|4|ft|m}} -> '2–4 ft'; {{convert|5|ft|6|in|cm}} -> '5 ft 6 in'. The source value and unit only
+    (the converted value is computed by the template, not stored in the wikitext)."""
+    out, i = [], 0
+    while i < len(values) and NUMBER.match(values[i]):
+        out.append(values[i])
+        i += 1
+        while i + 1 < len(values) and values[i].lower() in RANGE_WORDS and NUMBER.match(values[i + 1]):
+            out[-1] += RANGE_WORDS[values[i].lower()] + values[i + 1]
+            i += 2
+        if i < len(values) and not NUMBER.match(values[i]):
+            out[-1] += " " + values[i]  # the source unit
+            i += 1
+        if not (i + 1 < len(values) and NUMBER.match(values[i]) and not NUMBER.match(values[i + 1])):
+            break  # a second value-unit pair only as in "5 ft 6 in"
+    return " ".join(out)
+
+
+def _template_text(tpl) -> str:
+    """The text a reader sees for the templates that carry part of a sentence; '' for all others."""
+    name = str(tpl.name).strip().lower().replace("_", " ")
+    pos = [str(p.value).strip() for p in tpl.params if not p.showkey]
+    named = {str(p.name).strip(): str(p.value).strip() for p in tpl.params if p.showkey}
+    if name in CONVERT:
+        return _convert(pos)
+    if name in DASHES:
+        return DASHES[name]
+    if name in KEEP_INNER and pos:
+        return _plain(pos[0])
+    if name == "val" and pos:
+        return " ".join(x for x in ([pos[0] + (" ± " + pos[1] if len(pos) > 1 else "")] + [named.get("u", "")]) if x)
+    if name in ("frac", "sfrac") and pos:
+        return pos[0] if len(pos) == 1 else (f"{pos[0]}/{pos[1]}" if len(pos) == 2 else f"{pos[0]} {pos[1]}/{pos[2]}")
+    if name in ("circa", "c.") :
+        return "c. " + pos[0] if pos else "c."
+    return ""
 
 
 def _plain(wikitext: str) -> str:
@@ -51,7 +102,11 @@ def _plain(wikitext: str) -> str:
     code = mw.parse(t)
     for tpl in code.filter_templates(recursive=False):
         try:
-            code.remove(tpl)
+            shown = _template_text(tpl)
+            if shown:
+                code.replace(tpl, shown)
+            else:
+                code.remove(tpl)
         except ValueError:
             pass
     text = code.strip_code(normalize=True, collapse=True)
@@ -76,7 +131,7 @@ def _sections(wikitext: str, title: str) -> list[list[str]]:
 
 def parse_pages(xml: str) -> tuple[list[dict], list[tuple[str, str]], dict]:
     """Kept articles, all redirects, and counts from a chunk of dump XML (whole <page> elements)."""
-    arts, reds, n = [], [], {"pages": 0, "taxobox": 0, "category": 0}
+    arts, reds, n = [], [], {"pages": 0, "taxobox": 0, "category": 0, "botany": 0}
     for m in PAGE.finditer(xml):
         page = m.group(1)
         if _field(page, "ns") != "0":
@@ -88,7 +143,8 @@ def parse_pages(xml: str) -> tuple[list[dict], list[tuple[str, str]], dict]:
             reds.append((title, html.unescape(red.group(1))))
             continue
         text = _field(page, "text")
-        why = "taxobox" if TAXOBOX.search(text) else "category" if AGRI_CATEGORY.search(text) else None
+        why = ("taxobox" if TAXOBOX.search(text) else "category" if AGRI_CATEGORY.search(text)
+               else "botany" if BOTANY_CATEGORY.search(text) else None)
         if not why:
             continue
         n[why] += 1
@@ -98,7 +154,7 @@ def parse_pages(xml: str) -> tuple[list[dict], list[tuple[str, str]], dict]:
 
 def _read_streams(args) -> tuple[list[dict], list[tuple[str, str]], dict]:
     path, spans = args
-    arts, reds, n = [], [], {"pages": 0, "taxobox": 0, "category": 0}
+    arts, reds, n = [], [], {"pages": 0, "taxobox": 0, "category": 0, "botany": 0}
     with open(path, "rb") as f:
         for start, end in spans:
             f.seek(start)
@@ -129,7 +185,7 @@ def extract(root: Path, workers: int = 8, batch: int = 200) -> dict:
     jobs = [(str(dump), spans[i:i + batch]) for i in range(0, len(spans), batch)]
     out = root / "raw" / "wikipedia" / "extract"
     out.mkdir(parents=True, exist_ok=True)
-    totals = {"pages": 0, "taxobox": 0, "category": 0, "redirects": 0, "sections": 0}
+    totals = {"pages": 0, "taxobox": 0, "category": 0, "botany": 0, "redirects": 0, "sections": 0}
     with gzip.open(out / "articles.jsonl.gz.part", "wt") as fa, gzip.open(out / "redirects.tsv.gz.part", "wt") as fr, \
             ProcessPoolExecutor(workers) as ex:
         for arts, reds, n in ex.map(_read_streams, jobs, chunksize=1):
@@ -144,7 +200,7 @@ def extract(root: Path, workers: int = 8, batch: int = 200) -> dict:
     (out / "articles.jsonl.gz.part").replace(out / "articles.jsonl.gz")
     (out / "redirects.tsv.gz.part").replace(out / "redirects.tsv.gz")
     report = {"dump": dump.name, "extracted": str(date.today()), "rule": {"taxobox": TAXOBOX.pattern,
-              "category": AGRI_CATEGORY.pattern}, **totals}
+              "category": AGRI_CATEGORY.pattern, "botany": BOTANY_CATEGORY.pattern}, **totals}
     (out / "extract.json").write_text(json.dumps(report, indent=1))
     return report
 
