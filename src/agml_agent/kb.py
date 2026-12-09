@@ -496,13 +496,16 @@ def paper_docs(d: Path, r: dict, name: str) -> list[dict] | None:
         title, secs = kb_papers.jats_sections(gzip.decompress((d / r["file"]).read_bytes()))
     except Exception:  # malformed XML
         return None
+    # papers from a query with keep_ml (crop cards) keep machine-learning papers and sections
+    keep_ml = bool(((sites().get(name) or {}).get("papers", {}).get("queries", {}).get(r.get("query")) or {})
+                   .get("keep_ml"))
     abstract = next((t for h, t in secs if h == "Abstract"), "")
-    if LEAK.search((title or r.get("title") or "") + " " + abstract):
+    if not keep_ml and LEAK.search((title or r.get("title") or "") + " " + abstract):
         return None  # machine-learning papers: benchmark leakage
     u = f"https://doi.org/{r['doi']}" if r.get("doi") else f"https://europepmc.org/article/PMC/{r['pmcid']}"
     out = []
     for head0, text0 in secs:
-        if NOT_CONTENT.match(head0.split(" / ")[-1]) or LEAK.search(text0):
+        if NOT_CONTENT.match(head0.split(" / ")[-1]) or (not keep_ml and LEAK.search(text0)):
             continue  # as for Wikipedia sections: none that mention datasets or ML
         for head, text in sections(text0, head0):
             out.append({"site": name, "url": u, "title": title or r.get("title") or "", "heading": head,

@@ -157,3 +157,27 @@ def test_add_indexes_new_papers_like_a_rebuild(kbroot, monkeypatch):
     kb.build(kbroot)                      # a full rebuild from the same downloads gives the same sections
     assert docs() == added
     assert json.loads((kbroot / "manifest.json").read_text())["sites"]["papers"]["papers"] == 2
+
+
+def test_keep_ml_query_keeps_machine_learning_papers(kbroot, monkeypatch):
+    """A keep_ml query drops the site's ML exclusions at search and the build's ML filter for its papers only."""
+    ml = paper("Deep learning estimates banana bunch traits", "A machine learning model for banana bunches.",
+               "Fingers per hand ranged from 13 to 19 in the image dataset; plant height was 2.6 m.")
+    d = kbroot / "raw" / "papers"
+    for pmcid, query in (("PMC3", "banana"), ("PMC4", "banana_ml")):
+        (d / "xml" / f"{pmcid}.xml.gz").write_bytes(gzip.compress(ml))
+        with open(d / "pages.jsonl", "a") as f:
+            f.write(json.dumps({"url": pmcid, "pmcid": pmcid, "doi": f"10.1/{pmcid}", "title": "t", "query": query,
+                                "file": f"xml/{pmcid}.xml.gz"}) + "\n")
+    sites = kb.sites()
+    sites["papers"]["papers"]["queries"]["banana_ml"] = {"crop": ["banana"], "about": ["x"], "keep_ml": True}
+    assert kb.paper_docs(d, {"pmcid": "PMC3", "query": "banana", "file": "xml/PMC3.xml.gz"}, "papers") is None
+    docs = kb.paper_docs(d, {"pmcid": "PMC4", "doi": "10.1/PMC4", "query": "banana_ml", "file": "xml/PMC4.xml.gz"},
+                         "papers")
+    assert docs and any("image dataset" in x["text"] for x in docs)
+    cr = FakeCrawler(kbroot, [], {})
+    assert "deep learning" in pt.count(cr.get, ["banana"], ["x"], [], kbroot)["query"]
+    q = pt.count(cr.get, ["banana"], ["x"], ["Fusarium"], kbroot, keep_ml=True)["query"]
+    assert "deep learning" not in q and "Fusarium" in q
+    e = pt.record_query("banana_ml2", ["banana"], ["x"], [], "relations", "test", keep_ml=True)
+    assert e["keep_ml"] is True

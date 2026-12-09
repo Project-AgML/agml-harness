@@ -6,9 +6,10 @@ Config (`papers:` of a site in config/kb_sites.yaml):
     api        Europe PMC REST base url
     per_query  most relevant papers kept per query
     exclude    abstract phrases that drop a paper (machine-learning papers: benchmark leakage)
-    queries    {name: {crop: [names], about: [phrases], exclude: [phrases]}}: papers naming the crop in title or
-               abstract and one of the phrases in the abstract, open access, full text in Europe PMC; a query's own
-               exclude adds to the global one
+    queries    {name: {crop: [names], about: [phrases], exclude: [phrases], keep_ml: bool}}: papers naming the crop
+               in title or abstract and one of the phrases in the abstract, open access, full text in Europe PMC; a
+               query's own exclude adds to the global one; keep_ml drops the global one and the build's
+               machine-learning filter for that query's papers
 
 Written under raw/<site>/:
     pages.jsonl          one line per paper: url, pmcid, doi, title, journal, year, license, query, file
@@ -31,6 +32,13 @@ def query_string(crop: list[str], about: list[str], exclude: list[str]) -> str:
     q = lambda field, xs: " OR ".join(f'{field}:"{x}"' for x in xs)
     s = f"({q('TITLE', crop)} OR {q('ABSTRACT', crop)}) AND ({q('ABSTRACT', about)}) AND OPEN_ACCESS:y AND IN_EPMC:y"
     return s + (f" NOT ({q('ABSTRACT', exclude)})" if exclude else "")
+
+
+def excludes(cfg: dict, q: dict) -> list[str]:
+    """A query's abstract exclusions: the site's (machine-learning terms, against benchmark leakage) unless the query
+    keeps machine-learning papers (`keep_ml: true`; for crop cards, 2026-12-09: such papers often measure the traits
+    and their relations by hand), then the query's own."""
+    return ([] if q.get("keep_ml") else list(cfg.get("exclude", []))) + list(q.get("exclude", []))
 
 
 def _get(get, url: str, tries: int = 3):
@@ -70,8 +78,7 @@ def fetch(crawler, only: list[str] | None = None) -> dict:
     for name, q in cfg["queries"].items():
         if only and name not in only:
             continue
-        rows = search(crawler.get, cfg["api"], query_string(q["crop"], q["about"],
-                                                           cfg.get("exclude", []) + q.get("exclude", [])),
+        rows = search(crawler.get, cfg["api"], query_string(q["crop"], q["about"], excludes(cfg, q)),
                       cfg.get("per_query", 100))
         per_query[name] = len(rows)
         for r in rows:

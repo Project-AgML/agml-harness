@@ -46,12 +46,13 @@ def in_kb(root: Path, site: str = SITE) -> set[str]:
 
 
 def count(get, crop: list[str], about: list[str], exclude: list[str] = (), root: Path | None = None,
-          titles: int = 10, site: str = SITE) -> dict:
+          titles: int = 10, site: str = SITE, keep_ml: bool = False) -> dict:
     """Europe PMC hits for the query (open access, full text in Europe PMC; the site's global exclusions added) and
     its first titles in relevance order, each marked if already in the KB. `get` is a crawler's get (robots.txt
     delay, User-Agent)."""
     cfg = kb.sites()[site]["papers"]
-    q = kb_papers.query_string(list(crop), list(about), list(cfg.get("exclude", [])) + list(exclude))
+    q = kb_papers.query_string(list(crop), list(about),
+                               kb_papers.excludes(cfg, {"exclude": list(exclude), "keep_ml": keep_ml}))
     r = kb_papers._get(get, f"{cfg['api']}/search?query={quote(q)}&format=json&resultType=lite&pageSize={titles}")
     if r is None or not r.ok:
         return {"query": q, "error": getattr(r, "status_code", None)}
@@ -153,7 +154,7 @@ def load_queries(path: Path | None = None) -> dict:
 
 
 def record_query(name: str, crop: list[str], about: list[str], exclude: list[str], reason: str, by: str,
-                 path: Path | None = None, site: str = SITE) -> dict:
+                 path: Path | None = None, site: str = SITE, keep_ml: bool = False) -> dict:
     """Append a query to the queries file. A name already used (here or in kb_sites.yaml) is refused: queries are
     never changed in place, so a rebuild always means the same thing."""
     path = path or QUERIES_FILE
@@ -163,8 +164,8 @@ def record_query(name: str, crop: list[str], about: list[str], exclude: list[str
         raise ValueError(f"query {name!r} exists; queries are not changed in place, give the new one its own name")
     if not crop or not about or not reason.strip():
         raise ValueError("a query needs crop names, about phrases and a reason")
-    entry = {"crop": list(crop), "about": list(about), "exclude": list(exclude), "added": str(date.today()),
-             "by": by, "reason": reason.strip()}
+    entry = {"crop": list(crop), "about": list(about), "exclude": list(exclude), **({"keep_ml": True} if keep_ml else {}),
+             "added": str(date.today()), "by": by, "reason": reason.strip()}
     doc = yaml.safe_load(path.read_text()) if path.exists() else None
     doc = doc or {"queries": {}}
     doc.setdefault("queries", {})[name] = entry
@@ -209,18 +210,18 @@ def index_papers(root: Path, records: list[dict], query: str, site: str = SITE) 
 
 def add(name: str, crop: list[str], about: list[str], exclude: list[str], reason: str, by: str,
         root: Path | None = None, card: dict | None = None, terms: dict | None = None, yes: bool = False,
-        crawler=None, site: str = SITE) -> dict:
+        crawler=None, site: str = SITE, keep_ml: bool = False) -> dict:
     """Count first; with yes, record the query, download its papers (the crawler skips papers on disk) and index the
     new ones. With a card, the coverage before and after."""
     root = kb.kb_dir(root)
     crawler = crawler or kb.Crawler(site, kb.sites()[site], root)
-    plan = count(crawler.get, crop, about, exclude, root, site=site)
+    plan = count(crawler.get, crop, about, exclude, root, site=site, keep_ml=keep_ml)
     out = {"name": name, "count": plan}
     if not yes:
         out["written"] = False
         return out
     before = coverage(card, root, terms, site=site) if card else None
-    out["entry"] = record_query(name, crop, about, exclude, reason, by, site=site)
+    out["entry"] = record_query(name, crop, about, exclude, reason, by, site=site, keep_ml=keep_ml)
     crawler.cfg = kb.sites()[site]
     had = in_kb(root, site)
     out["fetch"] = kb_papers.fetch(crawler, only=[name])
@@ -246,6 +247,7 @@ def add_cli(sub) -> None:
         x.add_argument("--crop", action="append", required=True, help="Crop name (repeatable).")
         x.add_argument("--about", action="append", required=True, help="Abstract phrase (repeatable).")
         x.add_argument("--exclude", action="append", default=[], help="Abstract phrase that drops a paper.")
+        x.add_argument("--keep-ml", action="store_true", help="Keep machine-learning papers (no ML filter).")
     c.add_argument("--titles", type=int, default=10)
     a.add_argument("name")
     a.add_argument("--reason", required=True, help="Why: the card gap it is for.")
@@ -266,8 +268,9 @@ def run_cli(a, root: Path) -> None:
         print(json.dumps(c, indent=1) if a.json else coverage_table(c))
     elif a.papers_cmd == "count":
         cr = kb.Crawler(SITE, kb.sites()[SITE], root)
-        print(json.dumps(count(cr.get, a.crop, a.about, a.exclude, root, a.titles), indent=1, ensure_ascii=False))
+        print(json.dumps(count(cr.get, a.crop, a.about, a.exclude, root, a.titles, keep_ml=a.keep_ml), indent=1,
+                         ensure_ascii=False))
     else:
         card = yaml.safe_load(Path(a.card).read_text()) if a.card else None
-        print(json.dumps(add(a.name, a.crop, a.about, a.exclude, a.reason, a.by, root, card, terms, a.yes),
-                         indent=1, ensure_ascii=False))
+        print(json.dumps(add(a.name, a.crop, a.about, a.exclude, a.reason, a.by, root, card, terms, a.yes,
+                             keep_ml=a.keep_ml), indent=1, ensure_ascii=False))
