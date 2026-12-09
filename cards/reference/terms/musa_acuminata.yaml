@@ -1,0 +1,16 @@
+# Search words for `agml-agent-kb papers coverage` (kb_paper_tools.py): the words banana sources use for each card
+# trait, and traits the card still lacks (the botanist to-dos, 2026-12-09).
+plant_height: [plant height, pseudostem height]
+pseudostem_diameter: [pseudostem girth, pseudostem diameter, pseudostem circumference]
+leaf_lamina_length: [leaf length, lamina length]
+leaf_lamina_width: [leaf width, lamina width]
+inflorescence_length: [bunch length]
+hands_per_inflorescence: [hands per bunch, number of hands]
+fruits_per_hand: [fingers per hand, fruits per hand]
+fruits_per_inflorescence: [fingers per bunch, fruits per bunch, number of fingers]
+fruit_length: [finger length, fruit length]
+plant_density: [plant density, plants per hectare, plants/ha]
+# not on the card yet
+adult_leaf_number: [functional leaves, number of leaves, leaf number, leaves at flowering, leaves at harvest]
+petiole_length: [petiole length]
+bunch_weight: [bunch weight]

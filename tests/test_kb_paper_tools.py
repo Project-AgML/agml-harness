@@ -92,6 +92,10 @@ def test_coverage_counts_papers_with_a_number(kbroot):
     # other words for a trait
     c = pt.coverage(CARD, kbroot, terms={"fruits_per_hand": ["fingers per hand"]})
     assert c["traits"][1]["terms"] == ["fingers per hand"]
+    # a trait the card lacks, named in terms
+    c = pt.coverage(CARD, kbroot, terms={"adult_leaf_number": ["functional leaves"]})
+    assert c["traits"][-1] == {"trait": "adult_leaf_number", "terms": ["functional leaves"], "papers_mentioning": 0,
+                               "papers_with_number": 0, "card_sources": 0, "examples": []}
 
 
 def test_count_marks_papers_in_kb(kbroot):

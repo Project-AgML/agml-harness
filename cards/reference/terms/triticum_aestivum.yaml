@@ -1,0 +1,7 @@
+# Search words for `agml-agent-kb papers coverage`: the words wheat sources use for each card trait.
+tillers_per_plant: [tillers per plant, tiller number, productive tillers]
+inflorescence_length: [spike length, ear length]
+spikelets_per_inflorescence: [spikelets per spike, spikelet number]
+florets_per_spikelet: [florets per spikelet, floret number]
+flag_leaf_length_width_ratio: [flag leaf length/width, length to width ratio, FLR]
+plant_density: [plant density, plants per square metre, plants m-2, seeding rate]

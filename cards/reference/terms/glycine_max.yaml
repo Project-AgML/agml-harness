@@ -1,0 +1,8 @@
+# Search words for `agml-agent-kb papers coverage`: the words soybean sources use for each card trait.
+stem_node_number: [node number, nodes on the main stem, main stem nodes]
+branches_per_plant: [branches per plant, branch number]
+leaflet_length: [leaflet length]
+pods_per_plant: [pods per plant, pod number]
+fruit_length: [pod length]
+seeds_per_fruit: [seeds per pod]
+plant_density: [plant density, plants per hectare, seeding rate]

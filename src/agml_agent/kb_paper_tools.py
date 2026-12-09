@@ -95,7 +95,10 @@ def crop_papers(con: sqlite3.Connection, names: list[str], site: str = SITE) -> 
 
 
 def reports(text: str, term: str) -> bool:
-    """The term with a number within NEAR characters (a value, a range, a table row)."""
+    """The term with a number within NEAR characters (a value, a range, a table row). An upper bound: a methods list
+    ("plant height, number of leaves ... were recorded"), plantlets in culture or another crop grown with banana
+    compost count too (checked 2026-12-09 on banana leaf number: 10 candidates, about 2 field values). The counts
+    say where to read, not that a source exists."""
     low = text.lower()
     for m in re.finditer(rf"(?<![a-z]){re.escape(term.lower())}", low):
         if NUMBER.search(low[max(0, m.start() - NEAR): m.end() + NEAR]):
@@ -106,15 +109,14 @@ def reports(text: str, term: str) -> bool:
 def coverage(card: dict, root: Path | None = None, terms: dict[str, list[str]] | None = None,
              examples: int = 3, site: str = SITE) -> dict:
     """For each trait on the card: the crop's papers in the KB that mention it, those that report it next to a
-    number, and the card's own source count. Traits whose papers_with_number is 0 are what the next query is for."""
+    number, and the card's own source count. Traits named in `terms` but not on the card are checked too (card
+    sources 0). Traits whose papers_with_number is 0 are what the next query is for."""
     con = sqlite3.connect(f"file:{kb.kb_dir(root) / 'kb.sqlite'}?mode=ro", uri=True)
     names = crop_names(card)
     papers = crop_papers(con, names, site)
     out = []
-    for row in card.get("traits", []):
-        t = row["trait"]
-        if any(o["trait"] == t for o in out):
-            continue
+    # the card's traits, then traits named only in `terms` (ones the card lacks: the gaps to fill)
+    for t in dict.fromkeys([r["trait"] for r in card.get("traits", [])] + list(terms or {})):
         ts = (terms or {}).get(t) or default_terms(t)
         mention, number, ex = set(), set(), []
         for url, title, heading, text in con.execute("SELECT url, title, heading, text FROM docs WHERE docs MATCH ?",
@@ -127,7 +129,7 @@ def coverage(card: dict, root: Path | None = None, terms: dict[str, list[str]] |
                 if url not in number and len(ex) < examples:
                     ex.append({"title": title, "heading": heading, "url": url})
                 number.add(url)
-        n_src = sum(len(r.get("sources", [])) for r in card["traits"] if r["trait"] == t)
+        n_src = sum(len(r.get("sources", [])) for r in card.get("traits", []) if r["trait"] == t)
         out.append({"trait": t, "terms": ts, "papers_mentioning": len(mention), "papers_with_number": len(number),
                     "card_sources": n_src, "examples": ex})
     con.close()
@@ -136,7 +138,7 @@ def coverage(card: dict, root: Path | None = None, terms: dict[str, list[str]] |
 
 def coverage_table(c: dict) -> str:
     lines = [f"{c['papers_on_crop']} papers on {', '.join(c['crop'])}",
-             "| trait | papers mentioning | with a number | card sources |", "|---|---|---|---|"]
+             "| trait | papers mentioning | with a number (candidates to read) | card sources |", "|---|---|---|---|"]
     for t in c["traits"]:
         flag = "  <- none" if t["papers_with_number"] == 0 else ""
         lines.append(f"| {t['trait']} | {t['papers_mentioning']} | {t['papers_with_number']} | {t['card_sources']} |{flag}")
