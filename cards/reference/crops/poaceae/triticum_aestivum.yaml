@@ -285,6 +285,7 @@ relations:
   - kind: ratio
     trait: flag_leaf_length_width_ratio
     of: [flag_leaf_length, flag_leaf_width]
+    context: definition from the source; the range (5.69-24) is the trait's own row, from two bread wheat papers
     sources:
       - ref: doi:10.1186/s12870-026-08859-2
         quote: "The FLA and the FLR were calculated by the formulas FLA = (FLL × FLW) × 0.75 and FLR = FLL/FLW."

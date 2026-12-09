@@ -4,15 +4,15 @@ library: library/reference/musaceae/musa_acuminata/v1
 variant: v1
 built_by: claude (reference, by hand)
 built:
-  started: '2026-12-08 18:40:19'
-  finished: '2026-12-08 18:41:51'
+  started: '2026-12-09 10:11:01'
+  finished: '2026-12-09 10:12:16'
 inputs:
   link:
     path: cards/reference/sim/musa_acuminata/link.yaml
     sha256: 81ae153cafc032f2806fffa92a380cca1cfc0f0aba31f6fc06b51a192aed11c3
   card:
     path: cards/reference/crops/musaceae/musa_acuminata.yaml
-    sha256: cda5f7effadbdd4304c910f8ddeea275269704eee9a87fcc28fb85ea9a8a3294
+    sha256: b4f9d8a3efbbed45262740635bdebbf69e19e983b1e0e9d1c372a519bd5d5820
   foundation:
     path: cards/reference/sim/musa_acuminata/foundation.py
     sha256: 08942be7b6575b967608520bb6615a0d650c664340e88ea7a987fc3215f63d3a
@@ -32,7 +32,7 @@ software:
   numpy: 2.5.5
   platform: Linux-7.0.0-44-generic-x86_64-with-glibc2.39
 git:
-  commit: b7cdf55f93afc87e7611257ce3a8cd2cd289a55f
+  commit: e228ea646e788f5adcd4720f811e6888a071e85b
   dirty: true
 sampling:
   design: Latin hypercube over the sampled traits, one column per trait in order
@@ -68,4 +68,4 @@ plants:
 renders:
   stored: false
   cache: sim/out/library/reference/musaceae/musa_acuminata/v1
-  median_seconds_per_plant: 1.74
+  median_seconds_per_plant: 1.48

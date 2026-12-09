@@ -4,15 +4,15 @@ library: library/reference/fabaceae/glycine_max/v1
 variant: v1
 built_by: claude (reference, by hand)
 built:
-  started: '2026-12-08 18:41:52'
-  finished: '2026-12-08 19:02:06'
+  started: '2026-12-09 10:12:17'
+  finished: '2026-12-09 10:35:05'
 inputs:
   link:
     path: cards/reference/sim/glycine_max/link.yaml
     sha256: 11296367bf80ce6d7b524d7cb8ded7057ffbb3607af2fc85adeb55346fe058c7
   card:
     path: cards/reference/crops/fabaceae/glycine_max.yaml
-    sha256: f95a928b8540b00b0c7c4af5037ace64572003ce22a669360c147d0b39d4c9df
+    sha256: 074a5a47837ad339b3ad57d2d669aa3b963a5af2ed542594409ea9ad50c662e0
   foundation:
     path: cards/reference/sim/glycine_max/foundation.py
     sha256: c772f958e8686988438fe0ccb29757bd1917cbf9a2ec6971642e8ee9d0c6b21b
@@ -32,7 +32,7 @@ software:
   numpy: 2.5.5
   platform: Linux-7.0.0-44-generic-x86_64-with-glibc2.39
 git:
-  commit: b7cdf55f93afc87e7611257ce3a8cd2cd289a55f
+  commit: e6874c0de1e2fc87f99db67a1ed369ee8c547a65
   dirty: true
 sampling:
   design: Latin hypercube over the sampled traits, one column per trait in order
@@ -68,4 +68,4 @@ plants:
 renders:
   stored: false
   cache: sim/out/library/reference/fabaceae/glycine_max/v1
-  median_seconds_per_plant: 23.01
+  median_seconds_per_plant: 26.9

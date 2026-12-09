@@ -176,6 +176,7 @@ relations:
   - kind: ratio
     trait: fruits_per_hand
     of: [fruits_per_inflorescence, hands_per_inflorescence]
+    context: definition from the source; the range (12-20) is the trait's own row, from Feedipedia and Wikipedia for Musa in general, not a dessert banana study, so it is weak (the limit moved 24 of 50 library plants)
     sources:
       - ref: doi:10.3389/fmicb.2025.1659278
         quote: "The mean number of fingers per hand was calculated by counting the number of fingers in each hand and dividing by the total number of hands."

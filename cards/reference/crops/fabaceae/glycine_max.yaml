@@ -203,6 +203,7 @@ relations:
   - kind: ratio
     trait: internode_length
     of: [plant_height, stem_node_number]
+    context: definition from the source; the range (2.22-7.25 cm) is the trait's own row, from one paper (181 accessions, four environments)
     sources:
       - ref: doi:10.3390/ijms27125598
         quote: "Average internode length (AIL) was calculated as the average length of main stem internodes, determined by dividing plant height by number of nodes (cm)."

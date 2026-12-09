@@ -4,15 +4,15 @@ library: library/reference/poaceae/triticum_aestivum/v1
 variant: v1
 built_by: claude (reference, by hand)
 built:
-  started: '2026-12-08 18:33:54'
-  finished: '2026-12-08 18:36:32'
+  started: '2026-12-09 10:04:59'
+  finished: '2026-12-09 10:07:27'
 inputs:
   link:
     path: cards/reference/sim/triticum_aestivum/link.yaml
     sha256: de8e656dab0a7033bc9656b4eb4826d13f8fb0c21beee3b850b3ac07cc025600
   card:
     path: cards/reference/crops/poaceae/triticum_aestivum.yaml
-    sha256: 5e0367414867ff07a3b92650f59ac7905471ba87e689e56e0fd31f5c2f8b27dd
+    sha256: f8704d4d354637c91d06a87c7d9b61eea692cb573bafc8426188150173eb5997
   foundation:
     path: cards/reference/sim/triticum_aestivum/foundation.py
     sha256: 63c273c3e359a02d74a48f02708cf1ef7e094e69e7bd1c4670865ecf38c148ef
@@ -32,7 +32,7 @@ software:
   numpy: 2.5.5
   platform: Linux-7.0.0-44-generic-x86_64-with-glibc2.39
 git:
-  commit: b7cdf55f93afc87e7611257ce3a8cd2cd289a55f
+  commit: e228ea646e788f5adcd4720f811e6888a071e85b
   dirty: true
 sampling:
   design: Latin hypercube over the sampled traits, one column per trait in order
@@ -70,4 +70,4 @@ plants:
 renders:
   stored: false
   cache: sim/out/library/reference/poaceae/triticum_aestivum/v1
-  median_seconds_per_plant: 3.005
+  median_seconds_per_plant: 2.875
