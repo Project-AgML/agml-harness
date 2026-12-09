@@ -3,6 +3,13 @@ The MCP server — wraps retrieve() and search_agml() as two distinct tools,
 reachable identically from any MCP-compatible agent (Claude Code, Claude
 Desktop, Cursor, a custom agent loop), not just this project's own scripts.
 
+Crop-card tools (added 2026-12-09), the same functions as the commands, so an
+agent and a person get the same results: kb_search, kb_name, kb_release_info
+(agml-agent-kb search | name | release --show), papers_count, papers_coverage,
+papers_add (agml-agent-kb papers ...), validate_card (python -m
+agml_agent.cards validate) and library_check (sim/library/check.py). The KB
+folder is $AGML_KB or ./kb; paths are relative to the working directory.
+
 Run directly (from a source checkout):
     uv run python -m agml_agent.mcp_server
 
@@ -94,6 +101,103 @@ def search_agml(
         query=query, exact_name=exact_name,
         ml_task=ml_task, ag_task=ag_task, limit=limit,
     )
+
+
+# ---------------------------------------------------------------- crop cards: local KB, papers, cards, libraries
+
+def _root():
+    from agml_agent import kb
+    return kb.kb_dir()
+
+
+def _yaml(path: str | None):
+    import yaml
+    from pathlib import Path
+    return yaml.safe_load(Path(path).read_text()) if path else None
+
+
+@mcp.tool()
+def kb_search(query: str, crop: str = "", limit: int = 4) -> list[dict]:
+    """Search the local knowledge base (extension sites, Wikipedia subset, GBIF, EPPO, ontologies, open-access
+    papers): sections whose title or heading names `query` first, then those mentioning the crop, then BM25.
+    Each result: title, heading, text, site, url (cite it as the card source ref), kind. Same as
+    `agml-agent-kb search`."""
+    from agml_agent import kb
+    return kb.KB(_root()).search([query], crop, limit)
+
+
+@mcp.tool()
+def kb_name(name: str) -> dict | None:
+    """Look a plant or organism name up in the names table (EPPO, GBIF, USDA, Wikipedia): accepted name,
+    synonyms, common names, family, codes. Same as `agml-agent-kb name`."""
+    from agml_agent import kb
+    return kb.Names(_root()).lookup(name)
+
+
+@mcp.tool()
+def kb_release_info() -> dict | None:
+    """The knowledge base's current release id (a content hash) and whether it changed since. Same as
+    `agml-agent-kb release --show`."""
+    from agml_agent import kb_release
+    return kb_release.current(_root())
+
+
+@mcp.tool()
+def papers_count(crop: list[str], about: list[str], exclude: list[str] | None = None, keep_ml: bool = False,
+                 titles: int = 10) -> dict:
+    """How many open-access full-text papers in Europe PMC a query finds (crop name in title or abstract, one of
+    `about` in the abstract), with the first titles, each marked if already in the knowledge base. Nothing is
+    downloaded. keep_ml keeps machine-learning papers. Same as `agml-agent-kb papers count`."""
+    from agml_agent import kb, kb_paper_tools as pt
+    cr = kb.Crawler(pt.SITE, kb.sites()[pt.SITE], _root())
+    return pt.count(cr.get, crop, about, exclude or [], _root(), titles, keep_ml=keep_ml)
+
+
+@mcp.tool()
+def papers_coverage(card_path: str, terms_path: str | None = None) -> dict:
+    """For each trait on a crop card (and traits named only in the terms file): the crop's papers in the
+    knowledge base that mention it, and those that give it next to a number (candidates to read, not sources).
+    Same as `agml-agent-kb papers coverage`."""
+    from agml_agent import kb_paper_tools as pt
+    return pt.coverage(_yaml(card_path), _root(), _yaml(terms_path))
+
+
+@mcp.tool()
+def papers_add(name: str, crop: list[str], about: list[str], reason: str, exclude: list[str] | None = None,
+               keep_ml: bool = False, card_path: str | None = None, terms_path: str | None = None,
+               by: str = "agent", confirm: bool = False) -> dict:
+    """Grow the knowledge base: record a named paper query (never edited later), download its papers and index the
+    new ones; with a card, coverage before and after. Without confirm=True only the count is returned and nothing
+    is written. Same as `agml-agent-kb papers add`."""
+    from agml_agent import kb_paper_tools as pt
+    return pt.add(name, crop, about, exclude or [], reason, by, _root(), _yaml(card_path), _yaml(terms_path),
+                  confirm, keep_ml=keep_ml)
+
+
+@mcp.tool()
+def validate_card(card_path: str, vocab_dir: str = "cards/reference/vocab", check_quotes: bool = True) -> dict:
+    """Check a crop card against the vocabularies (organs, traits, units, ranges, sources, relations) and, with
+    check_quotes, that every quote is found at its source in the knowledge base. Returns the errors and the KB
+    release the quotes were checked against. Same as `python -m agml_agent.cards validate`."""
+    from pathlib import Path
+    from agml_agent import cards
+    vocab = cards.load_vocab(Path(vocab_dir))
+    card = _yaml(card_path)
+    kbp = _root() / "kb.sqlite"
+    errs = cards.validate_card(card, vocab, Path(card_path)) + (cards.check_quotes(card, kbp) if check_quotes else [])
+    return {"ok": not errs, "errors": errs, "kb_release": cards.kb_release_of(kbp) if check_quotes else None}
+
+
+@mcp.tool()
+def library_check(library_dir: str) -> dict:
+    """Check a crop library (sim/library/check.py): its manifest inputs still match the files, every settable
+    trait is measured, plants within the card's ranges, misses over 10 %. Returns the checker's report."""
+    import subprocess
+    from pathlib import Path
+    py = Path("sim/.venv-helios/bin/python")
+    r = subprocess.run([str(py) if py.exists() else "python", "sim/library/check.py", library_dir],
+                       capture_output=True, text=True)
+    return {"ok": r.returncode == 0, "report": r.stdout + r.stderr}
 
 
 def main() -> None:

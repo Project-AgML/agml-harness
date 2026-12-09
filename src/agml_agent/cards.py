@@ -268,6 +268,19 @@ def check_quotes(obj, kb_path: Path) -> list[str]:
     return errs
 
 
+def kb_release_of(kb_path: Path) -> str:
+    """The release id of the KB holding kb_path (its manifest.json), noting changes since the release."""
+    import json
+
+    m = Path(kb_path).parent / "manifest.json"
+    r = (json.loads(m.read_text()) if m.exists() else {}).get("release")
+    if not r:
+        return "none (run agml-agent-kb release)"
+    st = (Path(kb_path).parent / "docs.jsonl.gz").stat()
+    changed = {"bytes": st.st_size, "mtime": int(st.st_mtime)} != r.get("docs")
+    return r["id"] + (" (KB changed since this release)" if changed else "")
+
+
 def card_files(paths: list[Path]) -> list[Path]:
     out = []
     for p in paths:
@@ -285,6 +298,8 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     vocab = load_vocab(a.vocab)
     verrs = validate_vocab(vocab)
+    if a.kb:
+        print("quotes checked against KB release:", kb_release_of(a.kb))
     if a.kb:
         for f in sorted(a.vocab.glob("*.yaml")):
             verrs += [f"{f.name}: {e}" for e in check_quotes(yaml.safe_load(f.read_text()), a.kb)]

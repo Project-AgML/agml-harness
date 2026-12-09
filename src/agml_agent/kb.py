@@ -18,6 +18,7 @@ Layout of the knowledge-base folder (default ./kb, or $AGML_KB):
     agml-agent-kb search "coffee leaf rust" [--crop coffee]
     agml-agent-kb stats
     agml-agent-kb papers count|coverage|add ...           grow the papers for a crop card (kb_paper_tools.py)
+    agml-agent-kb release [--show]                       name the KB by a content hash (kb_release.py)
 """
 
 from __future__ import annotations
@@ -614,7 +615,10 @@ def build(root: Path) -> dict:
                                                        "skipped_denied_documents", "removed", "finished") if k in c}
     out.close(root)
     old = json.loads((root / "manifest.json").read_text()) if (root / "manifest.json").exists() else {}
-    manifest = {"built": str(date.today()), "sites": counts, "sections": out.n,
+    from agml_agent import kb_release
+    manifest = {"built": str(date.today()), "built_with": {"code": kb_release.git_state(),
+                                                           "config_sha256": kb_release.config_hash()},
+                "sites": counts, "sections": out.n,
                 "kinds": {k: out.kinds.get(k, 0) for k in ["symptom", "life_cycle", "management", "other"]},
                 **({"names": old["names"]} if "names" in old else {})}
     (root / "manifest.json").write_text(json.dumps(manifest, indent=2))
@@ -978,6 +982,10 @@ def main() -> None:
     s.add_argument("--crop", default="")
     s.add_argument("--limit", type=int, default=4)
     sub.add_parser("stats", help="Print the manifest.")
+    rl = sub.add_parser("release", help="Hash the KB's contents and record a release (kb_release.py).")
+    rl.add_argument("--note", default="")
+    rl.add_argument("--by", default="")
+    rl.add_argument("--show", action="store_true", help="Only show the current release.")
     from agml_agent import kb_paper_tools
     kb_paper_tools.add_cli(sub)
     a = p.parse_args()
@@ -990,6 +998,9 @@ def main() -> None:
         print(json.dumps(build_names(root), indent=2))
     elif a.cmd == "name":
         print(json.dumps(Names(root).lookup(" ".join(a.query)), indent=2, ensure_ascii=False))
+    elif a.cmd == "release":
+        from agml_agent import kb_release
+        print(json.dumps(kb_release.current(root) if a.show else kb_release.release(root, a.note, a.by), indent=2))
     elif a.cmd == "papers":
         kb_paper_tools.run_cli(a, root)
     elif a.cmd == "search":

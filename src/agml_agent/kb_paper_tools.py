@@ -202,7 +202,9 @@ def index_papers(root: Path, records: list[dict], query: str, site: str = SITE) 
     s["pages"] = s.get("pages", 0) + len(urls)
     s["sections"] = s.get("sections", 0) + len(rows)
     m["sections"] = m.get("sections", 0) + len(rows)
-    upd = {"date": str(date.today()), "query": query, "papers": papers, "sections": len(rows)}
+    from agml_agent import kb_release
+    upd = {"date": str(date.today()), "query": query, "papers": papers, "sections": len(rows),
+           "code": kb_release.git_state(), "config_sha256": kb_release.config_hash()}
     m.setdefault("updates", []).append(upd)
     (root / "manifest.json").write_text(json.dumps(m, indent=2))
     return upd
