@@ -1,0 +1,190 @@
+# Paper queries added with `agml-agent-kb papers add` (kb_paper_tools.py), merged into the papers site of
+# kb_sites.yaml. Never edited in place: a changed query gets a new name.
+queries:
+  wheat_phenotyping:
+    crop:
+    - Triticum aestivum
+    - bread wheat
+    - wheat
+    about:
+    - phenotyping
+    - high-throughput phenotyping
+    - image-based
+    - deep learning
+    - machine learning
+    - computer vision
+    - point cloud
+    - 3D reconstruction
+    - UAV
+    - trait estimation
+    - organ segmentation
+    exclude: []
+    keep_ml: true
+    added: '2026-12-09'
+    by: claude (reference)
+    reason: 'phenotyping and ML papers: trait measurements and relations for the crop card (ML filter off)'
+  soybean_phenotyping:
+    crop:
+    - Glycine max
+    - soybean
+    about:
+    - phenotyping
+    - high-throughput phenotyping
+    - image-based
+    - deep learning
+    - machine learning
+    - computer vision
+    - point cloud
+    - 3D reconstruction
+    - UAV
+    - trait estimation
+    - organ segmentation
+    exclude: []
+    keep_ml: true
+    added: '2026-12-09'
+    by: claude (reference)
+    reason: 'phenotyping and ML papers: trait measurements and relations for the crop card (ML filter off)'
+  banana_phenotyping:
+    crop:
+    - Musa
+    - banana
+    - plantain
+    about:
+    - phenotyping
+    - high-throughput phenotyping
+    - image-based
+    - deep learning
+    - machine learning
+    - computer vision
+    - point cloud
+    - 3D reconstruction
+    - UAV
+    - trait estimation
+    - organ segmentation
+    exclude:
+    - pyrolysis
+    - devolatilization
+    - biochar
+    keep_ml: true
+    added: '2026-12-09'
+    by: claude (reference)
+    reason: 'phenotyping and ML papers: trait measurements and relations for the crop card (ML filter off)'
+  banana_agronomy_all:
+    crop:
+    - Musa
+    - banana
+    - plantain
+    about:
+    - growth and yield
+    - yield components
+    - agronomic performance
+    - agronomic traits
+    - agronomic characteristics
+    - cultivar evaluation
+    - genotype evaluation
+    - vegetative growth
+    - bunch characteristics
+    - fruit characteristics
+    - Cavendish
+    - Grand Nain
+    - Grande Naine
+    - Williams
+    - Dwarf Cavendish
+    - Gros Michel
+    - leaf area
+    - leaf area index
+    - leaf emergence
+    - leaf production
+    - functional leaves
+    - canopy
+    - light interception
+    exclude: []
+    keep_ml: true
+    added: '2026-12-09'
+    by: claude (reference)
+    reason: 'banana_agronomy without exclusions: wilt trials measure healthy and infected plants (disease effects
+      for the card)'
+  wheat_all:
+    crop:
+    - Triticum aestivum
+    - bread wheat
+    - common wheat
+    about:
+    - plant height
+    - leaf length
+    - leaf width
+    - leaf angle
+    - flag leaf
+    - internode length
+    - tiller number
+    - tillers per plant
+    - spike length
+    - spikelets per spike
+    - awn length
+    - grains per spike
+    - phyllochron
+    - leaf appearance
+    - growth stage
+    - row spacing
+    - plant density
+    - seeding rate
+    - plant architecture
+    - morphological traits
+    - canopy architecture
+    exclude: []
+    keep_ml: true
+    added: '2026-12-09'
+    by: claude (reference)
+    reason: wheat with nothing excluded (no ML filter, no topic exclusions)
+  soybean_all:
+    crop:
+    - Glycine max
+    - soybean
+    about:
+    - plant height
+    - leaflet
+    - petiole length
+    - leaf area
+    - leaf angle
+    - internode length
+    - node number
+    - branch number
+    - branches per plant
+    - pods per plant
+    - seeds per pod
+    - pod length
+    - phyllochron
+    - growth stage
+    - row spacing
+    - plant density
+    - seeding rate
+    - plant architecture
+    - morphological traits
+    - canopy architecture
+    exclude: []
+    keep_ml: true
+    added: '2026-12-09'
+    by: claude (reference)
+    reason: soybean with nothing excluded (no ML filter, no topic exclusions)
+  banana_phenotyping_all:
+    crop:
+    - Musa
+    - banana
+    - plantain
+    about:
+    - phenotyping
+    - high-throughput phenotyping
+    - image-based
+    - deep learning
+    - machine learning
+    - computer vision
+    - point cloud
+    - 3D reconstruction
+    - UAV
+    - trait estimation
+    - organ segmentation
+    exclude: []
+    keep_ml: true
+    added: '2026-12-09'
+    by: claude (reference)
+    reason: banana_phenotyping with nothing excluded (no ML filter, no topic exclusions)
