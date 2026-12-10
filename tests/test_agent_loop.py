@@ -103,3 +103,9 @@ def test_cut_off_reply_is_not_the_end():
 def test_repeated_cut_offs_stop():
     res, *_ = run([reply(None, finish="length")] * 5, Limits(cutoff_stop=2))
     assert res["stop"] == "cut_off" and res["num_turns"] == 2
+
+
+def test_trace_holds_the_full_conversation():
+    _, events, _, _ = run([reply(calls=[("kb_read", '{"url": "u"}')]), reply("done")], tool=lambda n, a: "RESULT")
+    tool = next(e for e in events if e["type"] == "tool")
+    assert tool["content"] == "RESULT" and tool["arguments"] == {"url": "u"} and tool["id"] == "c0"

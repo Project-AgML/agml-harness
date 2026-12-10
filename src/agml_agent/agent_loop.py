@@ -133,17 +133,20 @@ class Session:
                 except ValueError as e:
                     bad += 1
                     text = json.dumps({"error": f"arguments are not valid JSON ({e}); send a JSON object"})
-                    self.log({"type": "tool", "name": c.function.name, "ms": 0, "chars": len(text), "error": True})
+                    self.log({"type": "tool", "name": c.function.name, "id": c.id, "ms": 0, "chars": len(text),
+                              "error": True, "content": text})
                 else:
                     s = time.time()
                     try:
                         text = await self.call_tool(c.function.name, args)
                     except Exception as e:
                         text = json.dumps({"error": str(e)[:2000]})
+                    full = len(text)
                     if len(text) > TOOL_RESULT_MAX:
                         text = text[:TOOL_RESULT_MAX] + f"\n[cut: {len(text)} characters; ask for less]"
-                    self.log({"type": "tool", "name": c.function.name, "ms": round((time.time() - s) * 1000),
-                              "chars": len(text)})
+                    # the result exactly as the model saw it, so the trace is a complete conversation (training data)
+                    self.log({"type": "tool", "name": c.function.name, "id": c.id, "arguments": args,
+                              "ms": round((time.time() - s) * 1000), "chars": full, "content": text})
                 messages.append({"role": "tool", "tool_call_id": c.id, "content": text})
             malformed = malformed + 1 if bad == len(calls) else 0
             if repeats >= self.limits.repeat_stop:
