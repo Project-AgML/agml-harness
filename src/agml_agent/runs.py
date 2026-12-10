@@ -283,6 +283,30 @@ def _rows(card: dict) -> dict:
     return {(t["trait"], t.get("group")): t for t in card.get("traits") or []}
 
 
+LENGTH = {"m": 1.0, "cm": 0.01, "mm": 0.001}
+
+
+def _factor(frm: str | None, to: str | None) -> float | None:
+    """Multiply a value in `frm` by this to get `to` (1 for the same unit; None if not convertible)."""
+    if frm == to:
+        return 1.0
+    if frm in LENGTH and to in LENGTH:
+        return LENGTH[frm] / LENGTH[to]
+    return None
+
+
+def _in(row: dict, unit: str | None) -> dict | None:
+    f = _factor(row.get("unit"), unit)
+    if f is None:
+        return None
+    return {k: (row[k] * f if isinstance(row.get(k), (int, float)) else row.get(k)) for k in ("min", "max", "typical")}
+
+
+def _is_paper(ref: str) -> bool:
+    ref = ref.lower()
+    return ref.startswith("doi:") or "doi.org/" in ref or "europepmc.org" in ref or "/pmc/articles/" in ref
+
+
 def _overlap(a: dict, b: dict) -> float | None:
     """Intersection over union of two [min, max] ranges (1 = the same range, 0 = disjoint)."""
     try:
@@ -297,7 +321,8 @@ def _overlap(a: dict, b: dict) -> float | None:
 
 def _src_stats(row: dict) -> dict:
     refs = [s.get("ref", "") for s in row.get("sources") or []]
-    return {"sources": len(refs), "papers": len({r for r in refs if r.startswith("doi:")})}
+    return {"sources": len(refs), "papers": len({r.lower().split("doi.org/")[-1].removeprefix("doi:") for r in refs
+                                                 if _is_paper(r)})}
 
 
 def compare_cards(run_card: dict, ref_card: dict) -> dict:
@@ -312,7 +337,10 @@ def compare_cards(run_card: dict, ref_card: dict) -> dict:
             row["reference"] = {"min": b.get("min"), "max": b.get("max"), "unit": b.get("unit"), **_src_stats(b)}
         if a and b:
             row["same_unit"] = a.get("unit") == b.get("unit")
-            row["overlap"] = _overlap(a, b) if row["same_unit"] else None
+            conv = _in(a, b.get("unit"))                     # the run's range in the reference's unit
+            row["overlap"] = _overlap(conv, b) if conv else None
+            if conv and not row["same_unit"]:
+                row["run_in_reference_unit"] = {k: round(v, 6) if isinstance(v, float) else v for k, v in conv.items()}
         rows.append(row)
     both = [r for r in rows if r["in_run"] and r["in_reference"]]
     ov = [r["overlap"] for r in both if r.get("overlap") is not None]
@@ -324,14 +352,20 @@ def compare_cards(run_card: dict, ref_card: dict) -> dict:
                         "relations": {"run": rel(run_card), "reference": rel(ref_card)}}}
 
 
-def library_span(lib: Path, card: dict) -> dict:
-    """Per trait: the share of the card's [min, max] that the library's measured plants span (as in report.py)."""
+def library_span(lib: Path, card: dict, built_from: dict | None = None) -> dict:
+    """Per trait: the share of the card's [min, max] that the library's measured plants span (as in report.py).
+    Measured values are in the units of the card the library was built from (`built_from`, default `card`)."""
     plants = [json.loads(x) for x in (lib / "plants.jsonl").read_text().splitlines() if x.strip()]
+    units = {t: r.get("unit") for (t, g), r in _rows(built_from or card).items() if g is None}
     out = {}
     for (t, g), row in _rows(card).items():
         if g is not None or row.get("min") is None or row.get("max") is None:
             continue
-        vals = [p["measured"][t] for p in plants if isinstance(p.get("measured", {}).get(t), (int, float))]
+        f = _factor(units.get(t, row.get("unit")), row.get("unit"))
+        if f is None:
+            out[t] = None
+            continue
+        vals = [p["measured"][t] * f for p in plants if isinstance(p.get("measured", {}).get(t), (int, float))]
         if not vals:
             out[t] = None
             continue
@@ -357,7 +391,8 @@ def compare(run: Path, root: Path = ROOT) -> dict:
         libs = {}
         for side, base in (("run", run / "library"), ("reference", root / "library")):
             for m in sorted((base.joinpath(*fam_sp)).glob("*/plants.jsonl")):
-                libs.setdefault(m.parent.name, {})[side] = library_span(m.parent, ref or rc)
+                libs.setdefault(m.parent.name, {})[side] = library_span(m.parent, ref or rc,
+                                                                         rc if side == "run" else None)
         entry["libraries_vs_reference_card"] = libs
         out["crops"][rel.with_suffix("").name] = entry
     memv = run / "memory/vocab"

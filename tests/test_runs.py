@@ -172,3 +172,17 @@ def test_no_live_retrieval_in_a_run(tmp_path, monkeypatch):
     monkeypatch.setattr(runs, "active", lambda: d)
     out = m.retrieve_grounding("wheat")
     assert out["ok"] is False and "kb_search" in out["error"]
+
+
+def test_compare_converts_lengths_and_counts_doi_links(tmp_path):
+    a = {"traits": [{"trait": "plant_height", "min": 90, "max": 150, "unit": "cm",
+                     "sources": [{"ref": "https://doi.org/10.1/A"}, {"ref": "doi:10.1/a"}, {"ref": "https://x"}]}]}
+    b = {"traits": [{"trait": "plant_height", "min": 0.6, "max": 1.2, "unit": "m", "sources": []}]}
+    row = runs.compare_cards(a, b)["traits"][0]
+    assert row["overlap"] == 0.333 and row["run_in_reference_unit"]["min"] == 0.9
+    assert row["run"]["papers"] == 1                                          # the same DOI twice
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    lib.joinpath("plants.jsonl").write_text("\n".join(json.dumps({"measured": {"plant_height": h}}) for h in (60, 120)))
+    assert runs.library_span(lib, b, built_from=a)["plant_height"] == 1.0   # cm measured, m reference
+    assert runs._factor("count", "m") is None
