@@ -1,0 +1,203 @@
+"""
+agent_loop.py: run one agent session with an open model (any OpenAI-compatible server, e.g. vLLM) against the
+agml-agent MCP server, the way scripts/mcp_run/launch.sh runs Claude Code. Same MCP config (so the same run folder,
+path confinement and traces/mcp.jsonl), same brief; only the model and this loop differ.
+
+    agml-agent-loop --base-url http://HOST:8000/v1 --model Qwen/Qwen3.6-35B-A3B \\
+        --mcp-config runs/<id>/traces/mcp_config.json --prompt-file prompt.txt --out runs/<id>/traces/x.jsonl
+
+Limits, so a stuck model cannot spend GPU hours:
+- --max-turns: model calls per session;
+- --deadline: wall clock (unix seconds); the session stops cleanly before it;
+- --context-cap: when a request's prompt reaches it, the model writes a summary of its progress and the session
+  restarts from the brief plus that summary (like Claude Code's autocompact);
+- the same tool call with the same arguments N times in a row, or N malformed replies in a row, ends the session.
+
+The trace (--out) is JSON lines: one "assistant" event per model call (usage, text, tool calls), one "tool" event
+per call (name, ms, result size), "compact" events, and a final "result" (turns, minutes, token totals, why it
+stopped). The OPEN_AGENT_KEY env var is sent as the server's API key.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Awaitable, Callable
+
+SUMMARY_REQUEST = (
+    "Your context is full and will be cleared. Write a summary for yourself to continue from: what is done (files "
+    "written, cards validated, jobs and their results), what you learned (sources, numbers, problems), and the next "
+    "steps. Be specific: paths, trait names, values. Do not call tools.")
+TOOL_RESULT_MAX = 20000          # characters of one tool result kept in the context
+
+
+@dataclass
+class Limits:
+    max_turns: int = 300
+    deadline: float | None = None
+    context_cap: int = 100000
+    repeat_stop: int = 4
+    malformed_stop: int = 4
+
+
+@dataclass
+class Session:
+    """complete(messages, tools) -> an OpenAI chat completion; call_tool(name, args) -> result text."""
+    complete: Callable[[list, list | None], Awaitable]
+    call_tool: Callable[[str, dict], Awaitable[str]]
+    tools: list
+    limits: Limits
+    log: Callable[[dict], None]
+    totals: dict = field(default_factory=lambda: {"prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0})
+
+    def _usage(self, resp) -> dict:
+        u = getattr(resp, "usage", None)
+        if u is None:
+            return {}
+        d = {"prompt_tokens": u.prompt_tokens or 0, "completion_tokens": u.completion_tokens or 0}
+        det = getattr(u, "prompt_tokens_details", None)
+        d["cached_tokens"] = (getattr(det, "cached_tokens", 0) or 0) if det else 0
+        for k in self.totals:
+            self.totals[k] += d.get(k, 0)
+        return d
+
+    async def _compact(self, prompt: str, messages: list) -> list:
+        resp = await self.complete(messages + [{"role": "user", "content": SUMMARY_REQUEST}], None)
+        summary = resp.choices[0].message.content or ""
+        self.log({"type": "compact", "usage": self._usage(resp), "summary": summary})
+        return [{"role": "user", "content": prompt},
+                {"role": "user", "content": "Summary of your work so far (your context was cleared):\n\n" + summary}]
+
+    async def run(self, prompt: str) -> dict:
+        t0, turns, last_call, repeats, malformed = time.time(), 0, None, 0, 0
+        messages = [{"role": "user", "content": prompt}]
+        stop, final = None, ""
+        while stop is None:
+            if turns >= self.limits.max_turns:
+                stop = "max_turns"; break
+            if self.limits.deadline and time.time() > self.limits.deadline:
+                stop = "deadline"; break
+            try:
+                resp = await self.complete(messages, self.tools)
+            except Exception as e:                                   # server down, context overflow, ...
+                self.log({"type": "error", "error": str(e)[:2000]})
+                stop = "model_error"; break
+            turns += 1
+            usage = self._usage(resp)
+            msg = resp.choices[0].message
+            calls = list(msg.tool_calls or [])
+            self.log({"type": "assistant", "turn": turns, "usage": usage, "text": msg.content,
+                      "tool_calls": [{"name": c.function.name, "arguments": c.function.arguments} for c in calls]})
+            if not calls:
+                text = msg.content or ""
+                if "<tool_call>" in text or '"name":' in text and '"arguments"' in text:
+                    # a tool call left as text: the server was started without its tool-call parser
+                    self.log({"type": "error", "error": "tool call returned as text: start vLLM with "
+                              "--enable-auto-tool-choice --tool-call-parser for this model"})
+                    stop = "tool_parser"; break
+                final, stop = text, "done"; break
+            messages.append({"role": "assistant", "content": msg.content or "",
+                             "tool_calls": [{"id": c.id, "type": "function",
+                                             "function": {"name": c.function.name,
+                                                          "arguments": c.function.arguments}} for c in calls]})
+            bad = 0
+            for c in calls:
+                key = (c.function.name, c.function.arguments)
+                repeats = repeats + 1 if key == last_call else 1
+                last_call = key
+                try:
+                    args = json.loads(c.function.arguments or "{}")
+                    if not isinstance(args, dict):
+                        raise ValueError("arguments must be a JSON object")
+                except ValueError as e:
+                    bad += 1
+                    text = json.dumps({"error": f"arguments are not valid JSON ({e}); send a JSON object"})
+                    self.log({"type": "tool", "name": c.function.name, "ms": 0, "chars": len(text), "error": True})
+                else:
+                    s = time.time()
+                    try:
+                        text = await self.call_tool(c.function.name, args)
+                    except Exception as e:
+                        text = json.dumps({"error": str(e)[:2000]})
+                    if len(text) > TOOL_RESULT_MAX:
+                        text = text[:TOOL_RESULT_MAX] + f"\n[cut: {len(text)} characters; ask for less]"
+                    self.log({"type": "tool", "name": c.function.name, "ms": round((time.time() - s) * 1000),
+                              "chars": len(text)})
+                messages.append({"role": "tool", "tool_call_id": c.id, "content": text})
+            malformed = malformed + 1 if bad == len(calls) else 0
+            if repeats >= self.limits.repeat_stop:
+                stop = "repeating"; break
+            if malformed >= self.limits.malformed_stop:
+                stop = "malformed"; break
+            if usage.get("prompt_tokens", 0) >= self.limits.context_cap:
+                messages = await self._compact(prompt, messages)
+        result = {"type": "result", "stop": stop, "num_turns": turns, "duration_ms": round((time.time() - t0) * 1000),
+                  "usage": dict(self.totals), "result": final}
+        self.log(result)
+        return result
+
+
+def _result_text(result) -> str:
+    parts = [getattr(b, "text", None) or str(b) for b in result.content]
+    return "\n".join(parts) if parts else "(empty result)"
+
+
+async def _main(a: argparse.Namespace) -> int:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    from openai import AsyncOpenAI
+
+    srv = json.loads(Path(a.mcp_config).read_text())["mcpServers"]["agml"]
+    params = StdioServerParameters(command=srv["command"], args=srv["args"], env={**os.environ, **srv.get("env", {})})
+    client = AsyncOpenAI(base_url=a.base_url, api_key=os.environ.get("OPEN_AGENT_KEY", "none"), timeout=900)
+    out = open(a.out, "a")
+
+    def log(ev: dict) -> None:
+        out.write(json.dumps({"ts": round(time.time(), 1), **ev}) + "\n"); out.flush()
+        if ev["type"] in ("result", "error", "compact"):
+            print(json.dumps({k: v for k, v in ev.items() if k not in ("result", "summary")}), file=sys.stderr)
+
+    async with stdio_client(params) as (r, w), ClientSession(r, w) as mcp:
+        await mcp.initialize()
+        tools = [{"type": "function", "function": {"name": t.name, "description": t.description or "",
+                                                   "parameters": t.input_schema}}
+                 for t in (await mcp.list_tools()).tools]
+
+        async def complete(messages, tools_):
+            kw = {"tools": tools_} if tools_ else {}
+            return await client.chat.completions.create(model=a.model, messages=messages,
+                                                        max_tokens=a.max_tokens, **kw)
+
+        async def call_tool(name, args):
+            return _result_text(await mcp.call_tool(name, args))
+
+        log({"type": "start", "model": a.model, "base_url": a.base_url, "tools": len(tools),
+             "limits": vars(Limits(a.max_turns, a.deadline, a.context_cap))})
+        res = await Session(complete, call_tool, tools, Limits(a.max_turns, a.deadline, a.context_cap), log).run(
+            Path(a.prompt_file).read_text())
+    out.close()
+    return 0 if res["stop"] == "done" else 1
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--base-url", required=True)
+    p.add_argument("--model", required=True)
+    p.add_argument("--mcp-config", required=True)
+    p.add_argument("--prompt-file", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--max-turns", type=int, default=300)
+    p.add_argument("--max-tokens", type=int, default=8192, help="per reply")
+    p.add_argument("--context-cap", type=int, default=100000)
+    p.add_argument("--deadline", type=float, default=None, help="unix seconds")
+    sys.exit(asyncio.run(_main(p.parse_args())))
+
+
+if __name__ == "__main__":
+    main()
