@@ -5,9 +5,9 @@ from types import SimpleNamespace as NS
 from agml_agent.agent_loop import Limits, Session, TOOL_RESULT_MAX
 
 
-def reply(text=None, calls=(), prompt=1000):
+def reply(text=None, calls=(), prompt=1000, finish=None):
     tc = [NS(id=f"c{i}", function=NS(name=n, arguments=a)) for i, (n, a) in enumerate(calls)]
-    return NS(choices=[NS(message=NS(content=text, tool_calls=tc or None))],
+    return NS(choices=[NS(finish_reason=finish, message=NS(content=text, tool_calls=tc or None))],
               usage=NS(prompt_tokens=prompt, completion_tokens=10, prompt_tokens_details=NS(cached_tokens=prompt // 2)))
 
 
@@ -71,3 +71,35 @@ def test_long_tool_results_are_cut():
 def test_deadline():
     res, *_ = run([reply("never")], Limits(deadline=1.0))
     assert res["stop"] == "deadline" and res["num_turns"] == 0
+
+
+def test_collect_assembles_a_streamed_reply():
+    from agml_agent.agent_loop import collect
+
+    def ch(content=None, tcs=None, usage=None):
+        return NS(choices=[NS(delta=NS(content=content, tool_calls=tcs))] if content or tcs else [], usage=usage)
+
+    tc = lambda i, id=None, name=None, args=None: NS(index=i, id=id, function=NS(name=name, arguments=args))
+    chunks = [ch("Look"), ch("ing"), ch(tcs=[tc(0, "x1", "kb_search", '{"query": ')]), ch(tcs=[tc(0, args='"wheat"}')]),
+              ch(tcs=[tc(1, "x2", "kb_read", "{}")]), ch(usage=NS(prompt_tokens=5, completion_tokens=3))]
+
+    async def stream():
+        for c in chunks:
+            yield c
+
+    r = asyncio.run(collect(stream()))
+    m = r.choices[0].message
+    assert m.content == "Looking" and r.usage.prompt_tokens == 5
+    assert [(c.id, c.function.name, c.function.arguments) for c in m.tool_calls] == \
+        [("x1", "kb_search", '{"query": "wheat"}'), ("x2", "kb_read", "{}")]
+
+
+def test_cut_off_reply_is_not_the_end():
+    res, events, calls, seen = run([reply(calls=[("a", "{}")]), reply(None, finish="length"), reply("done")])
+    assert res["stop"] == "done" and res["num_turns"] == 3
+    assert "length limit" in seen[2][0][-1]["content"]
+
+
+def test_repeated_cut_offs_stop():
+    res, *_ = run([reply(None, finish="length")] * 5, Limits(cutoff_stop=2))
+    assert res["stop"] == "cut_off" and res["num_turns"] == 2

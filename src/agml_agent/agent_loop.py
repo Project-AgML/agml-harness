@@ -35,6 +35,8 @@ SUMMARY_REQUEST = (
     "written, cards validated, jobs and their results), what you learned (sources, numbers, problems), and the next "
     "steps. Be specific: paths, trait names, values. Do not call tools.")
 TOOL_RESULT_MAX = 20000          # characters of one tool result kept in the context
+CUT_OFF = ("Your last reply hit the length limit while you were still thinking, so nothing was done. Think less "
+           "and act: make the next tool call now, or give your final summary if the task is finished.")
 
 
 @dataclass
@@ -44,6 +46,7 @@ class Limits:
     context_cap: int = 100000
     repeat_stop: int = 4
     malformed_stop: int = 4
+    cutoff_stop: int = 3          # replies cut off at max_tokens with nothing done, in a row
 
 
 @dataclass
@@ -75,7 +78,7 @@ class Session:
                 {"role": "user", "content": "Summary of your work so far (your context was cleared):\n\n" + summary}]
 
     async def run(self, prompt: str) -> dict:
-        t0, turns, last_call, repeats, malformed = time.time(), 0, None, 0, 0
+        t0, turns, last_call, repeats, malformed, cutoffs = time.time(), 0, None, 0, 0, 0
         messages = [{"role": "user", "content": prompt}]
         stop, final = None, ""
         while stop is None:
@@ -92,8 +95,20 @@ class Session:
             usage = self._usage(resp)
             msg = resp.choices[0].message
             calls = list(msg.tool_calls or [])
-            self.log({"type": "assistant", "turn": turns, "usage": usage, "text": msg.content,
+            finish = getattr(resp.choices[0], "finish_reason", None)
+            self.log({"type": "assistant", "turn": turns, "usage": usage, "finish": finish, "text": msg.content,
+                      "reasoning": getattr(msg, "reasoning", None),
                       "tool_calls": [{"name": c.function.name, "arguments": c.function.arguments} for c in calls]})
+            if not calls and (finish == "length" or not (msg.content or "").strip()):
+                # cut off (usually mid-thinking) or empty: not an answer; nudge it to act (thinking is not resent)
+                cutoffs += 1
+                if cutoffs >= self.limits.cutoff_stop:
+                    stop = "cut_off"; break
+                if msg.content:
+                    messages.append({"role": "assistant", "content": msg.content})
+                messages.append({"role": "user", "content": CUT_OFF})
+                continue
+            cutoffs = 0
             if not calls:
                 text = msg.content or ""
                 if "<tool_call>" in text or '"name":' in text and '"arguments"' in text:
@@ -143,6 +158,34 @@ class Session:
         return result
 
 
+async def collect(stream):
+    """A streamed chat completion, assembled into the shape of a non-streamed one (choices[0].message, usage)."""
+    from types import SimpleNamespace as NS
+    text, think, calls, usage, finish = [], [], {}, None, None
+    async for chunk in stream:
+        usage = getattr(chunk, "usage", None) or usage
+        for ch in chunk.choices or []:
+            d = ch.delta
+            finish = getattr(ch, "finish_reason", None) or finish
+            extra = getattr(d, "model_extra", None) or {}
+            r = getattr(d, "reasoning_content", None) or getattr(d, "reasoning", None) or \
+                extra.get("reasoning_content") or extra.get("reasoning")
+            if r:
+                think.append(r)
+            if getattr(d, "content", None):
+                text.append(d.content)
+            for tc in getattr(d, "tool_calls", None) or []:
+                c = calls.setdefault(tc.index, {"id": None, "name": "", "arguments": ""})
+                c["id"] = tc.id or c["id"]
+                if tc.function:
+                    c["name"] += tc.function.name or ""
+                    c["arguments"] += tc.function.arguments or ""
+    tool_calls = [NS(id=c["id"] or f"call_{i}", function=NS(name=c["name"], arguments=c["arguments"]))
+                  for i, c in sorted(calls.items())]
+    return NS(choices=[NS(finish_reason=finish, message=NS(content="".join(text) or None, tool_calls=tool_calls or None,
+                                                         reasoning="".join(think) or None))], usage=usage)
+
+
 def _result_text(result) -> str:
     parts = [getattr(b, "text", None) or str(b) for b in result.content]
     return "\n".join(parts) if parts else "(empty result)"
@@ -170,9 +213,11 @@ async def _main(a: argparse.Namespace) -> int:
                  for t in (await mcp.list_tools()).tools]
 
         async def complete(messages, tools_):
+            # streamed, so a long reply keeps the connection busy (RunPod's proxy drops idle requests at ~100 s)
             kw = {"tools": tools_} if tools_ else {}
-            return await client.chat.completions.create(model=a.model, messages=messages,
-                                                        max_tokens=a.max_tokens, **kw)
+            stream = await client.chat.completions.create(model=a.model, messages=messages, max_tokens=a.max_tokens,
+                                                          stream=True, stream_options={"include_usage": True}, **kw)
+            return await collect(stream)
 
         async def call_tool(name, args):
             return _result_text(await mcp.call_tool(name, args))
@@ -193,7 +238,7 @@ def main() -> None:
     p.add_argument("--prompt-file", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--max-turns", type=int, default=300)
-    p.add_argument("--max-tokens", type=int, default=8192, help="per reply")
+    p.add_argument("--max-tokens", type=int, default=16384, help="per reply, thinking included")
     p.add_argument("--context-cap", type=int, default=100000)
     p.add_argument("--deadline", type=float, default=None, help="unix seconds")
     sys.exit(asyncio.run(_main(p.parse_args())))
