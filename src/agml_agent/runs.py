@@ -381,9 +381,19 @@ def compare(run: Path, root: Path = ROOT) -> dict:
     out = {"run": run.name, "reference": _git() if root == ROOT else None, "crops": {}}
     for f in sorted((run / "cards/crops").rglob("*.yaml")):
         rel = f.relative_to(run / "cards")
-        ref_f = root / "cards" / rel
         rc = yaml.safe_load(f.read_text())
-        entry = {"card": rel.as_posix(), "reference_card": ref_f.exists()}
+        if not isinstance(rc, dict):                                    # a placeholder or broken file, not a card
+            continue
+        ref_f = root / "cards" / rel
+        if not ref_f.exists():                                          # a renamed card: match on the species
+            binomial = lambda c: " ".join(((c.get("identity") or {}).get("accepted_name") or "").lower().split()[:2])
+            name = binomial(rc)                                         # genus + species, without the author
+            for g in sorted((root / "cards/crops").rglob("*.yaml")):
+                r = yaml.safe_load(g.read_text()) or {}
+                if name and isinstance(r, dict) and binomial(r) == name:
+                    ref_f, rel = g, g.relative_to(root / "cards")
+                    break
+        entry = {"card": f.relative_to(run / "cards").as_posix(), "reference_card": ref_f.exists()}
         ref = yaml.safe_load(ref_f.read_text()) if ref_f.exists() else None
         if ref:
             entry["cards"] = compare_cards(rc, ref)

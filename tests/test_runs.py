@@ -186,3 +186,20 @@ def test_compare_converts_lengths_and_counts_doi_links(tmp_path):
     lib.joinpath("plants.jsonl").write_text("\n".join(json.dumps({"measured": {"plant_height": h}}) for h in (60, 120)))
     assert runs.library_span(lib, b, built_from=a)["plant_height"] == 1.0   # cm measured, m reference
     assert runs._factor("count", "m") is None
+
+
+def test_compare_matches_a_renamed_card_and_skips_placeholders(tmp_path):
+    import yaml as _y
+    from agml_agent import runs as _r
+    root = tmp_path / "root"; run = tmp_path / "run"
+    card = {"identity": {"accepted_name": "Triticum aestivum"}, "traits": [
+        {"trait": "plant_height", "unit": "m", "min": 0.5, "max": 1.5, "sources": []}]}
+    (root / "cards/crops/poaceae").mkdir(parents=True); (root / "library").mkdir()
+    (root / "cards/crops/poaceae/triticum_aestivum.yaml").write_text(_y.safe_dump(card))
+    (run / "cards/crops/poaceae").mkdir(parents=True); (run / "library").mkdir(); (run / "run.yaml").write_text("id: run\n")
+    (run / "cards/crops/poaceae/triticum_aestivum.yaml").write_text("# superseded\n")
+    renamed = dict(card, identity={"accepted_name": "Triticum aestivum L."})
+    (run / "cards/crops/poaceae/triticum_aestivum_l.yaml").write_text(_y.safe_dump(renamed))
+    out = _r.compare(run, root=root)
+    [entry] = out["crops"].values()
+    assert entry["reference_card"] and entry["card"].endswith("triticum_aestivum_l.yaml") and "cards" in entry
