@@ -7,6 +7,8 @@
 #   scripts/mcp_run/launch.sh RUN_ID [MODEL]          e.g. scripts/mcp_run/launch.sh mcp-2026-12-10
 #   then: uv run agml-agent-run compare runs/RUN_ID
 #
+# Auth: ANTHROPIC_API_KEY is unset for the sessions, so they run on the claude.ai login (user's choice, 2026-12-09).
+#
 # Records: runs/RUN_ID/traces/mcp.jsonl (every tool call, from the server), traces/agent_<n>_<crop>.jsonl (the
 # session's stream: messages, tool calls, results, usage), run.yaml (start memory, KB hash, git, Helios source).
 set -uo pipefail
@@ -32,9 +34,9 @@ for crop in "${CROPS[@]}"; do
   prompt=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/TASK.md)
   prompt+=$'\n\n'"This session: $crop only (crop $n of ${#CROPS[@]}). Earlier crops' cards, memory and notes are in the run."
   echo "== $crop ($(date -Is))"
-  claude -p "$prompt" --model "$MODEL" --tools "" --strict-mcp-config --mcp-config "$CFG" \
+  env -u ANTHROPIC_API_KEY claude -p "$prompt" --model "$MODEL" --tools "" --strict-mcp-config --mcp-config "$CFG" \
     --allowedTools "mcp__agml" --output-format stream-json --verbose \
-    > "$RUN/traces/agent_${n}_${slug}.jsonl" 2> "$RUN/traces/agent_${n}_${slug}.err"
+    < /dev/null > "$RUN/traces/agent_${n}_${slug}.jsonl" 2> "$RUN/traces/agent_${n}_${slug}.err"
   echo "   exit $? ($(date -Is))"
 done
 uv run agml-agent-run compare "$RUN" > /dev/null && echo "compare: $RUN/compare/compare.md"

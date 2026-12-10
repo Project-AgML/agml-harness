@@ -118,6 +118,8 @@ def retrieve_grounding(
     raw_response, source_url, license, accessed_date, and (for GBIF) a list
     of real licensed images in extra["images"] when available.
     """
+    if runs.active() is not None:   # cards cite only the local knowledge base: no live fetches inside a run
+        return {"ok": False, "error": "live retrieval is off inside a run; use kb_search (the local knowledge base)"}
     return _retrieve(
         class_name=class_name, crop=crop, task=task,
         scientific_name=scientific_name, aliases=aliases, sources=sources,

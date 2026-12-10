@@ -163,3 +163,12 @@ def test_link_must_name_the_runs_own_card(tmp_path, monkeypatch):
     finally:
         import shutil
         shutil.rmtree(run)
+
+
+def test_no_live_retrieval_in_a_run(tmp_path, monkeypatch):
+    from agml_agent import mcp_server as m
+    r, kb, _ = _repo(tmp_path)
+    d = runs.new("a", "seed", ["x"], root=r, kb_dir=kb).resolve()
+    monkeypatch.setattr(runs, "active", lambda: d)
+    out = m.retrieve_grounding("wheat")
+    assert out["ok"] is False and "kb_search" in out["error"]
