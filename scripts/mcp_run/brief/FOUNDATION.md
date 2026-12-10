@@ -40,7 +40,7 @@ Imported by the builder with `library_core` and the prototypes importable by nam
 | name | meaning |
 |---|---|
 | `MODEL` | e.g. `"wheat"` or `"python:<prototype>"` |
-| `VARIANTS` | tuple of variant names, e.g. `("v1",)` |
+| `VARIANTS` | tuple of variant names: `("v1", "v2")` (v1 Helios as it is, v2 with Python geometry); `("v2",)` when Helios has no model of the crop |
 | `GROUPS` | crop groups plants alternate through (card `identity.groups` ids, or one label if none) |
 | `SAMPLED` | `{trait: None \| "group" \| "<context phrase>"}`: traits sampled from the card; the value picks the card row (the plant's group row, a row whose context contains the phrase, or the ungrouped row) |
 | `HEIGHT_KNOB` | `{"parameter": name, "trials": (k0, k1), "range": (lo, hi)}`: one model setting the builder solves so the plant's height hits its target (two trial builds, linear solve, clipped to range) |
@@ -67,6 +67,10 @@ Constants that are model choices rather than card values are named at the top of
 
 ## Workflow
 
-1. `plant_try` (1-3 plants) → `job_status` → `plant_render` to look → fix → repeat.
+1. v1: `plant_try` (variant v1, 1-3 plants) → `job_status` → `plant_render` to look → fix → repeat.
 2. `library_build` (n=50, a NEW directory `library/<family>/<genus_species>/v1`) → `job_status`.
 3. `library_check`, `library_rebuild` (must be 50 of 50 the same), `library_report` (out_dir in the run).
+4. v2: the same with variant v2 and `library/<family>/<genus_species>/v2`, same n and seed.
+5. `library_refresh` on v1 (the v2 code changed `foundation.py`; all plants must come out the same), then
+   `library_check` on both. A directory that exists cannot be built again: build a new one (e.g. `v2b`) and say
+   in the notes which is final.

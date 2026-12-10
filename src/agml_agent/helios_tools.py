@@ -173,6 +173,12 @@ def rebuild(library_dir: str, plant_ids: list[int] | None = None, jobs: Path | N
     return start("rebuild", argv, library_dir, jobs)
 
 
+def refresh(library_dir: str, jobs: Path | None = None) -> dict:
+    """Start a refresh: rebuild a library from its recorded settings with the current code, kept only if every plant
+    is the same (sim/library/refresh.py)."""
+    return start("refresh", [str(HELIOS_PY), str(LIB / "refresh.py"), library_dir], library_dir, jobs)
+
+
 def try_plants(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float | None = None,
                render: bool = True, jobs: Path | None = None) -> dict:
     """Start building a few trial plants (same builder) into sim/out/try/ (inside a run: its try/), not library/."""

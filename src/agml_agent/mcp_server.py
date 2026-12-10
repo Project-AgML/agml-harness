@@ -297,6 +297,17 @@ def library_build(link_dir: str, library_dir: str, variant: str, n: int = 50, se
 
 
 @tool
+def library_refresh(library_dir: str) -> dict:
+    """Refresh a library whose inputs changed without changing its plants (e.g. foundation.py gained a v2 branch
+    after v1 was built, so v1 no longer checks): rebuild it with its recorded variant, n, seed and age from the
+    current code. It replaces the old library only if all plants come out the same; otherwise the old library stays
+    and the differing plants are listed (then the change did alter v1: fix the code or build a new version).
+    Background job; see job_status. Same as `sim/library/refresh.py`."""
+    from agml_agent import helios_tools as ht
+    return ht.refresh(library_dir)
+
+
+@tool
 def library_rebuild(library_dir: str, plants: list[int] | None = None) -> dict:
     """Start the reproducibility check of a library: rebuild its plants from the manifest alone and compare with
     plants.jsonl (all plants, or the listed ids). Background job; see job_status (failed = not reproducible).
