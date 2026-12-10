@@ -8,7 +8,7 @@
 #
 # Sessions per crop: card, library v1 (Helios as it is), library v2 (Helios + Python) and notes. After each library
 # session the launcher runs check.py itself on every library of the crop (the agent's own summary is not trusted);
-# on a failure it gives the agent one repair session (80 turns) and checks again. Verdicts: traces/check_*.txt.
+# on a failure it gives the agent one repair session (REPAIR_TURNS, default 150) and checks again; the card too. Verdicts: traces/check_*.txt.
 # HOURS sets a deadline for the whole launcher (default 7, the $10 ceiling on an A100 at $1.39/h); sessions stop
 # cleanly before it. MAX_TURNS (default 300) and CONTEXT_CAP (default 100000 tokens) are per session.
 # The pod itself is stopped separately (its own timer); this script never creates or stops pods.
@@ -16,7 +16,7 @@ set -uo pipefail
 cd /home/earl/Documents/agml-harness
 RUN_ID=${1:?run id}; shift; CROPS=("$@"); [ ${#CROPS[@]} -gt 0 ] || { echo "name at least one crop"; exit 1; }
 : "${OPEN_BASE_URL:?}" "${OPEN_MODEL:?}"
-HOURS=${HOURS:-7}; MAX_TURNS=${MAX_TURNS:-300}; CONTEXT_CAP=${CONTEXT_CAP:-100000}
+HOURS=${HOURS:-7}; MAX_TURNS=${MAX_TURNS:-300}; REPAIR_TURNS=${REPAIR_TURNS:-150}; CONTEXT_CAP=${CONTEXT_CAP:-100000}
 DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
 export HELIOS_SRC=$PWD/sim/helios-src
 RUN=runs/$RUN_ID
@@ -40,6 +40,19 @@ run_session() {   # phase, the session's own instruction, max turns
     --prompt-file "$o.prompt.txt" --out "$o.jsonl" --max-turns "$3" --context-cap "$CONTEXT_CAP" \
     --deadline "$DEADLINE" 2> "$o.err"
   echo "   exit $? ($(date -Is)): $(tail -1 "$o.err")"
+}
+check_card() {   # writes traces/check_<n>_<crop>_<label>.txt: the crop's card must exist and validate
+  local f="$RUN/traces/check_${n}_${slug}_$1.txt" cards rc=0
+  cards=$(grep -rlE "accepted_name: *[\"']?$crop" "$RUN/cards/crops" --include='*.yaml' 2>/dev/null | sort)
+  { echo "independent check after $1 ($(date -Is))"
+    if [ -z "$cards" ]; then echo "no card of $crop in cards/crops"; rc=1; fi
+    for c in $cards; do
+      uv run python -m agml_agent.cards validate "$c" --vocab "$RUN/memory/vocab" --kb kb/kb.sqlite 2>&1 | tail -15
+      uv run python -m agml_agent.cards validate "$c" --vocab "$RUN/memory/vocab" --kb kb/kb.sqlite > /dev/null 2>&1 || rc=1
+    done
+    echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
+  echo "   check $1: $(tail -1 "$f")"
+  return $rc
 }
 check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt; fails if a library fails or the expected one is missing
   local f="$RUN/traces/check_${n}_${slug}_$1.txt" libs rc=0
@@ -66,12 +79,20 @@ for crop in "${CROPS[@]}"; do
       v2) say="This session: $crop, step 2, library v2 (Helios plus Python for the traits v1 cannot vary), library_refresh on v1, checks on both, then step 3 (notes). Read the card, memory/sim/ and v1's report first." ;;
     esac
     run_session "$phase" "$say" "$MAX_TURNS"
-    [ "$phase" = card ] && continue
+    if [ "$phase" = card ]; then
+      if ! check_card card; then
+        run_session card_repair "This session: repair only. The run's independent check of the card found:
+$(cat "$RUN/traces/check_${n}_${slug}_card.txt")
+Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete any test or placeholder files you made under cards/. Do not start other work." $REPAIR_TURNS
+        check_card card_after_repair
+      fi
+      continue
+    fi
     # independent check of every library of this crop, after the agent's last edit
     if ! check_crop "$phase"; then
       run_session "${phase}_repair" "This session: repair only. The run's independent check after the $phase session found:
 $(cat "$RUN/traces/check_${n}_${slug}_$phase.txt")
-Make every library of $crop pass library_check (library_refresh when the plants did not change, else a new version directory), and say in notes/ which library is final for each variant. Do not start other work." 80
+Make every library of $crop pass library_check (library_refresh when the plants did not change, else a new version directory), and say in notes/ which library is final for each variant. Do not start other work." $REPAIR_TURNS
       check_crop "${phase}_after_repair"
     fi
     python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break 2; }

@@ -138,3 +138,10 @@ def test_status_waits_for_the_job(tmp_path):
     assert ht.status(j["job_id"], jobs=jobs)["state"] == "running"            # no wait: answers at once
     s = ht.status(j["job_id"], jobs=jobs, wait=20, poll=0.2)
     assert s["state"] == "done" and time.monotonic() - t0 < 10
+
+
+def test_source_search_skips_folders_matching_the_glob(tmp_path):
+    from agml_agent import helios_tools as ht
+    (tmp_path / "docs.cpp").mkdir(); (tmp_path / "a.cpp").write_text("int spike = 1;\n")
+    r = ht.source_search("spike", "*.cpp", root=tmp_path)
+    assert r["ok"] and r["hits"] == ["a.cpp:1: int spike = 1;"]

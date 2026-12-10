@@ -80,8 +80,11 @@ def tool(fn=None, *, confine: bool = True):
             result = fn(**args)
             return result
         except Exception as e:
+            # returned, not raised: the MCP client would only show "Error executing tool" and the agent would
+            # take the tool for broken (Qwen4 did, on a YAML error in its card, and declared the card done)
             error = f"{type(e).__name__}: {e}"
-            raise
+            result = {"ok": False, "error": error}
+            return result
         finally:
             try:
                 runs.trace(fn.__name__, dict(bound.arguments), result, error, (time.perf_counter() - t0) * 1000)
@@ -270,7 +273,12 @@ def validate_card(card_path: str, vocab_dir: str | None = None, check_quotes: bo
     if vocab_dir is None:
         vocab_dir = str(run / "memory/vocab") if run else "cards/vocab"
     vocab = cards.load_vocab(Path(vocab_dir) if Path(vocab_dir).is_absolute() else runs.ROOT / vocab_dir)
-    card = _yaml(card_path)
+    import yaml
+    try:
+        card = _yaml(card_path)
+    except yaml.YAMLError as e:
+        return {"ok": False, "errors": [f"the card is not valid YAML (quote strings that contain ': '): {e}"],
+                "kb_release": None}
     kbp = _root() / "kb.sqlite"
     errs = cards.validate_card(card, vocab, Path(card_path)) + (cards.check_quotes(card, kbp) if check_quotes else [])
     return {"ok": not errs, "errors": errs, "kb_release": cards.kb_release_of(kbp) if check_quotes else None}

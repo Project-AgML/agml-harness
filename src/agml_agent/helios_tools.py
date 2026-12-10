@@ -262,6 +262,8 @@ def source_search(pattern: str, glob: str = "*.cpp", limit: int = 20, root: Path
     rx = re.compile(pattern)
     hits = []
     for f in sorted(root.rglob(glob)):
+        if not f.is_file():
+            continue
         for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
             if rx.search(line):
                 hits.append(f"{f.relative_to(root)}:{n}: {line.strip()[:200]}")

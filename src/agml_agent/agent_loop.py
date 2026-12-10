@@ -35,6 +35,8 @@ SUMMARY_REQUEST = (
     "written, cards validated, jobs and their results), what you learned (sources, numbers, problems), and the next "
     "steps. Be specific: paths, trait names, values. Do not call tools.")
 TOOL_RESULT_MAX = 20000          # characters of one tool result kept in the context
+TEXT_CALL = ("Your last reply wrote a tool call as text, so it was not run. Call the tool again with the "
+             "tool-calling format (no XML or JSON in the reply text).")
 CUT_OFF = ("Your last reply hit the length limit while you were still thinking, so nothing was done. Think less "
            "and act: make the next tool call now, or give your final summary if the task is finished.")
 
@@ -79,6 +81,7 @@ class Session:
 
     async def run(self, prompt: str) -> dict:
         t0, turns, last_call, repeats, malformed, cutoffs = time.time(), 0, None, 0, 0, 0
+        structured, text_calls = False, 0   # a parsed tool call seen yet; tool calls written as text in a row
         messages = [{"role": "user", "content": prompt}]
         stop, final = None, ""
         while stop is None:
@@ -111,12 +114,22 @@ class Session:
             cutoffs = 0
             if not calls:
                 text = msg.content or ""
-                if "<tool_call>" in text or '"name":' in text and '"arguments"' in text:
-                    # a tool call left as text: the server was started without its tool-call parser
-                    self.log({"type": "error", "error": "tool call returned as text: start vLLM with "
-                              "--enable-auto-tool-choice --tool-call-parser for this model"})
-                    stop = "tool_parser"; break
+                if "<tool_call>" in text or "<function=" in text or '"name":' in text and '"arguments"' in text:
+                    if not structured:
+                        # never a parsed call in this session: the server was started without its tool-call parser
+                        self.log({"type": "error", "error": "tool call returned as text: start vLLM with "
+                                  "--enable-auto-tool-choice --tool-call-parser for this model"})
+                        stop = "tool_parser"; break
+                    # the parser works (earlier calls were parsed): a malformed call this time; ask again
+                    text_calls += 1
+                    self.log({"type": "error", "error": "tool call returned as text (malformed); asked again"})
+                    if text_calls >= self.limits.malformed_stop:
+                        stop = "malformed"; break
+                    messages.append({"role": "assistant", "content": text})
+                    messages.append({"role": "user", "content": TEXT_CALL})
+                    continue
                 final, stop = text, "done"; break
+            structured, text_calls = True, 0
             messages.append({"role": "assistant", "content": msg.content or "",
                              "tool_calls": [{"id": c.id, "type": "function",
                                              "function": {"name": c.function.name,

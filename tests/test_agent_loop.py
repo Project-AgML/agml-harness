@@ -109,3 +109,17 @@ def test_trace_holds_the_full_conversation():
     _, events, _, _ = run([reply(calls=[("kb_read", '{"url": "u"}')]), reply("done")], tool=lambda n, a: "RESULT")
     tool = next(e for e in events if e["type"] == "tool")
     assert tool["content"] == "RESULT" and tool["arguments"] == {"url": "u"} and tool["id"] == "c0"
+
+
+def test_text_tool_call_after_parsed_ones_is_asked_again():
+    slip = '<tool_call>\n<function=run_info>\n</function>\n</function>\n</tool_call>'
+    res, events, calls, seen = run([reply(calls=[("file_list", "{}")]), reply(slip),
+                                    reply(calls=[("run_info", "{}")]), reply("done")])
+    assert res["stop"] == "done" and [c[0] for c in calls] == ["file_list", "run_info"]
+    assert "wrote a tool call as text" in seen[2][0][-1]["content"]
+
+
+def test_repeated_text_tool_calls_stop_as_malformed():
+    slip = "<function=run_info></function>"
+    res, *_ = run([reply(calls=[("file_list", "{}")])] + [reply(slip)] * 5, Limits(malformed_stop=3))
+    assert res["stop"] == "malformed"
