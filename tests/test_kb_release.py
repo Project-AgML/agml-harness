@@ -80,7 +80,7 @@ def test_mcp_crop_card_tools(tmp_path, monkeypatch):
     assert m.kb_release_info() is None
     kb_release.release(root)
     assert m.kb_release_info()["changed_since"] is False
-    out = m.validate_card(os.path.join(os.path.dirname(__file__), "..", "cards/reference/crops/musaceae/musa_acuminata.yaml"),
-                          vocab_dir=os.path.join(os.path.dirname(__file__), "..", "cards/reference/vocab"))
+    out = m.validate_card(os.path.join(os.path.dirname(__file__), "..", "cards/crops/musaceae/musa_acuminata.yaml"),
+                          vocab_dir=os.path.join(os.path.dirname(__file__), "..", "cards/vocab"))
     assert out["ok"] is False and any("not in the KB" in e for e in out["errors"])   # the tiny KB lacks its sources
     assert out["kb_release"].startswith("kb-")

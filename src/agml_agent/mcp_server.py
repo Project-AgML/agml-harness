@@ -16,6 +16,14 @@ helios_source_read (helios_tools.py). Builds run as background jobs, one at a
 time. The KB folder is $AGML_KB or ./kb; the Helios source is $HELIOS_SRC;
 paths are relative to the repository.
 
+Runs (added 2026-12-09, runs.py): every tool call is traced to traces/mcp.jsonl
+(arguments, full result, error, time). With AGML_RUN_DIR=runs/<id> the server is
+inside a run: path arguments must lie in the run folder (the shared cards and
+libraries are the answer key), trials go to the run's try/, papers_add is refused
+unless run.yaml allows KB writes, and run_info, file_list, file_read, file_write,
+file_edit let the agent read and write its own cards, vocabularies and
+foundations. Outside a run traces go to sim/out/traces/.
+
 Run directly (from a source checkout):
     uv run python -m agml_agent.mcp_server
 
@@ -28,15 +36,62 @@ command — see README "MCP server" for a Claude Desktop config example.
 
 from __future__ import annotations
 
+import functools
+import inspect
+import time
+
 from mcp.server.mcpserver import MCPServer  # mcp>=2.0 — FastMCP was renamed to MCPServer
 
+from agml_agent import runs
 from agml_agent.retrieve import retrieve as _retrieve
 from agml_agent.search_agml import search_agml as _search_agml
 
 mcp = MCPServer("agml-agent")
 
 
-@mcp.tool()
+def tool(fn=None, *, confine: bool = True):
+    """Register an MCP tool whose every call is traced (runs.trace: arguments, full result, error, time).
+
+    Inside a run ($AGML_RUN_DIR), path arguments (runs.PATH_ARGS) must lie in the run folder: they may be given
+    relative to the run or to the repository, and are passed on repository-relative. confine=False for tools whose
+    `path` is not a repository path (the Helios source)."""
+    if fn is None:
+        return lambda f: tool(f, confine=confine)
+    sig = inspect.signature(fn)
+
+    @functools.wraps(fn)
+    def wrapped(*a, **k):
+        t0 = time.perf_counter()
+        bound = sig.bind(*a, **k)
+        bound.apply_defaults()
+        args, result, error = dict(bound.arguments), None, None
+        try:
+            run = runs.active()
+            if confine and run is not None:
+                if err := runs.check_paths(args, run):
+                    result = {"ok": False, "error": err}
+                    return result
+                for key in runs.PATH_ARGS:
+                    v = args.get(key)
+                    if isinstance(v, str) and v:
+                        args[key] = runs.repo_path(v, run)
+                    elif isinstance(v, list):
+                        args[key] = [runs.repo_path(x, run) if isinstance(x, str) else x for x in v]
+            result = fn(**args)
+            return result
+        except Exception as e:
+            error = f"{type(e).__name__}: {e}"
+            raise
+        finally:
+            try:
+                runs.trace(fn.__name__, dict(bound.arguments), result, error, (time.perf_counter() - t0) * 1000)
+            except Exception:
+                pass   # a trace failure must never break the tool
+
+    return mcp.tool()(wrapped)
+
+
+@tool
 def retrieve_grounding(
     class_name: str,
     crop: str = "",
@@ -69,7 +124,7 @@ def retrieve_grounding(
     )
 
 
-@mcp.tool()
+@tool
 def search_agml(
     query: str = "",
     exact_name: str | None = None,
@@ -122,7 +177,7 @@ def _yaml(path: str | None):
     return yaml.safe_load(Path(path).read_text()) if path else None
 
 
-@mcp.tool()
+@tool
 def kb_search(query: str, crop: str = "", limit: int = 4) -> list[dict]:
     """Search the local knowledge base (extension sites, Wikipedia subset, GBIF, EPPO, ontologies, open-access
     papers): sections whose title or heading names `query` first, then those mentioning the crop, then BM25.
@@ -132,7 +187,7 @@ def kb_search(query: str, crop: str = "", limit: int = 4) -> list[dict]:
     return kb.KB(_root()).search([query], crop, limit)
 
 
-@mcp.tool()
+@tool
 def kb_name(name: str) -> dict | None:
     """Look a plant or organism name up in the names table (EPPO, GBIF, USDA, Wikipedia): accepted name,
     synonyms, common names, family, codes. Same as `agml-agent-kb name`."""
@@ -140,7 +195,7 @@ def kb_name(name: str) -> dict | None:
     return kb.Names(_root()).lookup(name)
 
 
-@mcp.tool()
+@tool
 def kb_release_info() -> dict | None:
     """The knowledge base's current release id (a content hash) and whether it changed since. Same as
     `agml-agent-kb release --show`."""
@@ -148,7 +203,7 @@ def kb_release_info() -> dict | None:
     return kb_release.current(_root())
 
 
-@mcp.tool()
+@tool
 def papers_count(crop: list[str], about: list[str], exclude: list[str] | None = None, keep_ml: bool = False,
                  titles: int = 10) -> dict:
     """How many open-access full-text papers in Europe PMC a query finds (crop name in title or abstract, one of
@@ -159,7 +214,7 @@ def papers_count(crop: list[str], about: list[str], exclude: list[str] | None = 
     return pt.count(cr.get, crop, about, exclude or [], _root(), titles, keep_ml=keep_ml)
 
 
-@mcp.tool()
+@tool
 def papers_coverage(card_path: str, terms_path: str | None = None) -> dict:
     """For each trait on a crop card (and traits named only in the terms file): the crop's papers in the
     knowledge base that mention it, and those that give it next to a number (candidates to read, not sources).
@@ -168,7 +223,7 @@ def papers_coverage(card_path: str, terms_path: str | None = None) -> dict:
     return pt.coverage(_yaml(card_path), _root(), _yaml(terms_path))
 
 
-@mcp.tool()
+@tool
 def papers_add(name: str, crop: list[str], about: list[str], reason: str, exclude: list[str] | None = None,
                keep_ml: bool = False, card_path: str | None = None, terms_path: str | None = None,
                by: str = "agent", confirm: bool = False) -> dict:
@@ -176,18 +231,26 @@ def papers_add(name: str, crop: list[str], about: list[str], reason: str, exclud
     new ones; with a card, coverage before and after. Without confirm=True only the count is returned and nothing
     is written. Same as `agml-agent-kb papers add`."""
     from agml_agent import kb_paper_tools as pt
+    run = runs.active()
+    if run is not None and confirm and not (runs.info(run) or {}).get("kb_writes"):
+        return {"ok": False, "error": "this run may not grow the knowledge base (run.yaml kb_writes: false); "
+                                      "papers_add without confirm still returns the count"}
     return pt.add(name, crop, about, exclude or [], reason, by, _root(), _yaml(card_path), _yaml(terms_path),
                   confirm, keep_ml=keep_ml)
 
 
-@mcp.tool()
-def validate_card(card_path: str, vocab_dir: str = "cards/reference/vocab", check_quotes: bool = True) -> dict:
+@tool
+def validate_card(card_path: str, vocab_dir: str | None = None, check_quotes: bool = True) -> dict:
     """Check a crop card against the vocabularies (organs, traits, units, ranges, sources, relations) and, with
     check_quotes, that every quote is found at its source in the knowledge base. Returns the errors and the KB
-    release the quotes were checked against. Same as `python -m agml_agent.cards validate`."""
+    release the quotes were checked against. vocab_dir defaults to the shared cards/vocab, or inside a run to the
+    run's memory/vocab. Same as `python -m agml_agent.cards validate`."""
     from pathlib import Path
     from agml_agent import cards
-    vocab = cards.load_vocab(Path(vocab_dir))
+    run = runs.active()
+    if vocab_dir is None:
+        vocab_dir = str(run / "memory/vocab") if run else "cards/vocab"
+    vocab = cards.load_vocab(Path(vocab_dir) if Path(vocab_dir).is_absolute() else runs.ROOT / vocab_dir)
     card = _yaml(card_path)
     kbp = _root() / "kb.sqlite"
     errs = cards.validate_card(card, vocab, Path(card_path)) + (cards.check_quotes(card, kbp) if check_quotes else [])
@@ -196,7 +259,7 @@ def validate_card(card_path: str, vocab_dir: str = "cards/reference/vocab", chec
 
 # ---------------------------------------------------------------- crop libraries: the Helios agent's tools
 
-@mcp.tool()
+@tool
 def library_check(library_dir: str) -> dict:
     """Check a crop library (sim/library/check.py): its manifest inputs still match the files, every settable
     trait is measured, plants within the card's ranges, misses over 10 %. Returns the checker's report."""
@@ -204,7 +267,7 @@ def library_check(library_dir: str) -> dict:
     return ht.check(library_dir)
 
 
-@mcp.tool()
+@tool
 def library_build(link_dir: str, library_dir: str, variant: str, n: int = 50, seed: int = 1,
                   age: float | None = None, built_by: str = "agent", render: bool = True) -> dict:
     """Start building a crop library version from a simulation link (cards/.../sim/<species>/: link.yaml +
@@ -214,7 +277,7 @@ def library_build(link_dir: str, library_dir: str, variant: str, n: int = 50, se
     return ht.build(link_dir, library_dir, variant, n, seed, age, built_by, render)
 
 
-@mcp.tool()
+@tool
 def library_rebuild(library_dir: str, plants: list[int] | None = None) -> dict:
     """Start the reproducibility check of a library: rebuild its plants from the manifest alone and compare with
     plants.jsonl (all plants, or the listed ids). Background job; see job_status (failed = not reproducible).
@@ -223,7 +286,7 @@ def library_rebuild(library_dir: str, plants: list[int] | None = None) -> dict:
     return ht.rebuild(library_dir, plants)
 
 
-@mcp.tool()
+@tool
 def plant_try(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float | None = None,
               render: bool = True) -> dict:
     """Build a few trial plants with the same builder into sim/out/try/ (never into library/), to compare one
@@ -233,7 +296,7 @@ def plant_try(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float
     return ht.try_plants(link_dir, variant, n, seed, age, render)
 
 
-@mcp.tool()
+@tool
 def job_status(job_id: str, tail: int = 30) -> dict:
     """A build, rebuild or trial job: running | done | failed | lost, the end of its log and, for a finished build
     or trial, each plant's targets against measured values."""
@@ -241,7 +304,7 @@ def job_status(job_id: str, tail: int = 30) -> dict:
     return ht.status(job_id, tail)
 
 
-@mcp.tool()
+@tool
 def library_plants(library_dir: str, plants: list[int] | None = None, traits: list[str] | None = None) -> list[dict]:
     """Plants of a library or a trial (plants.jsonl): per plant and trait, the target from the card, the value
     measured on the built mesh, and the miss (measured / target - 1)."""
@@ -249,7 +312,7 @@ def library_plants(library_dir: str, plants: list[int] | None = None, traits: li
     return ht.plants(library_dir, plants, traits)
 
 
-@mcp.tool()
+@tool
 def plant_render(library_dir: str, plant: int, close: bool = False):
     """The render of one plant (side view, or with close=True the close-up of its main organ) from a library or a
     trial, as an image to look at."""
@@ -259,7 +322,7 @@ def plant_render(library_dir: str, plant: int, close: bool = False):
     return Image(path=p) if p else {"ok": False, "error": "no render for that plant (built with render=False?)"}
 
 
-@mcp.tool()
+@tool
 def library_report(out_dir: str, library_dirs: list[str]) -> dict:
     """Figures and the coverage table for one or more libraries side by side (sim/library/report.py): contact
     sheet, targets against measured, the card's range against measured values. out_dir under sim/out/ or runs/.
@@ -268,7 +331,7 @@ def library_report(out_dir: str, library_dirs: list[str]) -> dict:
     return ht.report(out_dir, library_dirs)
 
 
-@mcp.tool()
+@tool
 def helios_source_search(pattern: str, glob: str = "*.cpp", limit: int = 40) -> dict:
     """Search the Helios C++ source (read-only; $HELIOS_SRC) with a regex, e.g. 'buildWheatPlant|initializeWheat'
     in PlantLibrary.cpp: the rules the parameters cannot change are in the code."""
@@ -276,11 +339,50 @@ def helios_source_search(pattern: str, glob: str = "*.cpp", limit: int = 40) -> 
     return ht.source_search(pattern, glob, limit)
 
 
-@mcp.tool()
+@tool(confine=False)
 def helios_source_read(path: str, start: int = 1, lines: int = 120) -> dict:
     """Read lines of one Helios source file (path relative to $HELIOS_SRC, as helios_source_search gives it)."""
     from agml_agent import helios_tools as ht
     return ht.source_read(path, start, lines)
+
+
+# ---------------------------------------------------------------- the run: its record and its files
+
+@tool
+def run_info() -> dict:
+    """The run this server is in ($AGML_RUN_DIR): run.yaml (start memory, crops, agent, KB state) and its folders.
+    Inside a run every path is relative to the run folder: memory/vocab (vocabularies), memory/sim (simulation
+    links, foundations, prototypes), cards/crops/<family>/<genus_species>.yaml, library/, try/."""
+    run = runs.active()
+    if run is None:
+        return {"ok": False, "error": "not in a run (AGML_RUN_DIR is not set)"}
+    return {"ok": True, "run_dir": run.relative_to(runs.ROOT).as_posix(), "run": runs.info(run),
+            "files": runs.file_list("", run)["files"]}
+
+
+@tool
+def file_list(path: str = "") -> dict:
+    """List the files under a folder of the run (default: the whole run)."""
+    return runs.file_list(path)
+
+
+@tool
+def file_read(path: str, start: int = 1, lines: int = 400) -> dict:
+    """Read lines of a file in the run (cards, vocabularies, link.yaml, foundation.py, logs)."""
+    return runs.file_read(path, start, lines)
+
+
+@tool
+def file_write(path: str, content: str) -> dict:
+    """Write (create or replace) a file in the run: a card, a vocabulary file, a terms file, link.yaml,
+    foundation.py. run.yaml, traces/, compare/ and jobs/ are the harness's and refused."""
+    return runs.file_write(path, content)
+
+
+@tool
+def file_edit(path: str, old: str, new: str) -> dict:
+    """Replace one exact occurrence of `old` with `new` in a file of the run (refused if `old` is not unique)."""
+    return runs.file_edit(path, old, new)
 
 
 def main() -> None:

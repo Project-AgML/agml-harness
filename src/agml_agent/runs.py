@@ -1,0 +1,444 @@
+"""Experiment runs: one folder per run, so a run never writes the shared memory and every step is on record.
+
+    runs/<run_id>/
+      run.yaml      what the run started from: memory (seed | shared), crops, agent, git commit, the KB's state
+      memory/       a copy taken at the start, grown by the run: vocab/ (the botanist's), sim/ (the Helios agent's)
+      cards/        the run's crop cards (cards/crops/<family>/<genus_species>.yaml) and terms/
+      library/      the run's crop libraries (<family>/<genus_species>/<variant>/)
+      traces/       mcp.jsonl: every tool call through the MCP server (arguments, full result, error, time)
+      compare/      `agml-agent-run compare`: the run against the shared reference (cards/, library/)
+      docs/         the brief (scripts/mcp_run/brief): TASK.md, CARD_FORMAT.md, FOUNDATION.md; read-only to the agent
+      try/          trial plants of the Helios tools (jobs stay global in sim/out/jobs: one GPU job at a time)
+
+    agml-agent-run new RUN_ID --start seed|shared --crops "Triticum aestivum" ... [--agent ...] [--notes ...]
+    agml-agent-run compare runs/RUN_ID            # writes runs/RUN_ID/compare/{summary.yaml,compare.md}
+    AGML_RUN_DIR=runs/RUN_ID agml-agent-mcp        # the MCP server inside a run: paths confined, calls traced
+
+Starting points. `seed`: memory/vocab is a copy of cards/seed (BBCH stages, organ `plant`, empty traits and forms)
+and memory/sim is empty. `shared`: memory/vocab is a copy of cards/vocab and memory/sim holds the shared growth-form
+prototypes (cards/sim/prototypes), but no crop's own foundation (those are answers for a reference crop).
+
+Inside a run the MCP server refuses any path argument outside the run folder, so the agent cannot read the
+shared cards or libraries it is scored against, and it cannot grow the knowledge base unless run.yaml says
+kb_writes: true. Promoting a run's results to the shared folders is a reviewed commit, never a tool.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+RUNS = ROOT / "runs"
+SUBDIRS = ("memory/vocab", "memory/sim", "cards/crops", "cards/terms", "library", "traces", "compare", "try")
+PROTECTED = ("run.yaml", "traces", "compare", "jobs", "docs")   # written by the harness, never by the agent's file tools
+PATH_ARGS = ("card_path", "terms_path", "vocab_dir", "link_dir", "library_dir", "out_dir", "library_dirs", "path")
+
+
+def _sha(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _git() -> dict:
+    def g(*a):
+        r = subprocess.run(["git", *a], capture_output=True, text=True, cwd=ROOT)
+        return r.stdout.strip()
+    return {"commit": g("rev-parse", "--short", "HEAD"), "branch": g("rev-parse", "--abbrev-ref", "HEAD"),
+            "dirty": bool(g("status", "--porcelain", "--", "src", "sim/library", "cards"))}
+
+
+def kb_state(kb_dir: Path) -> dict:
+    """What the run searched: the KB's docs file (size, time, hash) and its release id if one was taken."""
+    docs = kb_dir / "docs.jsonl.gz"
+    if not docs.exists():
+        return {"dir": str(kb_dir), "docs": None}
+    st = docs.stat()
+    man = kb_dir / "manifest.json"
+    rel = (json.loads(man.read_text()) if man.exists() else {}).get("release")
+    return {"dir": str(kb_dir), "docs": {"bytes": st.st_size, "mtime": int(st.st_mtime), "sha256": _sha(docs)},
+            "release": rel["id"] if rel else None}
+
+
+def helios_src_state() -> dict | None:
+    """The Helios source the agent may read ($HELIOS_SRC): path and the commits of it and its helios-core."""
+    p = os.environ.get("HELIOS_SRC")
+    if not p or not Path(p).is_dir():
+        return None
+    def head(d):
+        r = subprocess.run(["git", "-C", str(d), "rev-parse", "HEAD"], capture_output=True, text=True)
+        return r.stdout.strip() or None
+    core = Path(p) / "helios-core"
+    return {"path": p, "commit": head(p), "helios_core": head(core) if core.is_dir() else None}
+
+
+def _files(d: Path) -> dict:
+    return {p.relative_to(d).as_posix(): _sha(p)[:16] for p in sorted(d.rglob("*")) if p.is_file()}
+
+
+def new(run_id: str, start: str, crops: list[str], agent: str = "", notes: str = "", kb_writes: bool = False,
+        root: Path = ROOT, kb_dir: Path | None = None) -> Path:
+    """Create runs/<run_id>/ with its memory copied from the seed or the shared memory."""
+    if start not in ("seed", "shared"):
+        raise ValueError("start must be seed or shared")
+    d = root / "runs" / run_id
+    if d.exists():
+        raise FileExistsError(f"{d} exists; a run is never reused")
+    for s in SUBDIRS:
+        (d / s).mkdir(parents=True)
+    mem = d / "memory"
+    if start == "seed":
+        shutil.copytree(root / "cards/seed", mem / "vocab", dirs_exist_ok=True)
+    else:
+        shutil.copytree(root / "cards/vocab", mem / "vocab", dirs_exist_ok=True)
+        if (root / "cards/sim/prototypes").is_dir():
+            shutil.copytree(root / "cards/sim/prototypes", mem / "sim/prototypes",
+                            ignore=shutil.ignore_patterns("__pycache__"))
+    brief = root / "scripts/mcp_run/brief"                          # the task and the formats, no crop's answers
+    if brief.is_dir():
+        shutil.copytree(brief, d / "docs")
+    if kb_dir is None:
+        from agml_agent import kb
+        kb_dir = kb.kb_dir()
+    run = {"id": run_id, "created": dt.datetime.now().isoformat(timespec="seconds"), "start": start,
+           "crops": crops, "agent": agent, "notes": notes, "kb_writes": kb_writes,
+           "git": _git() if root == ROOT else None, "kb": kb_state(Path(kb_dir)), "helios_src": helios_src_state(),
+           "memory_at_start": _files(mem)}
+    (d / "run.yaml").write_text(yaml.safe_dump(run, sort_keys=False, allow_unicode=True, width=120))
+    return d
+
+
+# --------------------------------------------------------------------------------- the run the MCP server is in
+
+def active() -> Path | None:
+    """The run named by $AGML_RUN_DIR (must be a runs/<id>/ folder with a run.yaml), or None."""
+    p = os.environ.get("AGML_RUN_DIR")
+    if not p:
+        return None
+    d = (Path(p) if Path(p).is_absolute() else ROOT / p).resolve()
+    if not (d / "run.yaml").exists():
+        raise RuntimeError(f"AGML_RUN_DIR={p} is not a run folder (no run.yaml); create it with agml-agent-run new")
+    return d
+
+
+def info(run: Path | None = None) -> dict | None:
+    run = run or active()
+    return yaml.safe_load((run / "run.yaml").read_text()) if run else None
+
+
+def _inside(p: Path, base: Path) -> bool:
+    p = p.resolve()
+    return p == base or base in p.parents
+
+
+def resolve(path: str, run: Path) -> Path:
+    """A path as the agent gives it inside a run: relative to the run folder, or repo-relative under it."""
+    p = Path(path)
+    if p.is_absolute():
+        return p.resolve()
+    rp = (ROOT / p).resolve()
+    return rp if _inside(rp, run) else (run / p).resolve()
+
+
+def check_paths(args: dict, run: Path | None = None) -> str | None:
+    """Inside a run, every path argument must lie in the run folder. Returns an error or None."""
+    run = run or active()
+    if run is None:
+        return None
+    for k in PATH_ARGS:
+        v = args.get(k)
+        for x in (v if isinstance(v, list) else [v]):
+            if isinstance(x, str) and x and not _inside(resolve(x, run), run):
+                where = run.relative_to(ROOT) if _inside(run, ROOT) else run
+                return f"{k}={x!r} is outside this run ({where}); inside a run only its own folder is readable " \
+                       "and writable"
+    return None
+
+
+def repo_path(path: str, run: Path | None = None) -> str:
+    """The repo-relative form of a path an agent gave (so tools that run from the repo root find it)."""
+    run = run or active()
+    if run is None:
+        return path
+    p = resolve(path, run)
+    return p.relative_to(ROOT).as_posix() if _inside(p, ROOT) else str(p)
+
+
+# ------------------------------------------------------------------------------------------------------- traces
+
+def trace_file(run: Path | None = None) -> Path:
+    run = run or active()
+    if run:
+        return run / "traces" / "mcp.jsonl"
+    return ROOT / "sim/out/traces" / f"mcp-{dt.date.today().isoformat()}.jsonl"   # outside a run: kept, not in git
+
+
+def _jsonable(x):
+    try:
+        json.dumps(x)
+        return x
+    except TypeError:
+        pass
+    if isinstance(x, dict):
+        return {str(k): _jsonable(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_jsonable(v) for v in x]
+    if hasattr(x, "path") and getattr(x, "path", None):             # an MCP Image: record where it came from
+        return {"image": str(x.path)}
+    return repr(x)
+
+
+def trace(tool: str, args: dict, result, error: str | None, ms: float, run: Path | None = None) -> None:
+    """Append one tool call to the run's traces/mcp.jsonl (full arguments and result)."""
+    f = trace_file(run)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    rec = {"ts": dt.datetime.now().isoformat(timespec="milliseconds"), "pid": os.getpid(), "tool": tool,
+           "args": _jsonable(args), "ms": round(ms, 1), "error": error, "result": _jsonable(result)}
+    with open(f, "a") as fh:
+        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+# --------------------------------------------------------------------------------- the agent's file tools (in a run)
+
+def _writable(p: Path, run: Path) -> str | None:
+    rel = p.relative_to(run).parts
+    if rel and rel[0] in PROTECTED:
+        return f"{rel[0]} is written by the harness, not by the agent"
+    return None
+
+
+def file_list(path: str = "", run: Path | None = None) -> dict:
+    run = run or active()
+    if run is None:
+        return {"ok": False, "error": "no run (set AGML_RUN_DIR)"}
+    d = resolve(path or ".", run)
+    if not _inside(d, run) or not d.is_dir():
+        return {"ok": False, "error": f"{path!r} is not a folder in this run"}
+    return {"ok": True, "files": sorted(p.relative_to(run).as_posix() + ("/" if p.is_dir() else "")
+                                        for p in d.rglob("*") if "__pycache__" not in p.parts)[:500]}
+
+
+def file_read(path: str, start: int = 1, lines: int = 400, run: Path | None = None) -> dict:
+    run = run or active()
+    if run is None:
+        return {"ok": False, "error": "no run (set AGML_RUN_DIR)"}
+    p = resolve(path, run)
+    if not _inside(p, run) or not p.is_file():
+        return {"ok": False, "error": f"{path!r} is not a file in this run"}
+    text = p.read_text(errors="replace").splitlines()
+    s = max(1, start)
+    return {"ok": True, "path": p.relative_to(run).as_posix(), "start": s, "total_lines": len(text),
+            "text": "\n".join(text[s - 1:s - 1 + lines])}
+
+
+def file_write(path: str, content: str, run: Path | None = None) -> dict:
+    run = run or active()
+    if run is None:
+        return {"ok": False, "error": "no run (set AGML_RUN_DIR)"}
+    p = resolve(path, run)
+    if not _inside(p, run):
+        return {"ok": False, "error": f"{path!r} is outside this run"}
+    if err := _writable(p, run):
+        return {"ok": False, "error": err}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    existed = p.exists()
+    p.write_text(content)
+    return {"ok": True, "path": p.relative_to(run).as_posix(), "replaced": existed, "bytes": len(content.encode())}
+
+
+def file_edit(path: str, old: str, new: str, run: Path | None = None) -> dict:
+    """Replace one exact occurrence of `old` with `new` (refused if it occurs 0 or several times)."""
+    run = run or active()
+    if run is None:
+        return {"ok": False, "error": "no run (set AGML_RUN_DIR)"}
+    p = resolve(path, run)
+    if not _inside(p, run) or not p.is_file():
+        return {"ok": False, "error": f"{path!r} is not a file in this run"}
+    if err := _writable(p, run):
+        return {"ok": False, "error": err}
+    s = p.read_text()
+    n = s.count(old)
+    if n != 1:
+        return {"ok": False, "error": f"`old` occurs {n} times; it must occur exactly once"}
+    p.write_text(s.replace(old, new, 1))
+    return {"ok": True, "path": p.relative_to(run).as_posix()}
+
+
+# ------------------------------------------------------------------------------------------------------ compare
+
+def _rows(card: dict) -> dict:
+    """(trait, group) → the card row."""
+    return {(t["trait"], t.get("group")): t for t in card.get("traits") or []}
+
+
+def _overlap(a: dict, b: dict) -> float | None:
+    """Intersection over union of two [min, max] ranges (1 = the same range, 0 = disjoint)."""
+    try:
+        lo, hi = max(a["min"], b["min"]), min(a["max"], b["max"])
+        u = max(a["max"], b["max"]) - min(a["min"], b["min"])
+    except (KeyError, TypeError):
+        return None
+    if u <= 0:
+        return 1.0 if lo <= hi else 0.0
+    return round(max(0.0, hi - lo) / u, 3)
+
+
+def _src_stats(row: dict) -> dict:
+    refs = [s.get("ref", "") for s in row.get("sources") or []]
+    return {"sources": len(refs), "papers": len({r for r in refs if r.startswith("doi:")})}
+
+
+def compare_cards(run_card: dict, ref_card: dict) -> dict:
+    rr, ref = _rows(run_card), _rows(ref_card)
+    rows = []
+    for k in sorted(set(rr) | set(ref), key=lambda k: (k[0], k[1] or "")):
+        a, b = rr.get(k), ref.get(k)
+        row = {"trait": k[0], "group": k[1], "in_run": a is not None, "in_reference": b is not None}
+        if a:
+            row["run"] = {"min": a.get("min"), "max": a.get("max"), "unit": a.get("unit"), **_src_stats(a)}
+        if b:
+            row["reference"] = {"min": b.get("min"), "max": b.get("max"), "unit": b.get("unit"), **_src_stats(b)}
+        if a and b:
+            row["same_unit"] = a.get("unit") == b.get("unit")
+            row["overlap"] = _overlap(a, b) if row["same_unit"] else None
+        rows.append(row)
+    both = [r for r in rows if r["in_run"] and r["in_reference"]]
+    ov = [r["overlap"] for r in both if r.get("overlap") is not None]
+    rel = lambda c: len(c.get("relations") or [])
+    return {"traits": rows,
+            "summary": {"reference_rows": len(ref), "run_rows": len(rr), "matched": len(both),
+                        "missing": sum(not r["in_run"] for r in rows), "extra": sum(not r["in_reference"] for r in rows),
+                        "median_overlap": sorted(ov)[len(ov) // 2] if ov else None,
+                        "relations": {"run": rel(run_card), "reference": rel(ref_card)}}}
+
+
+def library_span(lib: Path, card: dict) -> dict:
+    """Per trait: the share of the card's [min, max] that the library's measured plants span (as in report.py)."""
+    plants = [json.loads(x) for x in (lib / "plants.jsonl").read_text().splitlines() if x.strip()]
+    out = {}
+    for (t, g), row in _rows(card).items():
+        if g is not None or row.get("min") is None or row.get("max") is None:
+            continue
+        vals = [p["measured"][t] for p in plants if isinstance(p.get("measured", {}).get(t), (int, float))]
+        if not vals:
+            out[t] = None
+            continue
+        lo, hi = max(min(vals), row["min"]), min(max(vals), row["max"])
+        width = row["max"] - row["min"]
+        out[t] = round(max(0.0, hi - lo) / width, 3) if width > 0 else float(lo <= hi)
+    return out
+
+
+def compare(run: Path, root: Path = ROOT) -> dict:
+    """The run's cards and libraries against the shared reference (cards/crops, library/), written to compare/."""
+    run = run.resolve()
+    out = {"run": run.name, "reference": _git() if root == ROOT else None, "crops": {}}
+    for f in sorted((run / "cards/crops").rglob("*.yaml")):
+        rel = f.relative_to(run / "cards")
+        ref_f = root / "cards" / rel
+        rc = yaml.safe_load(f.read_text())
+        entry = {"card": rel.as_posix(), "reference_card": ref_f.exists()}
+        ref = yaml.safe_load(ref_f.read_text()) if ref_f.exists() else None
+        if ref:
+            entry["cards"] = compare_cards(rc, ref)
+        fam_sp = rel.with_suffix("").parts[1:]                          # (family, genus_species)
+        libs = {}
+        for side, base in (("run", run / "library"), ("reference", root / "library")):
+            for m in sorted((base.joinpath(*fam_sp)).glob("*/plants.jsonl")):
+                libs.setdefault(m.parent.name, {})[side] = library_span(m.parent, ref or rc)
+        entry["libraries_vs_reference_card"] = libs
+        out["crops"][rel.with_suffix("").name] = entry
+    memv = run / "memory/vocab"
+    start = yaml.safe_load((run / "run.yaml").read_text()).get("memory_at_start", {})
+    out["memory"] = {"files_changed": sorted(k for k, v in _files(run / "memory").items() if start.get(k) != v)}
+    for kind in ("organs", "traits", "forms"):
+        f = memv / f"{kind}.yaml"
+        if f.exists():
+            got = set((yaml.safe_load(f.read_text()) or {}).get(kind) or {})
+            shared = set((yaml.safe_load((root / "cards/vocab" / f"{kind}.yaml").read_text()) or {}).get(kind) or {})
+            out["memory"][kind] = {"run": len(got), "shared": len(shared), "only_run": sorted(got - shared),
+                                   "only_shared": sorted(shared - got)}
+    tf = run / "traces/mcp.jsonl"
+    if tf.exists():
+        calls = [json.loads(x) for x in tf.read_text().splitlines() if x.strip()]
+        by = {}
+        for c in calls:
+            by[c["tool"]] = by.get(c["tool"], 0) + 1
+        out["traces"] = {"calls": len(calls), "errors": sum(bool(c.get("error")) for c in calls), "by_tool": by}
+    (run / "compare").mkdir(exist_ok=True)
+    (run / "compare/summary.yaml").write_text(yaml.safe_dump(out, sort_keys=False, allow_unicode=True, width=120))
+    (run / "compare/compare.md").write_text(markdown(out))
+    return out
+
+
+def markdown(c: dict) -> str:
+    L = [f"# Run {c['run']} against the shared reference", ""]
+    for name, e in c["crops"].items():
+        L += [f"## {name}", ""]
+        if "cards" not in e:
+            L += ["No reference card for this crop.", ""]
+        else:
+            s = e["cards"]["summary"]
+            L += [f"Rows: {s['run_rows']} in the run, {s['reference_rows']} in the reference, {s['matched']} matched, "
+                  f"{s['missing']} missing, {s['extra']} extra; median range overlap {s['median_overlap']}; "
+                  f"relations {s['relations']['run']} vs {s['relations']['reference']}.", "",
+                  "| trait | group | run | reference | overlap | sources (papers) run / ref |", "|---|---|---|---|---|---|"]
+            for r in e["cards"]["traits"]:
+                f = lambda x: f"{x['min']}–{x['max']} {x['unit'] or ''}".strip() if x else "—"
+                sp = lambda x: f"{x['sources']} ({x['papers']})" if x else "—"
+                L.append(f"| {r['trait']} | {r['group'] or ''} | {f(r.get('run'))} | {f(r.get('reference'))} | "
+                         f"{'' if r.get('overlap') is None else r['overlap']} | {sp(r.get('run'))} / {sp(r.get('reference'))} |")
+            L.append("")
+        for v, sides in e["libraries_vs_reference_card"].items():
+            L.append(f"Library {v}, share of each reference-card range spanned: " + "; ".join(
+                f"{side}: " + ", ".join(f"{t} {x}" for t, x in (span or {}).items()) for side, span in sides.items()))
+        L.append("")
+    m = c["memory"]
+    L += ["## Memory", "", f"Files changed during the run: {len(m['files_changed'])}."]
+    for kind in ("organs", "traits", "forms"):
+        if kind in m:
+            L.append(f"- {kind}: {m[kind]['run']} in the run, {m[kind]['shared']} shared; only in the run: "
+                     f"{', '.join(m[kind]['only_run']) or 'none'}; only shared: {', '.join(m[kind]['only_shared']) or 'none'}")
+    if "traces" in c:
+        t = c["traces"]
+        L += ["", "## Traces", "", f"{t['calls']} tool calls, {t['errors']} errors: " +
+              ", ".join(f"{k} {v}" for k, v in sorted(t["by_tool"].items(), key=lambda kv: -kv[1]))]
+    return "\n".join(L) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    n = sub.add_parser("new")
+    n.add_argument("run_id")
+    n.add_argument("--start", choices=["seed", "shared"], required=True)
+    n.add_argument("--crops", nargs="+", required=True)
+    n.add_argument("--agent", default="")
+    n.add_argument("--notes", default="")
+    n.add_argument("--kb-writes", action="store_true", help="let the run grow the knowledge base (papers_add)")
+    c = sub.add_parser("compare")
+    c.add_argument("run", type=Path)
+    a = ap.parse_args(argv)
+    if a.cmd == "new":
+        d = new(a.run_id, a.start, a.crops, a.agent, a.notes, a.kb_writes)
+        print(f"{d.relative_to(ROOT)}\n  start the MCP server in it: AGML_RUN_DIR={d.relative_to(ROOT)} agml-agent-mcp")
+    else:
+        r = compare(a.run if a.run.is_absolute() else ROOT / a.run)
+        print(markdown(r))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

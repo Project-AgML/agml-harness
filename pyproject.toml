@@ -42,6 +42,7 @@ agml-agent-bench = "agml_agent.bench:main"
 agml-agent-view = "agml_agent.bench_view:main"
 agml-agent-bench-prefill = "agml_agent.bench_prefill:main"
 agml-agent-kb = "agml_agent.kb:main"
+agml-agent-run = "agml_agent.runs:main"
 
 [tool.uv.sources]
 # Pinned: harness runs must use the exact benchmark code the baselines were run with. Bump `rev`
@@ -59,3 +60,6 @@ packages = ["src/agml_agent"]
 dev = [
     "pytest",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

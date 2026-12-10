@@ -1,0 +1,73 @@
+# Crop library manifest, written by sim/library/build.py. Rebuild and compare:
+#   sim/.venv-helios/bin/python sim/library/build.py rebuild library/poaceae/triticum_aestivum/v1
+library: library/poaceae/triticum_aestivum/v1
+variant: v1
+built_by: claude (reference, by hand)
+built:
+  started: '2026-12-09 15:40:09'
+  finished: '2026-12-09 15:42:38'
+inputs:
+  link:
+    path: cards/sim/triticum_aestivum/link.yaml
+    sha256: 455425413d266fa79f0c20226b3156fecaea0aeb8e0cc026d4650e787c0a41ee
+  card:
+    path: cards/crops/poaceae/triticum_aestivum.yaml
+    sha256: f8704d4d354637c91d06a87c7d9b61eea692cb573bafc8426188150173eb5997
+  foundation:
+    path: cards/sim/triticum_aestivum/foundation.py
+    sha256: 63c273c3e359a02d74a48f02708cf1ef7e094e69e7bd1c4670865ecf38c148ef
+  prototype:grass_spike:
+    path: cards/sim/prototypes/grass_spike.py
+    sha256: 00b6909de7472f2d1885b8aec2aaa5e73e28d5c7ab5b6d7d5f83f9cf511ded2c
+  library_core:
+    path: sim/library/library_core.py
+    sha256: ca3f32157fc2478d233ca75c8eec0e4620061663f292d7afe3afba4c96515b3b
+  builder:
+    path: sim/library/build.py
+    sha256: c6c8220114e5868a673a386a3c41686bb01c54acade6118e212a0c5b432f04e7
+software:
+  pyhelios: 0.1.44
+  helios_core: v1.3.100
+  python: 3.12.3
+  numpy: 2.5.5
+  platform: Linux-7.0.0-44-generic-x86_64-with-glibc2.39
+git:
+  commit: f9f59af83836c7e83f7b6d178c1d61d8159a5c56
+  dirty: true
+sampling:
+  design: Latin hypercube over the sampled traits, one column per trait in order
+  distribution: triangular on the card row's typical value when it has one, else uniform
+  seed: 1
+  n: 50
+  groups:
+  - landrace
+  - modern_cultivar
+  sampled:
+    plant_height: group
+    tillers_per_plant: dense field stands
+    flag_leaf_length: null
+    flag_leaf_width: null
+    peduncle_length: null
+    inflorescence_length: null
+    awn_length: null
+    spikelets_per_inflorescence: null
+    florets_per_spikelet: null
+  plant_seed: seed * 1000 + i
+build:
+  age_days: 90.0
+  height_knob:
+    parameter: internode_length_max
+    trials:
+    - 0.15
+    - 0.225
+    range:
+    - 0.02
+    - 0.6
+plants:
+  file: plants.jsonl
+  count: 50
+  sha256: b5ec1637bc278ba2c1a17a4bba0bd19731436735f8f51aeb21bd14066f322479
+renders:
+  stored: false
+  cache: sim/out/library/poaceae/triticum_aestivum/v1
+  median_seconds_per_plant: 2.825

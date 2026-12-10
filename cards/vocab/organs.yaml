@@ -1,13 +1,235 @@
-# Organs, shared by every crop. Starts with the whole plant only; an organ is added from the Plant Ontology (PO)
-# the first time a crop card needs it: search the existing entries first, never rename or delete (cards refer to ids).
-# Fields: part_of (organ id or null), po (PO id), definition (PO's), sources, added_by, added.
-# Plant Ontology terms are in the local KB (site `ontologies`, po.obo), one section per term.
+# Reference vocab (Claude, by hand, 2026-12-08), used only to score the botanist. Quotes are from the local KB.
 organs:
   plant:
     part_of: null
     po: PO:0000003
     definition: A plant structure (PO:0005679) which is a whole organism.
     sources:
-      - {ref: "http://purl.obolibrary.org/obo/PO_0000003", quote: "PO:0000003 whole plant. Definition: A plant structure (PO:0005679) which is a whole organism.", accessed: 2026-12-08}
+    - ref: http://purl.obolibrary.org/obo/PO_0000003
+      quote: 'PO:0000003 whole plant. Definition: A plant structure (PO:0005679) which is a whole organism.'
+      accessed: 2026-12-08
     added_by: claude (by hand)
     added: 2026-12-07
+  stem:
+    part_of: plant
+    po: PO:0009047
+    definition: A shoot axis (PO:0025029) that is the primary axis of a plant.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009047
+      quote: 'PO:0009047 stem. Definition: A shoot axis (PO:0025029) that is the primary axis of a plant.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  tiller:
+    part_of: plant
+    po: PO:0005001
+    definition: An axillary shoot system (PO:0006343) that is part of a stem base (PO:0008039).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0005001
+      quote: 'PO:0005001 basal axillary shoot system. Definition: An axillary shoot system (PO:0006343) that is part of a
+        stem base (PO:0008039).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  internode:
+    part_of: stem
+    po: PO:0020142
+    definition: A shoot axis internode (PO:0005005) that is part of a stem (PO:0009047).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020142
+      quote: 'PO:0020142 stem internode. Definition: A shoot axis internode (PO:0005005) that is part of a stem (PO:0009047).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaf:
+    part_of: stem
+    po: PO:0025034
+    definition: A phyllome (PO:0006001) that is not associated with a reproductive structure.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025034
+      quote: 'PO:0025034 leaf. Definition: A phyllome (PO:0006001) that is not associated with a reproductive structure.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaf_lamina:
+    part_of: leaf
+    po: PO:0020039
+    definition: A phyllome lamina (PO:0025396) that is the part of a leaf (PO:0025034) exclusive of the petiole (PO:0020038)
+      or leaf sheath (PO:0020104), if either is present.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020039
+      quote: 'PO:0020039 leaf lamina. Definition: A phyllome lamina (PO:0025396) that is the part of a leaf (PO:0025034) exclusive
+        of the petiole (PO:0020038) or leaf sheath (PO:0020104), if either is present.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaf_sheath:
+    part_of: leaf
+    po: PO:0020104
+    definition: A cardinal organ part (PO:0025001) that is the lower part of a vascular leaf (PO:0009025), and which more
+      or less encases the stem (PO:0009047).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020104
+      quote: 'PO:0020104 leaf sheath. Definition: A cardinal organ part (PO:0025001) that is the lower part of a vascular
+        leaf (PO:0009025), and which more or less encases the stem (PO:0009047).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  flag_leaf:
+    part_of: stem
+    po: PO:0020103
+    definition: The last mature leaf before the inflorescence in a cereal crop plant.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020103
+      quote: 'PO:0020103 flag leaf. Definition: The last mature leaf before the inflorescence in a cereal crop plant.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  peduncle:
+    part_of: stem
+    po: PO:0009053
+    definition: A shoot axis that extends from the last foliage leaf on a stem or branch until the next distal node.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009053
+      quote: 'PO:0009053 peduncle. Definition: A shoot axis that extends from the last foliage leaf on a stem or branch until
+        the next distal node.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  inflorescence:
+    part_of: stem
+    po: PO:0009049
+    definition: A reproductive shoot system (PO:0025082) that has as parts all of the shoot axes (PO:0025029) and flowers
+      (PO:0009046; must have two or more) distal to the most distal leaf (PO:0009025).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009049
+      quote: 'PO:0009049 inflorescence. Definition: A reproductive shoot system (PO:0025082) that has as parts all of the
+        shoot axes (PO:0025029) and flowers (PO:0009046; must have two or more) distal to the most distal leaf (PO:0009025).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  spikelet:
+    part_of: inflorescence
+    po: PO:0009051
+    definition: A reproductive shoot system (PO:0025082) that is the ultimate and congested, higher order inflorescence axis
+      (PO:0009081) of the grasses.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009051
+      quote: 'PO:0009051 spikelet. Definition: A reproductive shoot system (PO:0025082) that is the ultimate and congested,
+        higher order inflorescence axis (PO:0009081) of the grasses.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  floret:
+    part_of: spikelet
+    po: PO:0009082
+    definition: A small flower (PO:0009046) that is part of a spikelet (PO:0009051).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009082
+      quote: 'PO:0009082 spikelet floret. Definition: A small flower (PO:0009046) that is part of a spikelet (PO:0009051).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  awn:
+    part_of: floret
+    po: PO:0025349
+    definition: A cardinal organ part that is a slender, more or less straight and stiff, fine-pointed, terminal or subterminal
+      appendage of a glume, lemma, or palea.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025349
+      quote: 'PO:0025349 awn. Definition: A cardinal organ part that is a slender, more or less straight and stiff, fine-pointed,
+        terminal or subterminal appendage of a glume, lemma, or palea.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  fruit:
+    part_of: floret
+    po: PO:0009001
+    definition: A multi-tissue plant structure (PO:0025496) that develops from a gynoecium (PO:0009062), or a single carpel
+      (PO:0009030), and at maturity may have as parts one or more seeds (PO:0009010).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009001
+      quote: 'PO:0009001 fruit. Definition: A multi-tissue plant structure (PO:0025496) that develops from a gynoecium (PO:0009062),
+        or a single carpel (PO:0009030), and at maturity may have as parts one or more seeds (PO:0009010).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  branch:
+    part_of: stem
+    po: PO:0025073
+    definition: A shoot axis (PO:00025029) that develops from an axillary bud meristem (PO:0000232) or from equal divisions
+      of a meristematic apical cell (PO:0030007).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025073
+      quote: 'PO:0025073 branch. Definition: A shoot axis (PO:00025029) that develops from an axillary bud meristem (PO:0000232)
+        or from equal divisions of a meristematic apical cell (PO:0030007).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  node:
+    part_of: stem
+    po: PO:0005004
+    definition: A cardinal organ part (PO:0025001) of a shoot axis (PO:0025029) where a bud (PO:0000055) may form and develop
+      into a branch (PO:0025073), leaf (PO:0025034), flower (PO:0004541), inflorescence (PO:0009049) or nodal root (PO:0003005).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0005004
+      quote: 'PO:0005004 shoot axis node. Definition: A cardinal organ part (PO:0025001) of a shoot axis (PO:0025029) where
+        a bud (PO:0000055) may form and develop into a branch (PO:0025073), leaf (PO:0025034), flower (PO:0004541), inflorescence
+        (PO:0009049) or nodal root (PO:0003005).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  petiole:
+    part_of: leaf
+    po: PO:0020038
+    definition: A stalk (PO:0025066) of a vascular leaf (PO:0009025).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020038
+      quote: 'PO:0020038 petiole. Definition: A stalk (PO:0025066) of a vascular leaf (PO:0009025).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaflet:
+    part_of: leaf
+    po: PO:0020049
+    definition: A cardinal organ part (PO:0025001) that is one of the ultimate segments of a compound leaf (PO:0020043).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020049
+      quote: 'PO:0020049 leaflet. Definition: A cardinal organ part (PO:0025001) that is one of the ultimate segments of a
+        compound leaf (PO:0020043).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  pseudostem:
+    part_of: plant
+    po: PO:0025248
+    definition: A collective organ part structure that forms a cylindrical false stem composed of concentric leaf sheaths.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025248
+      quote: 'PO:0025248 pseudostem. Definition: A collective organ part structure that forms a cylindrical false stem composed
+        of concentric leaf sheaths.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  hand:
+    part_of: inflorescence
+    po: PO:0025241
+    definition: A reproductive shoot system that is part of an infructescence and has as parts a second order infructescence
+      axis and any infructescence axes and fruits that arise from it.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025241
+      quote: 'PO:0025241 second order infructescence. Definition: A reproductive shoot system that is part of an infructescence
+        and has as parts a second order infructescence axis and any infructescence axes and fruits that arise from it.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  sucker:
+    part_of: plant
+    po: null
+    definition: lateral shoot from the base (rhizome) of a banana plant, the next fruiting plant
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Musa_(plant)
+      quote: Musa species reproduce by both sexual (seed) and asexual (suckers) processes
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'

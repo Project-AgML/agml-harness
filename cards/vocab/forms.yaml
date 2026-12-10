@@ -1,3 +1,27 @@
-# Growth forms, shared by every crop; a crop's form decides which plant foundation the Helios agent needs.
-# Starts empty; a form is added the first time a crop card needs it. Fields: description, sources, added_by, added.
-forms: {}
+# Reference vocab (Claude, by hand, 2026-12-08), used only to score the botanist. Quotes are from the local KB.
+forms:
+  upright_herb:
+    description: erect annual herb with a main stem that branches above ground
+    sources:
+    - ref: https://www.feedipedia.org/node/753
+      quote: is an erect leguminous plant, up to 1 m high. A fast growing herbaceous annual
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  giant_herb:
+    description: tree-sized herb whose apparent stem is a pseudostem of rolled leaf sheaths
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Musa_(plant)
+      quote: Though they grow as high as trees, banana and plantain plants are not woody and their apparent "stem" is made
+        up of the bases of the huge leaf stalks. Thus, they are technically gigantic herbaceous plants.
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  tillering_grass:
+    description: grass whose shoots branch at the base into tillers, each with its own stem and inflorescence
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Tiller_(botany)
+      quote: This enables them to produce multiple stems (tillers) starting from the initial single seedling.
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'

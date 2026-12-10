@@ -5,15 +5,22 @@ writes and the Helios agent reads to build the crop library. Plan and notes: Obs
 `agentic_systems_notes/Botanist_cards/`.
 
 ```
-cards/
-  vocab/            shared by every crop; every entry sourced, with added_by and added date
-    stages.yaml     BBCH principal stages 0-9 (seeded, fixed)
-    organs.yaml     organ ids, part_of, Plant Ontology ids (seeded with `plant` only)
-    traits.yaml     trait dictionary: organ, category, units, how it is measured (starts empty)
-    forms.yaml      growth forms (which plant foundation a crop needs) (starts empty)
+cards/                  the shared, grown memory (deployed); runs never write here, a reviewed commit promotes results
+  seed/                 blank memory a run can start from: BBCH stages 0-9 (fixed), organ `plant`, empty traits and
+                        forms, and the rules in each file's header
+  vocab/                botanist memory, shared by every crop; every entry sourced, with added_by and added date
+    stages.yaml         BBCH principal stages 0-9
+    organs.yaml         organ ids, part_of, Plant Ontology ids
+    traits.yaml         trait dictionary: organ, category, units, how it is measured
+    forms.yaml          growth forms (which plant foundation a crop needs)
   crops/<family>/<genus_species>.yaml   one card per crop (botanist)
-  sim/<genus_species>.yaml              simulation links (Helios agent, later)
+  sim/                  Helios memory: prototypes/ per growth form, <genus_species>/ link.yaml + foundation.py
+  terms/<genus_species>.yaml            search words per trait for `agml-agent-kb papers coverage`
+library/<family>/<genus_species>/<variant>/   crop libraries (manifest.yaml + plants.jsonl)
+runs/<run_id>/          experiments: run.yaml, memory/ (a copy), cards/, library/, traces/, compare/
 ```
+The manual reference set (wheat, soybean, banana) is git tag `reference-manual-v1`; it was in `cards/reference/` and
+`library/reference/` until 2026-12-09.
 
 Check: `uv run python -m agml_agent.cards validate` (all cards) or `... validate cards/crops/poaceae/triticum_aestivum.yaml`.
 

@@ -1,0 +1,72 @@
+# Crop library manifest, written by sim/library/build.py. Rebuild and compare:
+#   sim/.venv-helios/bin/python sim/library/build.py rebuild library/musaceae/musa_acuminata/v1
+library: library/musaceae/musa_acuminata/v1
+variant: v1
+built_by: claude (reference, by hand)
+built:
+  started: '2026-12-09 15:38:39'
+  finished: '2026-12-09 15:40:09'
+inputs:
+  link:
+    path: cards/sim/musa_acuminata/link.yaml
+    sha256: a34bdc92f0b92e896daec255ca2faca8b45d2f0d679fda3a70186737b2a1016e
+  card:
+    path: cards/crops/musaceae/musa_acuminata.yaml
+    sha256: b00367e2ffd678e382dca4587f185f8d0fda73642824cf1401597468e9752344
+  foundation:
+    path: cards/sim/musa_acuminata/foundation.py
+    sha256: ea05f76d75464d01b04a20a36b5a5731ebeb0f31058f570cf377ed1cac358736
+  prototype:giant_herb:
+    path: cards/sim/prototypes/giant_herb.py
+    sha256: c3f6131bc8bcdc3998b7c48aaa9cdebc23fad5a17d0afcc536145a73717b00a0
+  library_core:
+    path: sim/library/library_core.py
+    sha256: ca3f32157fc2478d233ca75c8eec0e4620061663f292d7afe3afba4c96515b3b
+  builder:
+    path: sim/library/build.py
+    sha256: c6c8220114e5868a673a386a3c41686bb01c54acade6118e212a0c5b432f04e7
+software:
+  pyhelios: 0.1.44
+  helios_core: v1.3.100
+  python: 3.12.3
+  numpy: 2.5.5
+  platform: Linux-7.0.0-44-generic-x86_64-with-glibc2.39
+git:
+  commit: f9f59af83836c7e83f7b6d178c1d61d8159a5c56
+  dirty: true
+sampling:
+  design: Latin hypercube over the sampled traits, one column per trait in order
+  distribution: triangular on the card row's typical value when it has one, else uniform
+  seed: 1
+  n: 50
+  groups:
+  - dessert
+  sampled:
+    plant_height: null
+    pseudostem_diameter: null
+    leaf_lamina_length: null
+    leaf_lamina_width: null
+    inflorescence_length: null
+    hands_per_inflorescence: null
+    fruits_per_inflorescence: null
+    fruit_length: null
+    adult_leaf_number: null
+  plant_seed: seed * 1000 + i
+build:
+  age_days: 400.0
+  height_knob:
+    parameter: pseudostem_height
+    trials:
+    - 2.0
+    - 4.0
+    range:
+    - 1.0
+    - 9.0
+plants:
+  file: plants.jsonl
+  count: 50
+  sha256: d76dfc5a074f36296428925f0f17f13559cb65fcdc624843d941bb12f2ef25c4
+renders:
+  stored: false
+  cache: sim/out/library/musaceae/musa_acuminata/v1
+  median_seconds_per_plant: 1.7850000000000001

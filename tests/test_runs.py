@@ -1,0 +1,165 @@
+"""Runs: folder layout, confinement of paths, the agent's file tools, traces through the MCP server, compare."""
+
+import asyncio
+import json
+
+import pytest
+import yaml
+
+from agml_agent import runs
+
+
+def _repo(tmp_path):
+    """A tiny repository: seed and shared vocab, a prototype, a crop's own sim, one reference card and library."""
+    r = tmp_path / "repo"
+    for d, files in {"cards/seed": {"traits.yaml": "traits: {}\n", "organs.yaml": "organs:\n  plant: {}\n"},
+                     "cards/vocab": {"traits.yaml": "traits:\n  plant_height: {}\n  leaf_length: {}\n",
+                                     "organs.yaml": "organs:\n  plant: {}\n  leaf: {}\n"},
+                     "cards/sim/prototypes": {"grass_spike.py": "X = 1\n"},
+                     "cards/sim/triticum_aestivum": {"link.yaml": "card: x\n", "foundation.py": "Y = 2\n"}}.items():
+        (r / d).mkdir(parents=True)
+        for n, t in files.items():
+            (r / d / n).write_text(t)
+    card = {"identity": {"accepted_name": "Triticum aestivum", "family": "Poaceae"},
+            "traits": [{"trait": "plant_height", "min": 0.6, "max": 1.2, "unit": "m",
+                        "sources": [{"ref": "doi:10.1/a"}, {"ref": "https://x"}]},
+                       {"trait": "leaf_length", "min": 0.2, "max": 0.3, "unit": "m", "sources": [{"ref": "doi:10.1/b"}]}]}
+    (r / "cards/crops/poaceae").mkdir(parents=True)
+    (r / "cards/crops/poaceae/triticum_aestivum.yaml").write_text(yaml.safe_dump(card))
+    lib = r / "library/poaceae/triticum_aestivum/v1"
+    lib.mkdir(parents=True)
+    lib.joinpath("plants.jsonl").write_text("\n".join(json.dumps({"i": i, "measured": {"plant_height": h}})
+                                                      for i, h in enumerate([0.6, 0.9, 1.2])) + "\n")
+    kb = tmp_path / "kb"
+    kb.mkdir()
+    (kb / "docs.jsonl.gz").write_bytes(b"docs")
+    return r, kb, card
+
+
+def test_new_from_seed_and_shared(tmp_path):
+    r, kb, _ = _repo(tmp_path)
+    d = runs.new("a", "seed", ["Triticum aestivum"], agent="claude", root=r, kb_dir=kb)
+    assert (d / "memory/vocab/traits.yaml").read_text() == "traits: {}\n"
+    assert not any((d / "memory/sim").iterdir())
+    run = yaml.safe_load((d / "run.yaml").read_text())
+    assert run["start"] == "seed" and run["kb"]["docs"]["bytes"] == 4 and run["kb_writes"] is False
+    assert set(run["memory_at_start"]) == {"vocab/traits.yaml", "vocab/organs.yaml"}
+    with pytest.raises(FileExistsError):
+        runs.new("a", "seed", ["x"], root=r, kb_dir=kb)
+    s = runs.new("b", "shared", ["x"], root=r, kb_dir=kb)
+    assert (s / "memory/sim/prototypes/grass_spike.py").exists()
+    assert not (s / "memory/sim/triticum_aestivum").exists()          # a crop's own foundation is an answer
+    assert "leaf_length" in (s / "memory/vocab/traits.yaml").read_text()
+
+
+def test_paths_confined_to_the_run(tmp_path):
+    r, kb, _ = _repo(tmp_path)
+    d = runs.new("a", "seed", ["x"], root=r, kb_dir=kb).resolve()
+    assert runs.check_paths({"library_dir": "library/poaceae/x/v1"}, d) is None     # read as the run's library/
+    assert runs.resolve("library/poaceae/x/v1", d) == d / "library/poaceae/x/v1"
+    assert "outside this run" in runs.check_paths({"card_path": "../../repo/cards/crops/x.yaml"}, d)
+    assert "outside this run" in runs.check_paths({"library_dirs": ["library/a", str(r / "library")]}, d)
+    assert runs.check_paths({"query": "/etc/passwd"}, d) is None                     # not a path argument
+
+
+def test_file_tools(tmp_path):
+    r, kb, _ = _repo(tmp_path)
+    d = runs.new("a", "seed", ["x"], root=r, kb_dir=kb).resolve()
+    w = runs.file_write("cards/crops/poaceae/t.yaml", "a: 1\nb: 2\n", d)
+    assert w["ok"] and not w["replaced"]
+    assert runs.file_read("cards/crops/poaceae/t.yaml", run=d)["text"] == "a: 1\nb: 2"
+    assert runs.file_edit("cards/crops/poaceae/t.yaml", "b: 2", "b: 3", d)["ok"]
+    assert "exactly once" in runs.file_edit("cards/crops/poaceae/t.yaml", "zzz", "y", d)["error"]
+    for p in ("run.yaml", "traces/mcp.jsonl", "compare/x.md"):
+        assert not runs.file_write(p, "x", d)["ok"]
+    assert not runs.file_write("../escape.txt", "x", d)["ok"] and not (d.parent / "escape.txt").exists()
+    assert not runs.file_read(str(r / "cards/crops/poaceae/triticum_aestivum.yaml"), run=d)["ok"]
+    assert "cards/crops/poaceae/t.yaml" in runs.file_list("", d)["files"]
+
+
+def test_trace_records_full_call(tmp_path):
+    r, kb, _ = _repo(tmp_path)
+    d = runs.new("a", "seed", ["x"], root=r, kb_dir=kb)
+
+    class Img:
+        path = "/x/plant_000.png"
+    runs.trace("plant_render", {"plant": 0}, Img(), None, 12.3, d)
+    runs.trace("kb_search", {"query": "q"}, [{"url": "u", "text": "t"}], None, 4.0, d)
+    rec = [json.loads(x) for x in (d / "traces/mcp.jsonl").read_text().splitlines()]
+    assert rec[0]["result"] == {"image": "/x/plant_000.png"} and rec[1]["result"][0]["url"] == "u"
+
+
+def test_mcp_calls_traced_and_confined(tmp_path, monkeypatch):
+    from agml_agent import mcp_server as m
+    r, kb, _ = _repo(tmp_path)
+    d = runs.new("a", "seed", ["x"], root=r, kb_dir=kb).resolve()
+    monkeypatch.setattr(runs, "active", lambda: d)
+    (d / "library/poaceae/t/v1").mkdir(parents=True)
+    (d / "library/poaceae/t/v1/plants.jsonl").write_text(json.dumps({"i": 0, "targets": {"h": 1.0},
+                                                                     "measured": {"h": 1.1}}) + "\n")
+    got = m.library_plants("library/poaceae/t/v1")                  # the run's own library, not the shared one
+    assert got[0]["traits"]["h"]["miss"] == 0.1
+    out = m.library_plants(str(r / "library/poaceae/triticum_aestivum/v1"))
+    assert out["ok"] is False and "outside this run" in out["error"]
+    assert m.file_write("cards/crops/poaceae/t.yaml", "a: 1\n")["ok"]
+    calls = [json.loads(x) for x in (d / "traces/mcp.jsonl").read_text().splitlines()]
+    assert [c["tool"] for c in calls] == ["library_plants", "library_plants", "file_write"]
+    assert calls[1]["result"]["ok"] is False and calls[0]["args"] == {"library_dir": "library/poaceae/t/v1",
+                                                                       "plants": None, "traits": None}
+    tools = {t.name: t for t in asyncio.run(m.mcp.list_tools())}       # signatures survive the wrapper
+    assert {"run_info", "file_list", "file_read", "file_write", "file_edit"} <= set(tools)
+    assert set(tools["library_build"].input_schema["properties"]) >= {"link_dir", "library_dir", "variant", "n"}
+
+
+def test_papers_add_refused_in_a_run(tmp_path, monkeypatch):
+    from agml_agent import mcp_server as m
+    r, kb, _ = _repo(tmp_path)
+    d = runs.new("a", "seed", ["x"], root=r, kb_dir=kb).resolve()
+    monkeypatch.setattr(runs, "active", lambda: d)
+    out = m.papers_add("q", ["wheat"], ["height"], "why", confirm=True)
+    assert out["ok"] is False and "kb_writes" in out["error"]
+
+
+def test_compare(tmp_path):
+    r, kb, card = _repo(tmp_path)
+    d = runs.new("a", "seed", ["Triticum aestivum"], root=r, kb_dir=kb)
+    mine = {"identity": card["identity"],
+            "traits": [{"trait": "plant_height", "min": 0.9, "max": 1.5, "unit": "m", "sources": [{"ref": "doi:10.1/c"}]},
+                       {"trait": "tiller_number", "min": 1, "max": 5, "unit": "count", "sources": []}],
+            "relations": [{"x": 1}]}
+    (d / "cards/crops/poaceae").mkdir(parents=True, exist_ok=True)
+    (d / "cards/crops/poaceae/triticum_aestivum.yaml").write_text(yaml.safe_dump(mine))
+    (d / "memory/vocab/traits.yaml").write_text("traits:\n  plant_height: {}\n  tiller_number: {}\n")
+    c = runs.compare(d, root=r)
+    e = c["crops"]["triticum_aestivum"]
+    s = e["cards"]["summary"]
+    assert (s["matched"], s["missing"], s["extra"]) == (1, 1, 1)
+    ph = next(t for t in e["cards"]["traits"] if t["trait"] == "plant_height")
+    assert ph["overlap"] == 0.333 and ph["reference"]["papers"] == 1    # [0.9, 1.2] of [0.6, 1.5]
+    assert e["libraries_vs_reference_card"]["v1"]["reference"]["plant_height"] == 1.0
+    assert c["memory"]["traits"]["only_run"] == ["tiller_number"] and c["memory"]["files_changed"] == ["vocab/traits.yaml"]
+    assert (d / "compare/compare.md").read_text().startswith("# Run a against the shared reference")
+
+
+def test_overlap_edges():
+    assert runs._overlap({"min": 1, "max": 2}, {"min": 3, "max": 4}) == 0.0
+    assert runs._overlap({"min": 1, "max": 1}, {"min": 1, "max": 1}) == 1.0
+    assert runs._overlap({"min": 1}, {"min": 1, "max": 2}) is None
+
+
+def test_link_must_name_the_runs_own_card(tmp_path, monkeypatch):
+    from agml_agent import helios_tools as ht
+    run = (ht.ROOT / "runs" / "_test_link_card").resolve()
+    (run / "memory/sim/x").mkdir(parents=True, exist_ok=True)
+    try:
+        monkeypatch.setattr(runs, "active", lambda: run)
+        link = run / "memory/sim/x/link.yaml"
+        link.write_text("card: cards/crops/poaceae/triticum_aestivum.yaml\n")      # the shared reference card
+        assert "outside this run" in ht._link_card_error(str(link.parent))
+        out = ht.try_plants(str(link.parent), "v1", jobs=tmp_path / "jobs")
+        assert out["ok"] is False and not (tmp_path / "jobs").exists()
+        link.write_text("card: runs/_test_link_card/cards/crops/poaceae/triticum_aestivum.yaml\n")
+        assert ht._link_card_error(str(link.parent)) is None
+    finally:
+        import shutil
+        shutil.rmtree(run)

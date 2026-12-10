@@ -1,0 +1,6 @@
+# The trait dictionary, shared by every crop. Starts empty; a trait is added the first time a crop card needs it.
+# Prefer a Crop Ontology or Plant Trait Ontology definition. `measure` must be computable on a built plant
+# (the Helios agent's contract). Search the existing entries first; never rename or delete.
+# Fields: organ, category (size | count | angle | development | optics | field), units, measure, co (ontology id
+# or null), sources, added_by, added.
+traits: {}

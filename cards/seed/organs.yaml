@@ -1,0 +1,13 @@
+# Organs, shared by every crop. Starts with the whole plant only; an organ is added from the Plant Ontology (PO)
+# the first time a crop card needs it: search the existing entries first, never rename or delete (cards refer to ids).
+# Fields: part_of (organ id or null), po (PO id), definition (PO's), sources, added_by, added.
+# Plant Ontology terms are in the local KB (site `ontologies`, po.obo), one section per term.
+organs:
+  plant:
+    part_of: null
+    po: PO:0000003
+    definition: A plant structure (PO:0005679) which is a whole organism.
+    sources:
+      - {ref: "http://purl.obolibrary.org/obo/PO_0000003", quote: "PO:0000003 whole plant. Definition: A plant structure (PO:0005679) which is a whole organism.", accessed: 2026-12-08}
+    added_by: claude (by hand)
+    added: 2026-12-07

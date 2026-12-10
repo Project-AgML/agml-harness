@@ -1,7 +1,7 @@
 """Validate crop libraries from their manifests, without Helios (main environment).
 
     uv run python sim/library/check.py library/            # every manifest.yaml below
-    uv run python sim/library/check.py library/reference/poaceae/triticum_aestivum/v2
+    uv run python sim/library/check.py library/poaceae/triticum_aestivum/v2
 
 Errors (exit 1):
 - an input file (card, link, foundation, prototypes, shared code, builder) no longer hashes as recorded

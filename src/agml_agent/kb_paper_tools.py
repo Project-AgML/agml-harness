@@ -11,7 +11,7 @@ which kb.sites() merges into the papers site: a full `agml-agent-kb build` repro
 manifest.json lists every addition under "updates".
 
     agml-agent-kb papers count --crop banana --crop Musa --about "growth and yield" --exclude Fusarium
-    agml-agent-kb papers coverage cards/reference/crops/musaceae/musa_acuminata.yaml [--terms terms.yaml]
+    agml-agent-kb papers coverage cards/crops/musaceae/musa_acuminata.yaml [--terms terms.yaml]
     agml-agent-kb papers add banana_agronomy --crop banana --about "growth and yield" --reason "..." [--card ...] --yes
 """
 

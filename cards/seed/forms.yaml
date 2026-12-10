@@ -1,0 +1,3 @@
+# Growth forms, shared by every crop; a crop's form decides which plant foundation the Helios agent needs.
+# Starts empty; a form is added the first time a crop card needs it. Fields: description, sources, added_by, added.
+forms: {}

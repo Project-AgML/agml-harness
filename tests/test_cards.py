@@ -7,7 +7,7 @@ from agml_agent import cards
 
 # The card tests use a fixed hand-written vocab (fixtures), so they do not change as the real vocab grows.
 VOCAB = cards.load_vocab(Path(__file__).parent / "fixtures" / "cards_vocab")
-REAL_VOCAB = Path(__file__).parents[1] / "cards" / "vocab"
+REAL_VOCAB = Path(__file__).parents[1] / "cards" / "seed"   # the blank seed (BBCH + plant); the grown vocabulary is cards/vocab
 SRC = [{"ref": "https://example.org/wheat", "quote": "Spikes carry 15 to 25 spikelets.", "accessed": "2026-12-07"}]
 CARD = {
     "identity": {"accepted_name": "Triticum aestivum", "family": "Poaceae", "form": "tillering_grass",
@@ -112,7 +112,7 @@ def test_check_quotes(tmp_path):
 
 def test_relations_validated():
     from agml_agent.cards import _relations
-    v = cards.load_vocab(Path("cards/reference/vocab"))
+    v = cards.load_vocab(Path("cards/vocab"))
     src = [{"ref": "doi:10.1/x", "quote": "q", "accessed": "2026-12-08"}]
     card = {"traits": [{"trait": "plant_height", "unit": "m"}, {"trait": "stem_node_number", "unit": "count"},
                        {"trait": "internode_length", "unit": "m"}]}
@@ -132,7 +132,7 @@ def test_relations_validated():
 
 def test_unitless_ratio_relation():
     from agml_agent.cards import _relations
-    v = cards.load_vocab(Path("cards/reference/vocab"))
+    v = cards.load_vocab(Path("cards/vocab"))
     src = [{"ref": "doi:10.1/x", "quote": "q", "accessed": "2026-12-08"}]
     card = {"traits": [{"trait": "flag_leaf_length", "unit": "m"}, {"trait": "flag_leaf_width", "unit": "m"},
                        {"trait": "flag_leaf_length_width_ratio", "unit": "ratio"}]}

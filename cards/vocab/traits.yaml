@@ -1,6 +1,459 @@
-# The trait dictionary, shared by every crop. Starts empty; a trait is added the first time a crop card needs it.
-# Prefer a Crop Ontology or Plant Trait Ontology definition. `measure` must be computable on a built plant
-# (the Helios agent's contract). Search the existing entries first; never rename or delete.
-# Fields: organ, category (size | count | angle | development | optics | field), units, measure, co (ontology id
-# or null), sources, added_by, added.
-traits: {}
+# Reference vocab (Claude, by hand, 2026-12-08), used only to score the botanist. Quotes are from the local KB.
+traits:
+  plant_height:
+    organ: plant
+    category: size
+    units:
+    - m
+    measure: 'the plant''s height as its sources measure it: for grasses, ground to the highest point in natural posture,
+      excluding awns; for erect dicots such as soybean, cotyledon node to the apex of the main stem (leaves excluded). for
+      bananas, base of the pseudostem to where the two youngest leaves meet. A card row states its convention in its context'
+    co: TO:0000207
+    definition: A whole plant morphology trait (TO:0000398) which is the height of a whole plant (PO:0000003).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000207
+      quote: 'TO:0000207 plant height. Definition: A whole plant morphology trait (TO:0000398) which is the height of a whole
+        plant (PO:0000003).'
+      accessed: '2026-12-08'
+    - ref: doi:10.3390/plants15111670
+      quote: Plant height was measured using a ruler from the cotyledon node to the highest point of the growing point
+      accessed: '2026-12-08'
+    - ref: doi:10.3389/fmicb.2023.1216018
+      quote: The measurement of plant height was the range from the base of the pseudostem to the intersection of the newest
+        two leaves.
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  tillers_per_plant:
+    organ: tiller
+    category: count
+    units:
+    - count
+    measure: number of shoots on one plant that carry an inflorescence (productive tillers), the main shoot included
+    co: TO:0000346
+    definition: A basal axillary shoot system morphology trait (TO:0001168) which is the number of tillers per plant.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000346
+      quote: 'TO:0000346 tiller number. Definition: A basal axillary shoot system morphology trait (TO:0001168) which is the
+        number of tillers per plant.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  flag_leaf_length:
+    organ: flag_leaf
+    category: size
+    units:
+    - m
+    measure: flag leaf lamina base (ligule) to tip, along the midrib
+    co: TO:0002757
+    definition: A flag leaf morphology trait (TO:0000832) which is the length of the flag leaf (PO:0020103).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0002757
+      quote: 'TO:0002757 flag leaf length. Definition: A flag leaf morphology trait (TO:0000832) which is the length of the
+        flag leaf (PO:0020103).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  flag_leaf_width:
+    organ: flag_leaf
+    category: size
+    units:
+    - m
+    measure: widest point of the flag leaf lamina, perpendicular to the midrib
+    co: TO:0002758
+    definition: Actual measurements, in centimeters of the widest portion of the flag leaf lamina.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0002758
+      quote: 'TO:0002758 flag leaf lamina width. Definition: Actual measurements, in centimeters of the widest portion of
+        the flag leaf lamina.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  peduncle_length:
+    organ: peduncle
+    category: size
+    units:
+    - m
+    measure: flag leaf node to the base of the inflorescence, along the peduncle
+    co: TO:0002691
+    definition: A peduncle morphology trait (TO:0000776) which is the length of a peduncle (PO:0009053).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0002691
+      quote: 'TO:0002691 peduncle length. Definition: A peduncle morphology trait (TO:0000776) which is the length of a peduncle
+        (PO:0009053).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  inflorescence_length:
+    organ: inflorescence
+    category: size
+    units:
+    - m
+    measure: base of the lowest spikelet (or flower) to the tip of the top one, excluding awns
+    co: TO:0000271
+    definition: An inflorescence morphology trait (TO:0000373) trait which is the length of an inflorescence (PO:0009049).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000271
+      quote: 'TO:0000271 inflorescence length. Definition: An inflorescence morphology trait (TO:0000373) trait which is the
+        length of an inflorescence (PO:0009049).'
+      accessed: '2026-12-08'
+    - ref: doi:10.1186/s12870-024-05698-x
+      quote: The length of a spike was calculated from its base to the tip of the last spikelet, excluding awns.
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  spikelets_per_inflorescence:
+    organ: spikelet
+    category: count
+    units:
+    - count
+    measure: number of spikelets on one inflorescence
+    co: TO:0000456
+    definition: A spikelet morphology trait (TO:0000657) which is the average number of spikelets (PO:0009051) in one or more
+      inflorescence (PO:0009049) (e.g. rice panicle) found in a plant or on all plants of a study.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000456
+      quote: 'TO:0000456 spikelet number. Definition: A spikelet morphology trait (TO:0000657) which is the average number
+        of spikelets (PO:0009051) in one or more inflorescence (PO:0009049) (e.g. rice panicle) found in a plant or on all
+        plants of a study.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  florets_per_spikelet:
+    organ: floret
+    category: count
+    units:
+    - count
+    measure: number of florets in one spikelet
+    co: TO:0006033
+    definition: Number of florets in a grass spikelet.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0006033
+      quote: 'TO:0006033 floret number per spikelet. Definition: Number of florets in a grass spikelet.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  awn_length:
+    organ: awn
+    category: size
+    units:
+    - m
+    measure: base to tip of the longest awn of a spikelet (0 = awnless)
+    co: TO:0000072
+    definition: An awn morphology trait (TO:0002718) which is the length of awn (PO:0025349).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000072
+      quote: 'TO:0000072 awn length. Definition: An awn morphology trait (TO:0002718) which is the length of awn (PO:0025349).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaf_chlorophyll:
+    organ: leaf_lamina
+    category: optics
+    units:
+    - ug_cm2
+    measure: chlorophyll a+b per leaf area (µg/cm²), the PROSPECT input
+    co: TO:0012002
+    definition: A chlorophyll content trait (TO:0000495) which is the chlorophyll content of a leaf (PO:0025034).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0012002
+      quote: 'TO:0012002 leaf chlorophyll content. Definition: A chlorophyll content trait (TO:0000495) which is the chlorophyll
+        content of a leaf (PO:0025034).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  branches_per_plant:
+    organ: branch
+    category: count
+    units:
+    - count
+    measure: number of branches arising from the main stem
+    co: null
+    sources:
+    - ref: doi:10.3389/fpls.2026.1922888
+      quote: Number of branches | 2.89 | 1.86 | 0 | 10.2
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  stem_node_number:
+    organ: node
+    category: count
+    units:
+    - count
+    measure: number of nodes on the main stem
+    co: TO:0000634
+    definition: A stem morphology trait (TO:0000361) which is the number of stem nodes (PO:0020141).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000634
+      quote: 'TO:0000634 stem node number. Definition: A stem morphology trait (TO:0000361) which is the number of stem nodes
+        (PO:0020141).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaf_lamina_length:
+    organ: leaf_lamina
+    category: size
+    units:
+    - m
+    measure: base to tip of the leaf blade along the midrib, petiole excluded
+    co: TO:0002690
+    definition: A leaf lamina morphology trait (TO:0000829) which is the length of the leaf laimina (PO:0020039).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0002690
+      quote: 'TO:0002690 leaf lamina length. Definition: A leaf lamina morphology trait (TO:0000829) which is the length of
+        the leaf laimina (PO:0020039).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaf_lamina_width:
+    organ: leaf_lamina
+    category: size
+    units:
+    - m
+    measure: widest point of the leaf blade, across the midrib
+    co: TO:0002720
+    definition: A leaf lamina morphology trait (TO:0000829) which is the width of the leaf lamina (PO:0020039).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0002720
+      quote: 'TO:0002720 leaf lamina width. Definition: A leaf lamina morphology trait (TO:0000829) which is the width of
+        the leaf lamina (PO:0020039).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  pseudostem_diameter:
+    organ: pseudostem
+    category: size
+    units:
+    - m
+    measure: diameter of the pseudostem; a card row states the height it is taken at (girth / pi when a source gives girth)
+    co: TO:0000811
+    definition: A pseudostem morphology trait (TO:0000807) which is the diameter of a pseudostem (PO:0025248).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000811
+      quote: 'TO:0000811 pseudostem diameter. Definition: A pseudostem morphology trait (TO:0000807) which is the diameter
+        of a pseudostem (PO:0025248).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  hands_per_inflorescence:
+    organ: hand
+    category: count
+    units:
+    - count
+    measure: number of hands (clusters of fruits at one node of the bunch axis) on one bunch
+    co: TO:0003006
+    definition: A reproductive shoot system morphology trait (TO:0000786) which is a quality of a second order infructescence
+      (PO:0025241).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0003006
+      quote: 'TO:0003006 second order infructescence morphology trait. Definition: A reproductive shoot system morphology
+        trait (TO:0000786) which is a quality of a second order infructescence (PO:0025241).'
+      accessed: '2026-12-08'
+    - ref: doi:10.3389/fmicb.2025.1659278
+      quote: The mean number of fingers per hand was calculated by counting the number of fingers in each hand and dividing
+        by the total number of hands.
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  fruits_per_hand:
+    organ: fruit
+    category: count
+    units:
+    - count
+    measure: number of fruits (fingers) in one hand of a bunch
+    co: TO:0000894
+    definition: An infructescence morphology trait (TO:0000920) which is the number of fruits (PO:0009001).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000894
+      quote: 'TO:0000894 fruit number trait. Definition: An infructescence morphology trait (TO:0000920) which is the number
+        of fruits (PO:0009001).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  flag_leaf_length_width_ratio:
+    organ: flag_leaf
+    category: size
+    units:
+    - ratio
+    measure: flag leaf blade length divided by its width at the widest point (a ratio relation on the card)
+    co: TO:0000542
+    definition: A leaf morphology trait (TO:0000748) which is the ratio of leaf length (TO:0000135) to leaf width (TO:0000370).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000542
+      quote: 'TO:0000542 leaf length to width ratio. Definition: A leaf morphology trait (TO:0000748) which is the ratio of
+        leaf length (TO:0000135) to leaf width (TO:0000370).'
+      accessed: '2026-12-08'
+    - ref: doi:10.1186/s12870-026-08859-2
+      quote: The FLA and the FLR were calculated by the formulas FLA = (FLL × FLW) × 0.75 and FLR = FLL/FLW.
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  internode_length:
+    organ: internode
+    category: size
+    units:
+    - m
+    measure: 'mean length of the main-stem internodes: plant height divided by the main-stem node number (a ratio relation
+      on the card)'
+    co: TO:0000145
+    definition: A shoot axis internode morphology trait (TO:0000755) which is the length of a shoot axis internode (PO:0005005).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000145
+      quote: 'TO:0000145 shoot axis internode length. Definition: A shoot axis internode morphology trait (TO:0000755) which
+        is the length of a shoot axis internode (PO:0005005).'
+      accessed: '2026-12-08'
+    - ref: doi:10.3390/ijms27125598
+      quote: Average internode length (AIL) was calculated as the average length of main stem internodes, determined by dividing
+        plant height by number of nodes (cm).
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  pods_per_plant:
+    organ: fruit
+    category: count
+    units:
+    - count
+    measure: number of pods (legume fruits) on one plant
+    co: TO:0001125
+    definition: A fruit number trait (TO:0000894) which is the number of legume fruits (PO:0030100), or pods.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0001125
+      quote: 'TO:0001125 pod number trait. Definition: A fruit number trait (TO:0000894) which is the number of legume fruits
+        (PO:0030100), or pods.'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  seeds_per_fruit:
+    organ: fruit
+    category: count
+    units:
+    - count
+    measure: number of seeds in one fruit (pod)
+    co: TO:0000445
+    definition: A fruit morphology trait (TO:0002629) which is the number of seeds (PO:0009010) in a fruit (PO:0009001).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000445
+      quote: 'TO:0000445 fruit seed number. Definition: A fruit morphology trait (TO:0002629) which is the number of seeds
+        (PO:0009010) in a fruit (PO:0009001).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  fruit_length:
+    organ: fruit
+    category: size
+    units:
+    - m
+    measure: length of one fruit along its long axis, stalk excluded
+    co: TO:0002626
+    definition: A fruit morphology trait (TO:0002629) which is the length of a fruit (PO:0009001).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0002626
+      quote: 'TO:0002626 fruit length. Definition: A fruit morphology trait (TO:0002629) which is the length of a fruit (PO:0009001).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaflet_length:
+    organ: leaflet
+    category: size
+    units:
+    - m
+    measure: base to tip of the terminal leaflet, along the midrib
+    co: TO:0001115
+    definition: A leaflet morphology trait (TO:0001113) which is the length (PATO:0000122 ) of a leaflet (PO:0020049).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0001115
+      quote: 'TO:0001115 leaflet length. Definition: A leaflet morphology trait (TO:0001113) which is the length (PATO:0000122
+        ) of a leaflet (PO:0020049).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  petiole_length:
+    organ: petiole
+    category: size
+    units:
+    - m
+    measure: stem attachment of the petiole to where its leaflets attach (petiolule excluded)
+    co: TO:0000766
+    definition: A petiole morphology trait (TO:0000765) which is the length of a petiole (PO:0020038).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000766
+      quote: 'TO:0000766 petiole length. Definition: A petiole morphology trait (TO:0000765) which is the length of a petiole
+        (PO:0020038).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  leaflets_per_leaf:
+    organ: leaflet
+    category: count
+    units:
+    - count
+    measure: number of leaflets in one compound leaf
+    co: null
+    sources:
+    - ref: https://www.feedipedia.org/node/753
+      quote: Leaves are trifoliate and leaflets are oval to lanceolate
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  fruits_per_inflorescence:
+    organ: fruit
+    category: count
+    units:
+    - count
+    measure: number of fruits (banana fingers) on one inflorescence (bunch)
+    co: TO:0000894
+    definition: An infructescence morphology trait (TO:0000920) which is the number of fruits (PO:0009001).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000894
+      quote: 'TO:0000894 fruit number trait. Definition: An infructescence morphology trait (TO:0000920) which is the number
+        of fruits (PO:0009001).'
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  row_spacing:
+    organ: plant
+    category: field
+    units:
+    - m
+    co: null
+    measure: distance between the centres of two neighbouring rows
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Wheat
+      quote: The seeds are then scattered on the surface, or drilled into the soil in rows.
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  plant_density:
+    organ: plant
+    category: field
+    units:
+    - plants_m2
+    co: null
+    measure: established plants per square metre (plant counts after emergence)
+    sources:
+    - ref: doi:10.1002/csc2.21115
+      quote: Plant establishment (plant counts in an area of 0.40 m2 in beds and 0.40 m2 in flats 28 days after emergence)
+      accessed: '2026-12-08'
+    added_by: claude (reference, by hand)
+    added: '2026-12-08'
+  adult_leaf_number:
+    organ: leaf
+    category: count
+    units:
+    - count
+    measure: number of standing functional leaves (at least half of the blade green) on the plant at flowering; counted
+      on the built plant as leaves that are not marked dead
+    co: TO:0000241
+    definition: A shoot system morphology trait (TO:0000077) which is the number of leaves (PO:0025034) in a shoot system
+      (PO:0009006) of a plant.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/TO_0000241
+      quote: 'TO:0000241 leaf number. Definition: A shoot system morphology trait (TO:0000077) which is the number of leaves
+        (PO:0025034) in a shoot system (PO:0009006) of a plant.'
+      accessed: '2026-12-09'
+    - ref: doi:10.1093/hr/uhag139
+      quote: 'Number of functional leaves (count) | NFL | At flowering, count of leaves that have 50% or more of their surface
+        photosynthetic active tissue'
+      accessed: '2026-12-09'
+    added_by: claude (reference, by hand)
+    added: '2026-12-09'

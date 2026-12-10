@@ -6,7 +6,7 @@
 
 build: LINK_DIR is cards/<set>/sim/<species>/ (link.yaml + foundation.py). Trait targets are sampled from the card
 the link names, each plant is built with the foundation code, its height calibrated, its traits measured and
-(optionally) rendered. LIBRARY_DIR (e.g. library/reference/poaceae/triticum_aestivum/v2) gets:
+(optionally) rendered. LIBRARY_DIR (e.g. library/poaceae/triticum_aestivum/v2) gets:
   manifest.yaml  every input with its sha256, software versions, git commit, sampling design, seed, plants' hash
   plants.jsonl   per plant: seed, group, targets, card rows, settings, height calibration, measured traits, extra
 Versions are append-only: an existing LIBRARY_DIR is never overwritten. Renders go to --renders (default

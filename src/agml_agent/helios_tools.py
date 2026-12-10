@@ -112,12 +112,36 @@ def _build_argv(link_dir: str, out: str, variant: str, n: int, seed: int, age: f
     return argv
 
 
+def _renders_for(library_dir: str) -> str | None:
+    """The render cache of a library: build.py's default for library/..., else sim/out/<path> (e.g. a run's)."""
+    lib = _rel(library_dir).resolve()
+    return None if _inside(lib, ROOT / "library") else str(ROOT / "sim/out" / lib.relative_to(ROOT))
+
+
+def _link_card_error(link_dir: str) -> str | None:
+    """Inside a run, the card a link names (repo-relative) must be the run's own, not the shared reference."""
+    from agml_agent import runs
+    run = runs.active()
+    f = _rel(link_dir) / "link.yaml"
+    if run is None or not f.exists():
+        return None
+    import yaml
+    card = (yaml.safe_load(f.read_text()) or {}).get("card")
+    if not card or not _inside(ROOT / card, run):
+        return (f"link.yaml card: {card!r} is outside this run; give it repo-relative, inside the run "
+                f"({run.relative_to(ROOT).as_posix()}/cards/crops/<family>/<genus_species>.yaml)")
+    return None
+
+
 def build(link_dir: str, library_dir: str, variant: str, n: int = 50, seed: int = 1, age: float | None = None,
           built_by: str = "agent", render: bool = True, jobs: Path | None = None) -> dict:
     """Start building a crop library version (append-only: an existing LIBRARY_DIR is refused by the builder)."""
     if _rel(library_dir).exists():
         return {"ok": False, "error": f"{library_dir} exists; versions are append-only, use a new version directory"}
-    return start("build", _build_argv(link_dir, library_dir, variant, n, seed, age, built_by, render), library_dir, jobs)
+    if err := _link_card_error(link_dir):
+        return {"ok": False, "error": err}
+    argv = _build_argv(link_dir, library_dir, variant, n, seed, age, built_by, render, _renders_for(library_dir))
+    return start("build", argv, library_dir, jobs)
 
 
 def rebuild(library_dir: str, plant_ids: list[int] | None = None, jobs: Path | None = None) -> dict:
@@ -130,9 +154,13 @@ def rebuild(library_dir: str, plant_ids: list[int] | None = None, jobs: Path | N
 
 def try_plants(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float | None = None,
                render: bool = True, jobs: Path | None = None) -> dict:
-    """Start building a few trial plants (same builder) into sim/out/try/, not into library/."""
+    """Start building a few trial plants (same builder) into sim/out/try/ (inside a run: its try/), not library/."""
+    from agml_agent import runs
+    if err := _link_card_error(link_dir):
+        return {"ok": False, "error": err}
+    run = runs.active()
     job_id_hint = time.strftime("%Y%m%d-%H%M%S")
-    out = TRY / job_id_hint
+    out = (run / "try" if run else TRY) / job_id_hint
     rd = str(out / "renders")
     return start("try", _build_argv(link_dir, str(out), variant, n, seed, age, "agent (trial)", render, rd),
                  str(out), jobs)
@@ -183,8 +211,10 @@ def render_path(library_dir: str, plant: int, close: bool = False) -> Path | Non
     """The render of one plant: a trial's own renders, or the library's render cache."""
     lib = _rel(library_dir)
     name = f"{'close' if close else 'plant'}_{plant:03d}.png"
+    lib = lib.resolve()
     for base in (lib / "renders" / "plants",
-                 RENDERS / lib.relative_to(ROOT / "library") / "plants" if _inside(lib, ROOT / "library") else None):
+                 RENDERS / lib.relative_to(ROOT / "library") / "plants" if _inside(lib, ROOT / "library") else None,
+                 ROOT / "sim/out" / lib.relative_to(ROOT) / "plants" if _inside(lib, ROOT) else None):
         if base is not None and (base / name).exists():
             return base / name
     return None
