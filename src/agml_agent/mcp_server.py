@@ -299,11 +299,12 @@ def plant_try(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float
 
 
 @tool
-def job_status(job_id: str, tail: int = 30) -> dict:
+def job_status(job_id: str, tail: int = 30, wait: int = 120) -> dict:
     """A build, rebuild or trial job: running | done | failed | lost, the end of its log and, for a finished build
-    or trial, each plant's targets against measured values."""
+    or trial, each plant's targets against measured values. Waits up to `wait` seconds (max 600) for the job to
+    end before answering, so there is no need to call it again right away; wait=0 answers at once."""
     from agml_agent import helios_tools as ht
-    return ht.status(job_id, tail)
+    return ht.status(job_id, tail, wait=wait)
 
 
 @tool

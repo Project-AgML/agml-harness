@@ -6,6 +6,8 @@
 #
 #   scripts/mcp_run/launch.sh RUN_ID [MODEL]          e.g. scripts/mcp_run/launch.sh mcp-2026-12-10
 #   then: uv run agml-agent-run compare runs/RUN_ID
+#   resume after a stop (e.g. a usage limit): START_AT=<crop number> [RESUME=<that crop's session id>] launch.sh RUN_ID
+#     the run folder is reused; with RESUME the crop's own session continues (claude --resume), else it starts anew
 #
 # Auth: ANTHROPIC_API_KEY is unset for the sessions, so they run on the claude.ai login (user's choice, 2026-12-09).
 #
@@ -18,9 +20,15 @@ CROPS=("Triticum aestivum" "Glycine max" "Musa acuminata")
 export HELIOS_SRC=$PWD/sim/helios-src
 RUN=runs/$RUN_ID
 
-uv run agml-agent-run new "$RUN_ID" --start seed --crops "${CROPS[@]}" \
-  --agent "$MODEL via claude -p; MCP tools only (no built-in tools)" \
-  --notes "MCP-only rerun of the reference set; answer key: tag reference-manual-v1" || exit 1
+START_AT=${START_AT:-1}; RESUME=${RESUME:-}
+if [ -d "$RUN" ]; then
+  [ "$START_AT" -gt 1 ] || [ -n "$RESUME" ] || { echo "$RUN exists; set START_AT/RESUME to continue it"; exit 1; }
+  echo "continuing $RUN at crop $START_AT${RESUME:+ (resuming session $RESUME)} ($(date -Is))" | tee -a "$RUN/traces/resumes.log"
+else
+  uv run agml-agent-run new "$RUN_ID" --start seed --crops "${CROPS[@]}" \
+    --agent "$MODEL via claude -p; MCP tools only (no built-in tools)" \
+    --notes "MCP-only rerun of the reference set; answer key: tag reference-manual-v1" || exit 1
+fi
 
 CFG=$RUN/traces/mcp_config.json
 cat > "$CFG" <<JSON
@@ -31,12 +39,22 @@ JSON
 n=0
 for crop in "${CROPS[@]}"; do
   n=$((n + 1)); slug=$(echo "$crop" | tr 'A-Z ' 'a-z_')
+  [ "$n" -lt "$START_AT" ] && continue
+  out="$RUN/traces/agent_${n}_${slug}"; [ -e "$out.jsonl" ] && out="${out}_$(date +%H%M%S)"   # keep earlier attempts
+  if [ "$n" -eq "$START_AT" ] && [ -n "$RESUME" ]; then
+    echo "== $crop, resuming $RESUME ($(date -Is))"
+    env -u ANTHROPIC_API_KEY claude -p "The session stopped (a usage limit). Continue the task where you left off: check what is already in the run first." \
+      --resume "$RESUME" --model "$MODEL" --tools "" --strict-mcp-config --mcp-config "$CFG" \
+      --allowedTools "mcp__agml" --output-format stream-json --verbose < /dev/null > "$out.jsonl" 2> "$out.err"
+    echo "   exit $? ($(date -Is))"
+    continue
+  fi
   prompt=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/TASK.md)
   prompt+=$'\n\n'"This session: $crop only (crop $n of ${#CROPS[@]}). Earlier crops' cards, memory and notes are in the run."
   echo "== $crop ($(date -Is))"
   env -u ANTHROPIC_API_KEY claude -p "$prompt" --model "$MODEL" --tools "" --strict-mcp-config --mcp-config "$CFG" \
     --allowedTools "mcp__agml" --output-format stream-json --verbose \
-    < /dev/null > "$RUN/traces/agent_${n}_${slug}.jsonl" 2> "$RUN/traces/agent_${n}_${slug}.err"
+    < /dev/null > "$out.jsonl" 2> "$out.err"
   echo "   exit $? ($(date -Is))"
 done
 uv run agml-agent-run compare "$RUN" > /dev/null && echo "compare: $RUN/compare/compare.md"

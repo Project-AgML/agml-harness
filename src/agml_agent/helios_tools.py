@@ -83,13 +83,17 @@ def start(kind: str, argv: list[str], out: str | None = None, jobs: Path | None 
     return {"ok": True, **info}
 
 
-def status(job_id: str, tail: int = 30, jobs: Path | None = None) -> dict:
+def status(job_id: str, tail: int = 30, jobs: Path | None = None, wait: float = 0, poll: float = 5) -> dict:
     """A job's state (running | done | failed | lost), the end of its log and, for a finished build or trial, the
-    plants' targets against measured values."""
+    plants' targets against measured values. With wait > 0, first waits up to `wait` seconds for the job to end."""
     d = (jobs or JOBS) / job_id
     if not (d / "job.json").exists():
         return {"ok": False, "error": f"no job {job_id}"}
     s = _state(d)
+    t_end = time.monotonic() + max(0.0, min(wait, 600))
+    while s["state"] == "running" and time.monotonic() < t_end:
+        time.sleep(min(poll, max(0.0, t_end - time.monotonic())))
+        s = _state(d)
     log = (d / "log.txt").read_text(errors="replace").splitlines() if (d / "log.txt").exists() else []
     s["log_tail"] = log[-tail:]
     if s["state"] == "done" and s["kind"] in ("build", "try") and s.get("out"):

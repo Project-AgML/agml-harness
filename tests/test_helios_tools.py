@@ -128,3 +128,12 @@ def test_mcp_helios_tools_registered():
     names = {t.name for t in asyncio.run(m.mcp.list_tools())}
     assert {"library_check", "library_build", "library_rebuild", "plant_try", "job_status", "library_plants",
             "plant_render", "library_report", "helios_source_search", "helios_source_read"} <= names
+
+
+def test_status_waits_for_the_job(tmp_path):
+    jobs = tmp_path / "jobs"
+    j = ht.start("rebuild", [sys.executable, "-c", "import time; time.sleep(2)"], None, jobs)
+    t0 = time.monotonic()
+    assert ht.status(j["job_id"], jobs=jobs)["state"] == "running"            # no wait: answers at once
+    s = ht.status(j["job_id"], jobs=jobs, wait=20, poll=0.2)
+    assert s["state"] == "done" and time.monotonic() - t0 < 10
