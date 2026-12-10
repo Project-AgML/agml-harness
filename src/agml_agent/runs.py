@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "runs"
 SUBDIRS = ("memory/vocab", "memory/sim", "cards/crops", "cards/terms", "library", "traces", "compare", "try")
 PROTECTED = ("run.yaml", "traces", "compare", "jobs", "docs")   # written by the harness, never by the agent's file tools
+LIBRARY_ONLY_BY_TOOLS = "library"   # written only by library_build / library_rebuild / library_refresh (their subprocesses)
 PATH_ARGS = ("card_path", "terms_path", "vocab_dir", "link_dir", "library_dir", "out_dir", "library_dirs", "path")
 
 
@@ -216,6 +217,10 @@ def _writable(p: Path, run: Path) -> str | None:
     rel = p.relative_to(run).parts
     if rel and rel[0] in PROTECTED:
         return f"{rel[0]} is written by the harness, not by the agent"
+    if rel and rel[0] == LIBRARY_ONLY_BY_TOOLS:
+        return ("library/ is written only by the library tools (library_build, library_rebuild, library_refresh): "
+                "a library is a record of a build, so to change one, change the code and build a new version "
+                "or refresh it")
     return None
 
 

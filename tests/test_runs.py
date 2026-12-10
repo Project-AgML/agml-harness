@@ -203,3 +203,14 @@ def test_compare_matches_a_renamed_card_and_skips_placeholders(tmp_path):
     out = _r.compare(run, root=root)
     [entry] = out["crops"].values()
     assert entry["reference_card"] and entry["card"].endswith("triticum_aestivum_l.yaml") and "cards" in entry
+
+
+def test_file_tools_cannot_write_a_library(tmp_path):
+    from agml_agent import runs as _r
+    run = tmp_path / "run"; lib = run / "library/poaceae/sp/v1"; lib.mkdir(parents=True)
+    (lib / "plants.jsonl").write_text('{"i": 0}\n')
+    w = _r.file_write("library/poaceae/sp/v1/plants.jsonl", "forged\n", run=run)
+    e = _r.file_edit("library/poaceae/sp/v1/plants.jsonl", '"i": 0', '"i": 1', run=run)
+    assert not w["ok"] and not e["ok"] and "library tools" in w["error"]
+    assert (lib / "plants.jsonl").read_text() == '{"i": 0}\n'
+    assert _r.file_write("notes/sp.md", "ok", run=run)["ok"]   # the rest of the run stays writable

@@ -29,6 +29,9 @@ For each crop, in this order:
    - The v2 work changes `foundation.py`, so v1 no longer checks: run `library_refresh` on v1. It must report all
      plants the same; if not, your v2 change altered v1: fix the code so v1 is unchanged.
    - End with every library passing `library_check`. Do not edit the code after the last check.
+   - Library folders are written only by the library tools. To change a library, change the code and build a new
+     version (or refresh). The independent check rebuilds some plants and compares them with the stored ones.
+   - Look at your renders: the plant must look like the crop, not only measure right.
 3. **Notes.** Write `notes/<genus_species>.md`: what you found, what the knowledge base lacked, what the model
    could not do, and what you would do next.
 

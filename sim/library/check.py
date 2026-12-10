@@ -9,8 +9,11 @@ Errors (exit 1):
 - the trait targets do not re-sample from the card and seed in the manifest (sampling is pure, so this checks it
   without building anything)
 - a plant lacks a trait the link marks settable for this variant (status parameter or build)
+- with --rebuild K (needs Helios: sim/.venv-helios): K plants, spread over the library, rebuilt from the recorded
+  inputs do not come out the same as their stored records. Hashes alone can be rewritten by whoever can write the
+  library; a rebuild cannot be faked that way.
 Warnings: measured values outside the card's range; large target-vs-measured misses (listed, so outliers stay
-visible); a build from an uncommitted tree. Whether the geometry rebuilds the same is build.py rebuild (Helios).
+visible); a build from an uncommitted tree. All plants: build.py rebuild.
 """
 
 from __future__ import annotations
@@ -46,7 +49,36 @@ def value(plant: dict, trait: str, entry: dict):
     return plant.get("extra", {}).get(entry.get("measured_as", "")) if entry.get("measured_as") else None
 
 
-def check(lib: Path) -> tuple[list[str], list[str]]:
+def spread(n: int, k: int) -> list[int]:
+    """k plant indices spread evenly over 0..n-1 (first and last included)."""
+    k = min(k, n)
+    if k <= 0:
+        return []
+    if k == 1:
+        return [0]
+    return sorted({round(j * (n - 1) / (k - 1)) for j in range(k)})
+
+
+def rebuild_errors(man: dict, stored: list[dict], which: list[int], bld=None) -> list[str]:
+    """Rebuild the plants `which` from the manifest's inputs and compare them with their stored records."""
+    if bld is None:
+        import build as bld  # Helios: only imported when a rebuild is asked for
+    link_dir = (ROOT / man["inputs"]["link"]["path"]).parent
+    fd = core.load_foundation(link_dir)
+    link = yaml.safe_load((link_dir / "link.yaml").read_text())
+    card = yaml.safe_load((ROOT / man["inputs"]["card"]["path"]).read_text())
+    plants = bld.plants_from(man, fd, card)
+    err = []
+    for i in which:
+        rec, _ = bld.plant_record(fd, link, plants[i], i, man["sampling"]["seed"] * 1000 + i, man["variant"],
+                                  man["build"]["age_days"])
+        d = bld.differences(stored[i], rec)
+        if d:
+            err.append(f"plant {i} does not rebuild to its stored record ({len(d)} differences, first: {'; '.join(d[:3])})")
+    return err
+
+
+def check(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
     err, warn = [], []
     man = yaml.safe_load((lib / "manifest.yaml").read_text())
     for k, v in man["inputs"].items():
@@ -93,12 +125,16 @@ def check(lib: Path) -> tuple[list[str], list[str]]:
                if p["targets"].get(trait) and abs(value(p, trait, entry) / p["targets"][trait] - 1) > MISS]
         if far:
             warn.append(f"{trait}: {len(far)} plants miss their target by more than {MISS:.0%}: {far[:6]}")
+    if rebuild and not err:
+        err += rebuild_errors(man, plants, spread(len(plants), rebuild))
     return err, warn
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("paths", type=Path, nargs="+")
+    ap.add_argument("--rebuild", type=int, default=0, metavar="K",
+                    help="also rebuild K plants spread over each library and compare them (needs Helios)")
     a = ap.parse_args()
     libs = sorted({m.parent for p in a.paths for m in ([p / "manifest.yaml"] if (p / "manifest.yaml").exists()
                                                        else p.rglob("manifest.yaml"))})
@@ -106,7 +142,7 @@ def main() -> None:
         sys.exit("no manifest.yaml found")
     bad = 0
     for lib in libs:
-        err, warn = check(lib)
+        err, warn = check(lib, a.rebuild)
         bad += bool(err)
         print(f"{lib}: {'FAIL' if err else 'ok'}")
         for e in err:

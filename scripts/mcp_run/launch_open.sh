@@ -46,8 +46,9 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt; fails if a librar
   libs=$(find -L "$RUN/library" -name manifest.yaml -path "*${slug}*" -not -path "*/.*.old/*" -printf '%h\n' 2>/dev/null | sort)
   { echo "independent check after $1 ($(date -Is))"
     if [ -z "$libs" ]; then echo "no library of $crop yet"; rc=1; fi
-    for l in $libs; do sim/.venv-helios/bin/python sim/library/check.py "$l" 2>&1 | grep -v "^  warning" || true
-      sim/.venv-helios/bin/python sim/library/check.py "$l" > /dev/null 2>&1 || rc=1; done
+    for l in $libs; do   # rebuilds 3 plants of each library: hashes alone can be rewritten
+      out=$(sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 "$l" 2>&1) || rc=1
+      echo "$out" | grep -v "^  warning" | grep -v "^plant \|^writing\|^note:"; done
     case $1 in v2*) echo "$libs" | grep -q "/v2" || { echo "no v2 library of $crop"; rc=1; } ;; esac
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
   echo "   check $1: $(tail -1 "$f")"
