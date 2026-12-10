@@ -44,6 +44,7 @@ Imported by the builder with `library_core` and the prototypes importable by nam
 | `GROUPS` | crop groups plants alternate through (card `identity.groups` ids, or one label if none) |
 | `SAMPLED` | `{trait: None \| "group" \| "<context phrase>"}`: traits sampled from the card; the value picks the card row (the plant's group row, a row whose context contains the phrase, or the ungrouped row) |
 | `HEIGHT_KNOB` | `{"parameter": name, "trials": (k0, k1), "range": (lo, hi)}`: one model setting the builder solves so the plant's height hits its target (two trial builds, linear solve, clipped to range) |
+| `HEIGHT_TRAIT` | optional, the card trait the plant's height is (default `plant_height`; e.g. `pseudostem_height`): used by the build log, the manifest and the report |
 | `RENDER_HEIGHT` | optional, m framed by the plant renders (default 1.9) |
 | `CLOSE_UP_DISTANCE` | optional, m from `extra["close_up"]` for the close-up render |
 

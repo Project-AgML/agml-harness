@@ -375,3 +375,20 @@ def test_limit_unitless_ratio_keeps_continuous_denominator():
     assert any("limited" in p["card_rows"]["flag_leaf_width"] or "limited" in p["card_rows"]["flag_leaf_length"]
                for p in ps)
     assert len({round(p["targets"]["flag_leaf_width"], 6) for p in ps}) > 90      # widths are not rounded
+
+
+def test_report_uses_the_foundations_height_trait(tmp_path, monkeypatch):
+    import importlib.util, json as _json
+    spec = importlib.util.spec_from_file_location("report_mod", ROOT / "sim/library/report.py")
+    rep = importlib.util.module_from_spec(spec); spec.loader.exec_module(rep)
+    monkeypatch.setattr(rep, "ROOT", tmp_path)
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump({"traits": [{"trait": "pseudostem_height", "unit": "m", "min": 1, "max": 3}]}))
+    lib = tmp_path / "lib"; lib.mkdir()
+    (lib / "plants.jsonl").write_text(_json.dumps({"i": 0, "measured": {"pseudostem_height": 2.5}}) + "\n")
+    man = {"variant": "v1", "plants": {"file": "plants.jsonl"}, "renders": {"cache": None},
+           "inputs": {"card": {"path": "c.yaml"}}, "build": {"height_trait": "pseudostem_height"}}
+    (lib / "manifest.yaml").write_text(yaml.safe_dump(man))
+    run = rep.load_run(lib)
+    assert run["height"] == "pseudostem_height" and rep.height_label(run, run["lib"][0]["measured"]) == "2.50 m"
+    del man["build"]; (lib / "manifest.yaml").write_text(yaml.safe_dump(man))
+    assert rep.load_run(lib)["height"] == "plant_height"                     # older manifests

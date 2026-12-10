@@ -75,7 +75,18 @@ def load_run(d: Path) -> dict:
     renders = ROOT / (man["renders"]["cache"] or "missing")
     tl = [json.loads(x) for x in (renders / "timelapse.jsonl").read_text().splitlines() if x.strip()] \
         if (renders / "timelapse.jsonl").exists() else []
-    return {"dir": renders, "v": int(man["variant"].lstrip("v")), "manifest": man, "lib": lib, "timelapse": tl}
+    # the height trait: as the manifest records it (builds since 2026-12-10), else plant_height; its unit from the card
+    ht = man.get("build", {}).get("height_trait") or "plant_height"
+    card_f = ROOT / man.get("inputs", {}).get("card", {}).get("path", "missing")
+    rows = (yaml.safe_load(card_f.read_text()) or {}).get("traits") or [] if card_f.is_file() else []
+    unit = next((r.get("unit") for r in rows if r.get("trait") == ht and not r.get("group")), "m")
+    return {"dir": renders, "v": int(man["variant"].lstrip("v")), "manifest": man, "lib": lib, "timelapse": tl,
+            "height": ht, "height_unit": unit}
+
+
+def height_label(run: dict, m: dict) -> str:
+    v = m.get(run["height"])
+    return f"{v:.2f} {run['height_unit']}" if isinstance(v, (int, float)) else "?"
 
 
 def card_range(card: dict, trait: str) -> tuple[float, float]:
@@ -105,13 +116,13 @@ def grid(tiles: list[Image.Image], cols: int) -> Image.Image:
 
 def contact(out: Path, run: dict, cols: int = 10) -> Path | None:
     tiles = []
-    for p in sorted(run["lib"], key=lambda p: p["measured"]["plant_height"]):
+    for p in sorted(run["lib"], key=lambda p: p["measured"].get(run["height"], 0)):
         f = run["dir"] / "plants" / f"plant_{p['i']:03d}.png"
         if f.exists():
             m = p["measured"]
             ct, word = count_trait(m)
             tiles.append(label_tile(Image.open(f).convert("RGB"), [f"#{p['i']} {p['group'].replace('_cultivar', '')}",
-                                                                   f"{m['plant_height']:.2f} m, {m.get(ct, '')} {word}"]))
+                                                                   f"{height_label(run, m)}, {m.get(ct, '')} {word}"]))
     if not tiles:
         return None
     path = out / f"contact_v{run['v']}.png"
@@ -131,7 +142,7 @@ def pairs(out: Path, runs: list[dict], n: int = 6) -> Path | None:
             m = p["measured"]
             ct, word = count_trait(m)
             plants.append(label_tile(Image.open(f).convert("RGB").resize((240, 427)),
-                                     [f"v{run['v']}  #{p['i']}", f"{m['plant_height']:.2f} m, {m.get(ct, '')} {word}"]))
+                                     [f"v{run['v']}  #{p['i']}", f"{height_label(run, m)}, {m.get(ct, '')} {word}"]))
             shown = [t for t in FIXED_V1 if t in m and t in TRAITS and t != "leaflets_per_leaf"]
             extra = (", ".join(f"{TRAITS[t][0].lower()} {m[t] * TRAITS[t][1]:.3g}{'' if TRAITS[t][2] == 'count' else ' ' + TRAITS[t][2]}"
                                for t in shown) if shown and run["v"] > 1 else "the model's mesh")

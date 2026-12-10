@@ -44,6 +44,16 @@ def git_state() -> dict:
     return {"commit": run("rev-parse", "HEAD"), "dirty": bool(run("status", "--porcelain"))}
 
 
+def height_trait(fd) -> str:
+    """The card trait a foundation's height is: HEIGHT_TRAIT if it sets one (e.g. pseudostem_height), else
+    plant_height. Only for the progress line, the manifest and the report; the height solve uses height_target()."""
+    return getattr(fd, "HEIGHT_TRAIT", "plant_height")
+
+
+def _num(v) -> str:
+    return f"{v:.3g}" if isinstance(v, (int, float)) else "?"   # in the card's unit for that trait
+
+
 def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: float) -> tuple[dict, object]:
     """Build, calibrate and measure one plant. Returns its record and the final build (for rendering)."""
     knob = fd.HEIGHT_KNOB
@@ -131,7 +141,7 @@ def cmd_build(a) -> None:
                              "distribution": "triangular on the card row's typical value when it has one, else uniform",
                              "seed": a.seed, "n": a.n, "groups": list(fd.GROUPS), "sampled": dict(fd.SAMPLED),
                              "plant_seed": "seed * 1000 + i"},
-                "build": {"age_days": age, "height_knob": fd.HEIGHT_KNOB}}
+                "build": {"age_days": age, "height_knob": fd.HEIGHT_KNOB, "height_trait": height_trait(fd)}}
     timing = []
     with open(lib / "plants.jsonl", "w") as f:
         for i, p in enumerate(plants_from(manifest, fd, card)):
@@ -148,7 +158,8 @@ def cmd_build(a) -> None:
             m = rec["measured"]
             counts = ", ".join(f"{t} {p['targets'][t]:.1f} -> {m[t]}" for t in p["targets"]
                                if t.endswith(("_per_plant", "_number")) and t in m)
-            print(f"plant {i:3d} {p['group']:15s} height {p['targets']['plant_height']:.2f} -> {m['plant_height']:.2f} m, "
+            ht = height_trait(fd)
+            print(f"plant {i:3d} {p['group']:15s} {ht} {_num(p['targets'].get(ht))} -> {_num(m.get(ht))}, "
                   f"{counts}, {timing[-1]} s", flush=True)
 
     changed = [v["path"] for v in inputs.values() if core.sha256(ROOT / v["path"]) != v["sha256"]]
