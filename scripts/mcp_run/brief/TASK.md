@@ -26,12 +26,21 @@ For each crop, in this order:
      written in Python (`foundation.py` branches on `variant`; reusable geometry goes in `memory/sim/prototypes/`),
      so v2's plants hit the card's ranges. Same seed and targets as v1, so plant *i* of v2 is plant *i* of v1 with
      the missing traits. A fixed parameter in the model is a reason to write geometry, not a reason to stop.
+   - **What to write yourself.** If Helios has no model of the crop, or the plant lacks an organ, build it in
+     Python. If Helios has the organ but a trait does not vary, read its source first: many organs have a size or
+     shape parameter (e.g. a per-shoot scale for a mesh organ), and when only the size must vary, setting that
+     parameter keeps the model's own organ. Write Python geometry only for what no parameter can do (e.g. counts
+     of parts inside a fixed mesh).
    - The v2 work changes `foundation.py`, so v1 no longer checks: run `library_refresh` on v1. It must report all
      plants the same; if not, your v2 change altered v1: fix the code so v1 is unchanged.
    - End with every library passing `library_check`. Do not edit the code after the last check.
    - Library folders are written only by the library tools. To change a library, change the code and build a new
      version (or refresh). The independent check rebuilds some plants and compares them with the stored ones.
-   - Look at your renders: the plant must look like the crop, not only measure right.
+   - Look at your renders (`plant_render`; for a close-up of an organ you wrote, point `extra["close_up"]` at it
+     and use `close=True`; do not hide errors with `except: pass`): the plant must look like the
+     crop, not only measure right. There is no reference picture. Compare a Python organ with the model's own organ
+     in your v1 renders (yours should look at least as much like the crop) and with what the card and knowledge base
+     describe (its parts, their arrangement, colour). Set colours on the geometry you add: the default is plain green.
 3. **Notes.** Write `notes/<genus_species>.md`: what you found, what the knowledge base lacked, what the model
    could not do, and what you would do next.
 
