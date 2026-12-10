@@ -84,7 +84,8 @@ def test_finished_trial_reports_plants(tmp_path):
     jobs, lib = tmp_path / "jobs", fake_library(tmp_path / "try")
     j = ht.start("try", [sys.executable, "-c", "pass"], str(lib), jobs)
     s = wait(j["job_id"], jobs)
-    assert s["plants"][1]["traits"]["plant_height"]["measured"] == 1.8
+    assert s["plants"]["plants"] == 2 and s["plants"]["traits"]["plant_height"]["measured_max"] >= 1.8   # a summary
+    assert ht.status(j["job_id"], jobs=jobs, per_plant=True)["plants"][1]["traits"]["plant_height"]["measured"] == 1.8
 
 
 def test_render_path_trial_and_library(tmp_path, monkeypatch):

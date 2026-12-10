@@ -83,7 +83,23 @@ def start(kind: str, argv: list[str], out: str | None = None, jobs: Path | None 
     return {"ok": True, **info}
 
 
-def status(job_id: str, tail: int = 30, jobs: Path | None = None, wait: float = 0, poll: float = 5) -> dict:
+def plant_summary(rows: list[dict]) -> dict:
+    """Per trait over the plants: how many have a target, median and largest |miss|, how many miss by > 10 %."""
+    out = {}
+    for t in sorted({t for r in rows for t in r["traits"]}):
+        miss = [abs(r["traits"][t]["miss"]) for r in rows if t in r["traits"] and r["traits"][t]["miss"] is not None]
+        meas = [r["traits"][t]["measured"] for r in rows if isinstance(r["traits"].get(t, {}).get("measured"), (int, float))]
+        e = {"measured_min": min(meas) if meas else None, "measured_max": max(meas) if meas else None}
+        if miss:
+            miss.sort()
+            e.update(n=len(miss), median_abs_miss=round(miss[len(miss) // 2], 4), max_abs_miss=round(miss[-1], 4),
+                     over_10pct=sum(m > 0.1 for m in miss))
+        out[t] = e
+    return {"plants": len(rows), "traits": out}
+
+
+def status(job_id: str, tail: int = 30, jobs: Path | None = None, wait: float = 0, poll: float = 5,
+           per_plant: bool = False) -> dict:
     """A job's state (running | done | failed | lost), the end of its log and, for a finished build or trial, the
     plants' targets against measured values. With wait > 0, first waits up to `wait` seconds for the job to end."""
     d = (jobs or JOBS) / job_id
@@ -97,7 +113,8 @@ def status(job_id: str, tail: int = 30, jobs: Path | None = None, wait: float = 
     log = (d / "log.txt").read_text(errors="replace").splitlines() if (d / "log.txt").exists() else []
     s["log_tail"] = log[-tail:]
     if s["state"] == "done" and s["kind"] in ("build", "try") and s.get("out"):
-        s["plants"] = plants(s["out"])
+        rows = plants(s["out"])
+        s["plants"] = rows if per_plant else plant_summary(rows)
     return s
 
 
@@ -231,7 +248,7 @@ def helios_src() -> Path | None:
     return Path(p) if p and Path(p).is_dir() else None
 
 
-def source_search(pattern: str, glob: str = "*.cpp", limit: int = 40, root: Path | None = None) -> dict:
+def source_search(pattern: str, glob: str = "*.cpp", limit: int = 20, root: Path | None = None) -> dict:
     """Lines matching a regex in the Helios source (read-only), as file:line: text."""
     root = root or helios_src()
     if root is None:

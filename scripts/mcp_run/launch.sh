@@ -11,11 +11,14 @@
 #
 # Auth: ANTHROPIC_API_KEY is unset for the sessions, so they run on the claude.ai login (user's choice, 2026-12-09).
 #
+# Each crop runs as two sessions (card, then library), each with its context capped at AUTOCOMPACT tokens
+# (default 100k; the 1M default window let every turn re-read 100-150k tokens). A usage limit stops the launcher.
+#
 # Records: runs/RUN_ID/traces/mcp.jsonl (every tool call, from the server), traces/agent_<n>_<crop>.jsonl (the
 # session's stream: messages, tool calls, results, usage), run.yaml (start memory, KB hash, git, Helios source).
 set -uo pipefail
 cd /home/earl/Documents/agml-harness
-RUN_ID=${1:?run id}; MODEL=${2:-claude-opus-5-5}
+RUN_ID=${1:?run id}; MODEL=${2:-claude-opus-5-5}; AUTOCOMPACT=${AUTOCOMPACT:-100000}   # context cap per session
 CROPS=("Triticum aestivum" "Glycine max" "Musa acuminata")
 export HELIOS_SRC=$PWD/sim/helios-src
 RUN=runs/$RUN_ID
@@ -45,16 +48,26 @@ for crop in "${CROPS[@]}"; do
     echo "== $crop, resuming $RESUME ($(date -Is))"
     env -u ANTHROPIC_API_KEY claude -p "The session stopped (a usage limit). Continue the task where you left off: check what is already in the run first." \
       --resume "$RESUME" --model "$MODEL" --tools "" --strict-mcp-config --mcp-config "$CFG" \
-      --allowedTools "mcp__agml" --output-format stream-json --verbose < /dev/null > "$out.jsonl" 2> "$out.err"
+      --allowedTools "mcp__agml" --autocompact "$AUTOCOMPACT" --output-format stream-json --verbose < /dev/null > "$out.jsonl" 2> "$out.err"
     echo "   exit $? ($(date -Is))"
     continue
   fi
-  prompt=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/TASK.md)
-  prompt+=$'\n\n'"This session: $crop only (crop $n of ${#CROPS[@]}). Earlier crops' cards, memory and notes are in the run."
-  echo "== $crop ($(date -Is))"
-  env -u ANTHROPIC_API_KEY claude -p "$prompt" --model "$MODEL" --tools "" --strict-mcp-config --mcp-config "$CFG" \
-    --allowedTools "mcp__agml" --output-format stream-json --verbose \
-    < /dev/null > "$out.jsonl" 2> "$out.err"
-  echo "   exit $? ($(date -Is))"
+  base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/TASK.md)
+  for phase in card library; do
+    if [ "$phase" = card ]; then
+      say="This session: $crop, step 1 only (the card and the vocabulary it needs). Stop when the card validates."
+    else
+      say="This session: $crop, steps 2 and 3 (link, foundation, trial plants, the 50-plant library, its checks, the report and notes). The card is done: read it and memory/ first."
+    fi
+    prompt="$base"$'\n\n'"$say (crop $n of ${#CROPS[@]}; earlier crops' cards, memory and notes are in the run.)"
+    o="${out}_$phase"
+    echo "== $crop: $phase ($(date -Is))"
+    env -u ANTHROPIC_API_KEY claude -p "$prompt" --model "$MODEL" --tools "" --strict-mcp-config --mcp-config "$CFG" \
+      --allowedTools "mcp__agml" --autocompact "$AUTOCOMPACT" --output-format stream-json --verbose \
+      < /dev/null > "$o.jsonl" 2> "$o.err"
+    rc=$?; echo "   exit $rc ($(date -Is))"
+    grep -q '"api_error":"usage_limit_reached"' "$o.jsonl" && { echo "USAGE LIMIT: stop; resume with START_AT=$n RESUME=<session>"; exit 2; }
+  done
+  continue
 done
 uv run agml-agent-run compare "$RUN" > /dev/null && echo "compare: $RUN/compare/compare.md"

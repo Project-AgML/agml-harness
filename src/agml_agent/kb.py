@@ -952,6 +952,38 @@ class KB:
         return out
 
 
+    def read(self, url: str, section: int | None = None, start: int = 0, chars: int = 6000,
+             contains: str = "") -> dict:
+        """Read one page of the KB (a paper, a fact sheet, a Wikipedia article), tables included. Without `section`:
+        the page's sections in order (number, heading, length, whether it is a table), only those whose text has
+        `contains` (with a snippet around it) if given. With `section`: that section's text from `start`, at most
+        `chars` characters, and where the next part starts. `url` may be a doi:X ref."""
+        url = "https://doi.org/" + url[4:] if url.startswith("doi:") else url
+        rows = self._con().execute("SELECT rowid, title, heading, text, site FROM docs WHERE url = ? ORDER BY rowid",
+                                   (url,)).fetchall()
+        if not rows:
+            return {"ok": False, "error": f"no page {url!r} in the knowledge base (use the url a search result gives)"}
+        head = {"ok": True, "url": url, "title": rows[0][1], "site": rows[0][4], "sections": len(rows)}
+        if section is None:
+            low, out = contains.lower(), []
+            for i, (_, _, heading, text, _) in enumerate(rows):
+                k = text.lower().find(low) if low else 0
+                if low and k < 0:
+                    continue
+                e = {"section": i, "heading": heading, "chars": len(text), "table": text.count("|") >= 8}
+                if low:
+                    e["snippet"] = text[max(0, k - 120):k + 200]
+                out.append(e)
+            return {**head, "contains": contains or None, "list": out}
+        if not 0 <= section < len(rows):
+            return {"ok": False, "error": f"section must be 0-{len(rows) - 1}"}
+        text = rows[section][3]
+        start = max(0, start)
+        part = text[start:start + max(1, chars)]
+        nxt = start + len(part)
+        return {**head, "section": section, "heading": rows[section][2], "start": start, "total_chars": len(text),
+                "text": part, "next_start": nxt if nxt < len(text) else None}
+
     def _pages_mentioning(self, urls: set[str], crop: str) -> set[str]:
         """The pages (any of their sections) that mention the crop or one of its other names."""
         if not crop or not urls:
@@ -981,6 +1013,12 @@ def main() -> None:
     s.add_argument("query", nargs="+")
     s.add_argument("--crop", default="")
     s.add_argument("--limit", type=int, default=4)
+    rd = sub.add_parser("read", help="Read one page: its sections (or those containing --contains), or one section.")
+    rd.add_argument("url")
+    rd.add_argument("--section", type=int)
+    rd.add_argument("--start", type=int, default=0)
+    rd.add_argument("--chars", type=int, default=6000)
+    rd.add_argument("--contains", default="")
     sub.add_parser("stats", help="Print the manifest.")
     rl = sub.add_parser("release", help="Hash the KB's contents and record a release (kb_release.py).")
     rl.add_argument("--note", default="")
@@ -1003,6 +1041,8 @@ def main() -> None:
         print(json.dumps(kb_release.current(root) if a.show else kb_release.release(root, a.note, a.by), indent=2))
     elif a.cmd == "papers":
         kb_paper_tools.run_cli(a, root)
+    elif a.cmd == "read":
+        print(json.dumps(KB(root).read(a.url, a.section, a.start, a.chars, a.contains), indent=2, ensure_ascii=False))
     elif a.cmd == "search":
         for r in KB(root).search([" ".join(a.query)], a.crop, a.limit):
             print(f"[{r['site']}] {r['title']} > {r['heading']} ({r['kind']})\n  {r['text'][:400]}\n  {r['url']}\n")

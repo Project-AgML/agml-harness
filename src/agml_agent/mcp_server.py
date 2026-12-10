@@ -180,13 +180,30 @@ def _yaml(path: str | None):
 
 
 @tool
-def kb_search(query: str, crop: str = "", limit: int = 4) -> list[dict]:
+def kb_search(query: str, crop: str = "", limit: int = 4, full: bool = False) -> list[dict]:
     """Search the local knowledge base (extension sites, Wikipedia subset, GBIF, EPPO, ontologies, open-access
     papers): sections whose title or heading names `query` first, then those mentioning the crop, then BM25.
-    Each result: title, heading, text, site, url (cite it as the card source ref), kind. Same as
-    `agml-agent-kb search`."""
+    Each result: title, heading, text (the first 700 characters unless full=True; text_chars is the full length),
+    site, url (cite it as the card source ref), kind. Tables are not returned by search: open a page with
+    kb_read (its sections, tables included, or those containing a word). Same as `agml-agent-kb search`."""
     from agml_agent import kb
-    return kb.KB(_root()).search([query], crop, limit)
+    out = kb.KB(_root()).search([query], crop, limit)
+    for r in out:
+        r["text_chars"] = len(r["text"])
+        if not full and len(r["text"]) > 700:
+            r["text"] = r["text"][:700] + " …"
+    return out
+
+
+@tool
+def kb_read(url: str, section: int | None = None, start: int = 0, chars: int = 6000, contains: str = "") -> dict:
+    """Read one page of the knowledge base (a paper, fact sheet or article) by the url a search gave (or doi:X),
+    tables included. Without section: the list of its sections (number, heading, length, table or not); with
+    contains, only the sections whose text has that word, each with a snippet (e.g. contains="leaflet" finds the
+    table rows). With section: that section's text from `start`, at most `chars` characters, and next_start.
+    Same as `agml-agent-kb read`."""
+    from agml_agent import kb
+    return kb.KB(_root()).read(url, section, start, chars, contains)
 
 
 @tool
@@ -299,12 +316,13 @@ def plant_try(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float
 
 
 @tool
-def job_status(job_id: str, tail: int = 30, wait: int = 120) -> dict:
-    """A build, rebuild or trial job: running | done | failed | lost, the end of its log and, for a finished build
-    or trial, each plant's targets against measured values. Waits up to `wait` seconds (max 600) for the job to
-    end before answering, so there is no need to call it again right away; wait=0 answers at once."""
+def job_status(job_id: str, tail: int = 15, wait: int = 120, per_plant: bool = False) -> dict:
+    """A build, rebuild or trial job: running | done | failed | lost, and the end of its log. For a finished build
+    or trial, per trait: measured range, median and largest miss against the targets, plants missing by > 10 %
+    (per_plant=True for every plant; or library_plants for chosen plants). Waits up to `wait` seconds (max 600)
+    for the job to end before answering, so there is no need to call it again right away; wait=0 answers at once."""
     from agml_agent import helios_tools as ht
-    return ht.status(job_id, tail, wait=wait)
+    return ht.status(job_id, tail, wait=wait, per_plant=per_plant)
 
 
 @tool
@@ -335,7 +353,7 @@ def library_report(out_dir: str, library_dirs: list[str]) -> dict:
 
 
 @tool
-def helios_source_search(pattern: str, glob: str = "*.cpp", limit: int = 40) -> dict:
+def helios_source_search(pattern: str, glob: str = "*.cpp", limit: int = 20) -> dict:
     """Search the Helios C++ source (read-only; $HELIOS_SRC) with a regex, e.g. 'buildWheatPlant|initializeWheat'
     in PlantLibrary.cpp: the rules the parameters cannot change are in the code."""
     from agml_agent import helios_tools as ht

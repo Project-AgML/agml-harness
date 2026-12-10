@@ -76,7 +76,14 @@ def test_mcp_crop_card_tools(tmp_path, monkeypatch):
             "validate_card", "library_check"} <= names
     hits = m.kb_search("banana")
     assert hits and hits[0]["url"] == "u1"
-    assert hits == kb.KB(root).search(["banana"], "", 4)
+    assert [{k: v for k, v in h.items() if k != "text_chars"} for h in hits] == kb.KB(root).search(["banana"], "", 4)
+    assert hits[0]["text_chars"] == len(hits[0]["text"])                  # short sections come back whole
+    listing = m.kb_read("u1")
+    assert listing["ok"] and listing["list"][0]["heading"] == "Description"
+    part = m.kb_read("u1", section=0, start=4, chars=6)
+    assert part["text"] == "banana" and part["next_start"] == 10
+    assert m.kb_read("u1", contains="pseudostem")["list"][0]["snippet"].startswith("The banana")
+    assert m.kb_read("nope")["ok"] is False
     assert m.kb_release_info() is None
     kb_release.release(root)
     assert m.kb_release_info()["changed_since"] is False
