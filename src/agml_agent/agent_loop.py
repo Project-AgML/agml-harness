@@ -37,6 +37,7 @@ SUMMARY_REQUEST = (
 TOOL_RESULT_MAX = 20000          # characters of one tool result kept in the context
 TEXT_CALL = ("Your last reply wrote a tool call as text, so it was not run. Call the tool again with the "
              "tool-calling format (no XML or JSON in the reply text).")
+IMAGES_NOTE = "The images returned by the tool calls above, in order:"
 CUT_OFF = ("Your last reply hit the length limit while you were still thinking, so nothing was done. Think less "
            "and act: make the next tool call now, or give your final summary if the task is finished.")
 
@@ -53,9 +54,11 @@ class Limits:
 
 @dataclass
 class Session:
-    """complete(messages, tools) -> an OpenAI chat completion; call_tool(name, args) -> result text."""
+    """complete(messages, tools) -> an OpenAI chat completion; call_tool(name, args) -> result text, or
+    (text, images) with images a list of (mime type, base64 data): a tool message carries text only, so images go to
+    the model as image parts of one user message after the turn's tool results."""
     complete: Callable[[list, list | None], Awaitable]
-    call_tool: Callable[[str, dict], Awaitable[str]]
+    call_tool: Callable[[str, dict], Awaitable[str | tuple[str, list]]]
     tools: list
     limits: Limits
     log: Callable[[dict], None]
@@ -134,7 +137,7 @@ class Session:
                              "tool_calls": [{"id": c.id, "type": "function",
                                              "function": {"name": c.function.name,
                                                           "arguments": c.function.arguments}} for c in calls]})
-            bad = 0
+            bad, images = 0, []
             for c in calls:
                 key = (c.function.name, c.function.arguments)
                 repeats = repeats + 1 if key == last_call else 1
@@ -150,17 +153,27 @@ class Session:
                               "error": True, "content": text})
                 else:
                     s = time.time()
+                    imgs = []
                     try:
-                        text = await self.call_tool(c.function.name, args)
+                        out = await self.call_tool(c.function.name, args)
+                        text, imgs = (out, []) if isinstance(out, str) else out
                     except Exception as e:
                         text = json.dumps({"error": str(e)[:2000]})
+                    if imgs:
+                        n = len(images)
+                        text += "".join(f"\n[image {n + i + 1}: shown in the next message]" for i in range(len(imgs)))
+                        images += imgs
                     full = len(text)
                     if len(text) > TOOL_RESULT_MAX:
                         text = text[:TOOL_RESULT_MAX] + f"\n[cut: {len(text)} characters; ask for less]"
                     # the result exactly as the model saw it, so the trace is a complete conversation (training data)
                     self.log({"type": "tool", "name": c.function.name, "id": c.id, "arguments": args,
-                              "ms": round((time.time() - s) * 1000), "chars": full, "content": text})
+                              "ms": round((time.time() - s) * 1000), "chars": full, "content": text,
+                              **({"images": [{"mime": m, "data": d} for m, d in imgs]} if imgs else {})})
                 messages.append({"role": "tool", "tool_call_id": c.id, "content": text})
+            if images:
+                messages.append({"role": "user", "content": [{"type": "text", "text": IMAGES_NOTE}] + [
+                    {"type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}} for m, d in images]})
             malformed = malformed + 1 if bad == len(calls) else 0
             if repeats >= self.limits.repeat_stop:
                 stop = "repeating"; break
@@ -202,9 +215,16 @@ async def collect(stream):
                                                          reasoning="".join(think) or None))], usage=usage)
 
 
-def _result_text(result) -> str:
-    parts = [getattr(b, "text", None) or str(b) for b in result.content]
-    return "\n".join(parts) if parts else "(empty result)"
+def _result_parts(result) -> tuple[str, list]:
+    """An MCP tool result as (text, images): image blocks become (mime type, base64 data), never text (an image
+    written out as base64 text is unreadable to the model and fills its context)."""
+    parts, images = [], []
+    for b in result.content:
+        if getattr(b, "type", None) == "image":
+            images.append((b.mimeType, b.data))
+        else:
+            parts.append(getattr(b, "text", None) or str(b))
+    return ("\n".join(parts) if parts else "(image)" if images else "(empty result)"), images
 
 
 async def _main(a: argparse.Namespace) -> int:
@@ -236,7 +256,7 @@ async def _main(a: argparse.Namespace) -> int:
             return await collect(stream)
 
         async def call_tool(name, args):
-            return _result_text(await mcp.call_tool(name, args))
+            return _result_parts(await mcp.call_tool(name, args))
 
         log({"type": "start", "model": a.model, "base_url": a.base_url, "tools": len(tools),
              "limits": vars(Limits(a.max_turns, a.deadline, a.context_cap))})

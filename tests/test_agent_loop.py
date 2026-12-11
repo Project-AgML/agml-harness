@@ -123,3 +123,25 @@ def test_repeated_text_tool_calls_stop_as_malformed():
     slip = "<function=run_info></function>"
     res, *_ = run([reply(calls=[("file_list", "{}")])] + [reply(slip)] * 5, Limits(malformed_stop=3))
     assert res["stop"] == "malformed"
+
+
+def test_images_reach_the_model_as_images():
+    # a render comes back as an image: the tool message says so, and the image follows as an image part of one user
+    # message after all the turn's tool results (never base64 text in the tool message)
+    tool = lambda n, a: ("{\"ok\": true}", [("image/png", "QUJD")]) if n == "plant_render" else "TEXT"
+    res, events, _, seen = run([reply(calls=[("plant_render", '{"plant": 1}'), ("kb_read", '{"url": "u"}')]),
+                                reply("done")], tool=tool)
+    msgs = seen[1][0]
+    assert [m["role"] for m in msgs[-3:]] == ["tool", "tool", "user"]
+    assert msgs[-3]["content"] == '{"ok": true}\n[image 1: shown in the next message]' and "QUJD" not in msgs[-3]["content"]
+    assert msgs[-1]["content"][1] == {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUJD"}}
+    logged = next(e for e in events if e["type"] == "tool" and e["name"] == "plant_render")
+    assert logged["images"] == [{"mime": "image/png", "data": "QUJD"}]      # the trace keeps the image
+    assert res["stop"] == "done"
+
+
+def test_mcp_image_blocks_are_not_text():
+    from agml_agent.agent_loop import _result_parts
+    r = NS(content=[NS(type="text", text="caption"), NS(type="image", mimeType="image/png", data="QUJD")])
+    assert _result_parts(r) == ("caption", [("image/png", "QUJD")])
+    assert _result_parts(NS(content=[NS(type="image", mimeType="image/png", data="QUJD")]))[0] == "(image)"
