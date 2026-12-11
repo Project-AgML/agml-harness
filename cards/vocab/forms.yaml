@@ -1,4 +1,5 @@
-# Reference vocab (Claude, by hand, 2026-12-08), used only to score the botanist. Quotes are from the local KB.
+# Shared vocabulary (fixed in a run). Hand-picked reference entries (Claude, 2026-12-07/08) and terms added from
+# the Plant Ontology and Trait Ontology in the local KB by cards/widen_vocab.py (2026-12-11; terms are only added).
 forms:
   upright_herb:
     description: erect annual herb with a main stem that branches above ground
@@ -25,3 +26,78 @@ forms:
       accessed: '2026-12-08'
     added_by: claude (reference, by hand)
     added: '2026-12-08'
+  vine:
+    description: plant with trailing or climbing stems that need support or spread on the ground
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Vine
+      quote: A vine is any plant with a growth habit of trailing or scandent (that is, climbing) stems, lianas, or runners.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  woody_vine:
+    description: long-stemmed woody climber rooted in the soil
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Liana
+      quote: is a long-stemmed woody vine that is rooted in the soil at ground level and uses trees, as well as other means
+        of vertical support, to climb up to the canopy in search of direct sunlight.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shrub:
+    description: small to medium-sized woody perennial with several persistent woody stems
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Shrub
+      quote: A shrub or bush is a small to medium-sized perennial woody plant.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tree:
+    description: woody perennial with one elongated stem (trunk) carrying branches and leaves
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Tree
+      quote: In botany, a tree is a perennial plant with an elongated stem, or trunk, usually supporting branches and leaves.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  palm:
+    description: 'palm: an unbranched stem with a crown of large leaves, or stemless'
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Arecaceae
+      quote: Their growth form can be climbers, shrubs, tree-like and stemless plants, all commonly known as palms.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rosette_herb:
+    description: herb whose leaves form a circular cluster near the soil
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Rosette_(botany)
+      quote: In botany, a rosette is a circular arrangement of leaves or of structures resembling leaves.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tuberous_herb:
+    description: herb with an enlarged underground storage stem or root (tuber)
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Tuber
+      quote: Tubers are a type of enlarged structure that plants use as storage organs for nutrients, derived from stems or
+        roots.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bulbous_herb:
+    description: herb with a short underground stem of fleshy leaf bases (bulb)
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Bulb
+      quote: In botany, a bulb is a short underground stem with fleshy leaves or leaf bases that function as food storage
+        organs during dormancy.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rhizomatous_herb:
+    description: herb spreading by an underground stem that sends out roots and shoots (rhizome)
+    sources:
+    - ref: https://en.wikipedia.org/wiki/Rhizome
+      quote: is a modified subterranean plant stem that sends out roots and shoots from its nodes.
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'

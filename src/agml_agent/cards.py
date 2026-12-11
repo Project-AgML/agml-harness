@@ -83,6 +83,26 @@ def validate_vocab(vocab: Vocab) -> list[str]:
     return errs
 
 
+def search_vocab(vocab: Vocab, query: str, kind: str | None = None, limit: int = 15) -> list[dict]:
+    """Vocabulary entries whose id, synonyms or definition contain every word of `query` (case ignored), ids first.
+    Each result is short: kind, id, definition, and for an organ its part_of and PO id, for a trait its organ,
+    category, units, measure and TO id."""
+    words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w]
+    hits = []
+    for k in ([kind] if kind else ["organs", "traits", "forms", "stages"]):
+        for key, e in (getattr(vocab, k) or {}).items():
+            e = e if isinstance(e, dict) else {}
+            name = str(key).replace("_", " ")
+            text = " ".join([name, " ".join(e.get("synonyms") or []), str(e.get("definition") or e.get("description") or e.get("name") or "")]).lower()
+            if words and all(w in text for w in words):
+                keep = {"part_of", "po", "synonyms"} if k == "organs" else \
+                       {"organ", "category", "units", "measure", "co"} if k == "traits" else set()
+                hits.append((not all(w in name for w in words), len(name), {
+                    "kind": k, "id": key, "definition": e.get("definition") or e.get("description") or e.get("name"),
+                    **{x: e[x] for x in sorted(keep) if e.get(x) is not None}}))
+    return [h for *_, h in sorted(hits, key=lambda h: (h[0], h[1]))][:limit]
+
+
 NEW_TERM_KINDS = ("organs", "traits", "forms")
 
 

@@ -226,3 +226,12 @@ def test_promote_terms(tmp_path):
     assert v.traits["awn_length_x"]["promoted_by"] == "reviewer" and cards.vocab_hash(vdir) != before
     assert cards.validate_card(yaml.safe_load(cf.read_text()), v) == []   # the card stays valid as it is
     assert pr.promote(cf, vdir, "reviewer") == []                          # nothing left to promote
+
+
+def test_search_vocab():
+    v = cards.load_vocab(Path(__file__).resolve().parents[1] / "cards/vocab")
+    hits = cards.search_vocab(v, "flag leaf length")
+    assert hits[0]["id"] == "flag_leaf_length" and hits[0]["kind"] == "traits" and "measure" in hits[0]
+    assert all(h["kind"] == "organs" for h in cards.search_vocab(v, "leaf", kind="organs"))
+    assert cards.search_vocab(v, "leaf", kind="organs")[0]["id"] == "leaf"          # exact id first
+    assert cards.search_vocab(v, "no such thing at all") == []

@@ -1,4 +1,5 @@
-# Reference vocab (Claude, by hand, 2026-12-08), used only to score the botanist. Quotes are from the local KB.
+# Shared vocabulary (fixed in a run). Hand-picked reference entries (Claude, 2026-12-07/08) and terms added from
+# the Plant Ontology and Trait Ontology in the local KB by cards/widen_vocab.py (2026-12-11; terms are only added).
 organs:
   plant:
     part_of: null
@@ -233,3 +234,3910 @@ organs:
       accessed: '2026-12-08'
     added_by: claude (reference, by hand)
     added: '2026-12-08'
+  apical_hook:
+    part_of: primary_shoot_system
+    po: PO:0000012
+    definition: Hook-like structure which develops at the apical part of the hypocotyl in dark-grown seedlings in dicots.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000012
+      quote: 'PO:0000012 apical hook. Definition: Hook-like structure which develops at the apical part of the hypocotyl in
+        dark-grown seedlings in dicots.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cauline_leaf:
+    part_of: shoot_system
+    po: PO:0000013
+    definition: A vascular leaf (PO:0009025), borne on the stem (PO:0009047).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000013
+      quote: 'PO:0000013 cauline leaf. Definition: A vascular leaf (PO:0009025), borne on the stem (PO:0009047).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rosette_leaf:
+    part_of: rosette
+    po: PO:0000014
+    definition: A vascular leaf (PO:0009025) born in a circular pattern around a stem (PO:0009047) with compressed stem internodes
+      (PO:0020142).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000014
+      quote: 'PO:0000014 rosette leaf. Definition: A vascular leaf (PO:0009025) born in a circular pattern around a stem (PO:0009047)
+        with compressed stem internodes (PO:0020142).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  root_tip:
+    part_of: root
+    po: PO:0000025
+    definition: A cardinal organ part (PO:0025001) which is the apical portion of the root (PO:0009005), and includes the
+      root apical meristem (PO:0020147) and root cap (PO:0020123).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000025
+      quote: 'PO:0000025 root tip. Definition: A cardinal organ part (PO:0025001) which is the apical portion of the root
+        (PO:0009005), and includes the root apical meristem (PO:0020147) and root cap (PO:0020123).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  primary_root_tip:
+    part_of: primary_root
+    po: PO:0000026
+    definition: The portion of the primary root including the meristem and root cap.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000026
+      quote: 'PO:0000026 primary root tip. Definition: The portion of the primary root including the meristem and root cap.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  lateral_root_tip:
+    part_of: lateral_root
+    po: PO:0000027
+    definition: A root tip (PO:0000025) of a lateral root (PO:0020121).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000027
+      quote: 'PO:0000027 lateral root tip. Definition: A root tip (PO:0000025) of a lateral root (PO:0020121).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fruit_valve:
+    part_of: fruit
+    po: PO:0000033
+    definition: A valve that is a part of a fruit that splits apart when the fruit dehisces.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000033
+      quote: 'PO:0000033 fruit valve. Definition: A valve that is a part of a fruit that splits apart when the fruit dehisces.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_axis_apex:
+    part_of: shoot_system
+    po: PO:0000037
+    definition: A shoot axis (PO:0025029) that is the most distal part of a shoot system (PO:0009006) and has as parts a shoot
+      apical meristem (PO:0020148) and the youngest primordia (PO:0025127).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000037
+      quote: 'PO:0000037 shoot axis apex. Definition: A shoot axis (PO:0025029) that is the most distal part of a shoot system
+        (PO:0009006) and has as parts a shoot apical meristem (PO:0020148) and the youngest primordia (PO:0025127).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  adventitious_root_nodule:
+    part_of: shoot_borne_root
+    po: PO:0000040
+    definition: Enlargement or swelling at position of dormant adventitious root primordium (on the stem), inhabited by nitrogen-fixing
+      bacteria.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000040
+      quote: 'PO:0000040 adventitious root nodule. Definition: Enlargement or swelling at position of dormant adventitious
+        root primordium (on the stem), inhabited by nitrogen-fixing bacteria.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_borne_root:
+    part_of: root_system
+    po: PO:0000042
+    definition: A root (PO:0009005) that develops from shoot axis (PO:0025029) tissue.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000042
+      quote: 'PO:0000042 shoot-borne root. Definition: A root (PO:0009005) that develops from shoot axis (PO:0025029) tissue.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  crown_root:
+    part_of: root_system
+    po: PO:0000043
+    definition: A shoot-borne nodal root (PO:0003005) formed at a stem base (PO:0008039).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000043
+      quote: 'PO:0000043 crown root. Definition: A shoot-borne nodal root (PO:0003005) formed at a stem base (PO:0008039).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  prop_root:
+    part_of: root_system
+    po: PO:0000044
+    definition: A shoot-borne nodal root (PO:0003005) formed at a stem node (PO:0020141) above the ground and growing directly
+      into the soil.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000044
+      quote: 'PO:0000044 prop root. Definition: A shoot-borne nodal root (PO:0003005) formed at a stem node (PO:0020141) above
+        the ground and growing directly into the soil.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  seminal_root:
+    part_of: root_system
+    po: PO:0000046
+    definition: An embryo root (PO:0000045) formed within the scutellar node (PO:0004708) of the plant embryo (PO:0009009)
+      in some monocotyledonous plants.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000046
+      quote: 'PO:0000046 seminal root. Definition: An embryo root (PO:0000045) formed within the scutellar node (PO:0004708)
+        of the plant embryo (PO:0009009) in some monocotyledonous plants.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bud:
+    part_of: plant
+    po: PO:0000055
+    definition: An undeveloped shoot system (PO:0009006).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000055
+      quote: 'PO:0000055 bud. Definition: An undeveloped shoot system (PO:0009006).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  flower_bud:
+    part_of: plant
+    po: PO:0000056
+    definition: A bud that develops into a flower.
+    synonyms:
+    - floral bud
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000056
+      quote: 'PO:0000056 flower bud. Definition: A bud that develops into a flower.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  inflorescence_bud:
+    part_of: plant
+    po: PO:0000057
+    definition: A bud that develops into an inflorescence.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000057
+      quote: 'PO:0000057 inflorescence bud. Definition: A bud that develops into an inflorescence.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  vegetative_bud:
+    part_of: plant
+    po: PO:0000058
+    definition: A bud (PO:0000055) that develops into a vegetative shoot system (PO:0025607).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000058
+      quote: 'PO:0000058 vegetative bud. Definition: A bud (PO:0000055) that develops into a vegetative shoot system (PO:0025607).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  proteoid_root:
+    part_of: root_system
+    po: PO:0000067
+    definition: A root (PO:0009005) that forms one or more clusters of closely spaced lateral roots (PO:0020121) of limited
+      growth along its length.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0000067
+      quote: 'PO:0000067 proteoid root. Definition: A root (PO:0009005) that forms one or more clusters of closely spaced
+        lateral roots (PO:0020121) of limited growth along its length.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_borne_nodal_root:
+    part_of: root_system
+    po: PO:0003005
+    definition: A shoot-borne root (PO:0000042) that forms at a shoot axis node (PO:0005004).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0003005
+      quote: 'PO:0003005 shoot-borne nodal root. Definition: A shoot-borne root (PO:0000042) that forms at a shoot axis node
+        (PO:0005004).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  root_nodule:
+    part_of: root
+    po: PO:0003023
+    definition: A cardinal organ part (PO:0025001) that is an outgrowth of a root (PO:0009005) and is inhabited by nitrogen-fixing
+      bacteria.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0003023
+      quote: 'PO:0003023 root nodule. Definition: A cardinal organ part (PO:0025001) that is an outgrowth of a root (PO:0009005)
+        and is inhabited by nitrogen-fixing bacteria.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stolon:
+    part_of: shoot_system
+    po: PO:0003024
+    definition: A branch (PO:0025073) that is prostrate or trailing, and produces  adventitious nodal roots (PO:0003005) and
+      sometimes erect shoots.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0003024
+      quote: 'PO:0003024 stolon. Definition: A branch (PO:0025073) that is prostrate or trailing, and produces  adventitious
+        nodal roots (PO:0003005) and sometimes erect shoots.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  infructescence_fruit_pedicel:
+    part_of: infructescence
+    po: PO:0004536
+    definition: A fruit pedicel (PO:0030114) that bears a fruit (PO:0009001) in an infructescence (PO:0006342).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004536
+      quote: 'PO:0004536 infructescence fruit pedicel. Definition: A fruit pedicel (PO:0030114) that bears a fruit (PO:0009001)
+        in an infructescence (PO:0006342).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  indeterminate_nodule:
+    part_of: root
+    po: PO:0004538
+    definition: A root nodule characterized by a persistent meristem, presence of vascular transfer cells, and cell division
+      in the inner cortex with non-dividing infected cells and bacteria.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004538
+      quote: 'PO:0004538 indeterminate nodule. Definition: A root nodule characterized by a persistent meristem, presence
+        of vascular transfer cells, and cell division in the inner cortex with non-dividing infected cells and bacteria.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  determinate_nodule:
+    part_of: root
+    po: PO:0004539
+    definition: A root nodule characterized by a dividing infected cells and bacteria, vascular transfer cells absent and
+      cell division is in the outer cortex.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004539
+      quote: 'PO:0004539 determinate nodule. Definition: A root nodule characterized by a dividing infected cells and bacteria,
+        vascular transfer cells absent and cell division is in the outer cortex.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rhizome:
+    part_of: shoot_system
+    po: PO:0004542
+    definition: A swollen shoot axis (PO:0025029) that grows horizontally at or below the substrate surface and produces shoots
+      above and roots or rhizoids below.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004542
+      quote: 'PO:0004542 rhizome. Definition: A swollen shoot axis (PO:0025029) that grows horizontally at or below the substrate
+        surface and produces shoots above and roots or rhizoids below.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_axis_tuber:
+    part_of: shoot_system
+    po: PO:0004543
+    definition: A shoot axis (PO:0025029) that develops from a branch (PO:0025073) and is radially enlarged for storage.
+    synonyms:
+    - shoot axis branch tuber
+    - tuber branch
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004543
+      quote: 'PO:0004543 shoot axis tuber. Definition: A shoot axis (PO:0025029) that develops from a branch (PO:0025073)
+        and is radially enlarged for storage.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  root_borne_shoot_system:
+    part_of: plant
+    po: PO:0004544
+    definition: A shoot system that is initiated from a root.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004544
+      quote: 'PO:0004544 root-borne shoot system. Definition: A shoot system that is initiated from a root.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_borne_shoot_system:
+    part_of: plant
+    po: PO:0004545
+    definition: A shoot system that is initiated from a shoot.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004545
+      quote: 'PO:0004545 shoot-borne shoot system. Definition: A shoot system that is initiated from a shoot.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  epicormic_shoot_system:
+    part_of: plant
+    po: PO:0004546
+    definition: A shoot-borne shoot system (PO:0004546) developing from a stem (PO:0009047).
+    synonyms:
+    - stem sucker
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004546
+      quote: 'PO:0004546 epicormic shoot system. Definition: A shoot-borne shoot system (PO:0004546) developing from a stem
+        (PO:0009047).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  subterranean_shoot_axis_tuber:
+    part_of: shoot_system
+    po: PO:0004547
+    definition: A shoot axis tuber (PO:0004543) that develops below ground.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004547
+      quote: 'PO:0004547 subterranean shoot axis tuber. Definition: A shoot axis tuber (PO:0004543) that develops below ground.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  aerial_tuber:
+    part_of: shoot_system
+    po: PO:0004548
+    definition: A shoot axis tuber (PO:0004543) that develops above ground.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004548
+      quote: 'PO:0004548 aerial tuber. Definition: A shoot axis tuber (PO:0004543) that develops above ground.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  short_shoot:
+    part_of: plant
+    po: PO:0004701
+    definition: Shoot system in which the internodes elongate little or at all, bearing reproductive structures and/or leaves.
+    synonyms:
+    - short-shoot
+    - spur
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004701
+      quote: 'PO:0004701 short shoot. Definition: Shoot system in which the internodes elongate little or at all, bearing
+        reproductive structures and/or leaves.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  long_shoot:
+    part_of: plant
+    po: PO:0004702
+    definition: Shoot system in which all or most of the internodes elongate.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004702
+      quote: 'PO:0004702 long shoot. Definition: Shoot system in which all or most of the internodes elongate.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  axillary_bud:
+    part_of: plant
+    po: PO:0004709
+    definition: A bud (PO:0000055) that develops from an axillary bud meristem (PO:0000232).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004709
+      quote: 'PO:0004709 axillary bud. Definition: A bud (PO:0000055) that develops from an axillary bud meristem (PO:0000232).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  axillary_flower_bud:
+    part_of: plant
+    po: PO:0004710
+    definition: An axillary bud that develops into a flower.
+    synonyms:
+    - axillary floral bud
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004710
+      quote: 'PO:0004710 axillary flower bud. Definition: An axillary bud that develops into a flower.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  axillary_inflorescence_bud:
+    part_of: plant
+    po: PO:0004711
+    definition: An axillary reproductive bud that develops into an inflorescence.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004711
+      quote: 'PO:0004711 axillary inflorescence bud. Definition: An axillary reproductive bud that develops into an inflorescence.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  axillary_vegetative_bud:
+    part_of: plant
+    po: PO:0004712
+    definition: An axillary bud (PO:0004712) that develops into a shoot system (PO:0009006) that has as organ parts only vegetative
+      organs.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004712
+      quote: 'PO:0004712 axillary vegetative bud. Definition: An axillary bud (PO:0004712) that develops into a shoot system
+        (PO:0009006) that has as organ parts only vegetative organs.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  terminal_bud:
+    part_of: plant
+    po: PO:0004713
+    definition: A bud that develops from a shoot apical meristem.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004713
+      quote: 'PO:0004713 terminal bud. Definition: A bud that develops from a shoot apical meristem.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  terminal_flower_bud:
+    part_of: plant
+    po: PO:0004714
+    definition: A terminal bud that develops into a flower.
+    synonyms:
+    - terminal floral bud
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004714
+      quote: 'PO:0004714 terminal flower bud. Definition: A terminal bud that develops into a flower.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  terminal_inflorescence_bud:
+    part_of: plant
+    po: PO:0004715
+    definition: A terminal reproductive bud develops into an inflorescence.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004715
+      quote: 'PO:0004715 terminal inflorescence bud. Definition: A terminal reproductive bud develops into an inflorescence.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  terminal_vegetative_bud:
+    part_of: plant
+    po: PO:0004716
+    definition: A terminal bud (PO:0004713) that develops into a shoot system (PO:0009006) that has as organ parts only vegetative
+      organs.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004716
+      quote: 'PO:0004716 terminal vegetative bud. Definition: A terminal bud (PO:0004713) that develops into a shoot system
+        (PO:0009006) that has as organ parts only vegetative organs.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  hypocotyl_root_junction:
+    part_of: plant
+    po: PO:0004724
+    definition: A cardinal organ part (PO:0025001) that is the part of a plant axis (PO:0025004) where a radicle (PO:0020031)
+      joins a hypocotyl (PO:0020100).
+    synonyms:
+    - embryo axis transition zone
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0004724
+      quote: 'PO:0004724 hypocotyl-root junction. Definition: A cardinal organ part (PO:0025001) that is the part of a plant
+        axis (PO:0025004) where a radicle (PO:0020031) joins a hypocotyl (PO:0020100).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cauline_axillary_shoot:
+    part_of: plant
+    po: PO:0005002
+    definition: An axillary branch that forms from a leaf above the very base of the shoot.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0005002
+      quote: 'PO:0005002 cauline axillary shoot. Definition: An axillary branch that forms from a leaf above the very base
+        of the shoot.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_axis_internode:
+    part_of: shoot_axis
+    po: PO:0005005
+    definition: A cardinal organ part (PO:0025001) of a shoot axis (PO:0025029) that is between two shoot axis nodes (PO:0005004).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0005005
+      quote: 'PO:0005005 shoot axis internode. Definition: A cardinal organ part (PO:0025001) of a shoot axis (PO:0025029)
+        that is between two shoot axis nodes (PO:0005004).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  caryopsis_hull:
+    part_of: infructescence
+    po: PO:0006000
+    definition: A collective phyllome structure that encloses a fruit of the Poaceae (caryopsis) and develops from a dried
+      lemma and palea.
+    synonyms:
+    - Poaceae hull
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006000
+      quote: 'PO:0006000 caryopsis hull. Definition: A collective phyllome structure that encloses a fruit of the Poaceae
+        (caryopsis) and develops from a dried lemma and palea.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  lower_glume:
+    part_of: spikelet
+    po: PO:0006002
+    definition: A glume that is the proximal/basal of the two glumes subtending a pair of florets.
+    synonyms:
+    - first glume
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006002
+      quote: 'PO:0006002 lower glume. Definition: A glume that is the proximal/basal of the two glumes subtending a pair of
+        florets.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  scale_leaf:
+    part_of: shoot_system
+    po: PO:0006003
+    definition: A phyllome that is reduced in size relative to a vascular leaf on the same plant and is often associated with
+      a perennating or dormant bud or a vegetatively propagating organ such as a rhizome.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006003
+      quote: 'PO:0006003 scale leaf. Definition: A phyllome that is reduced in size relative to a vascular leaf on the same
+        plant and is often associated with a perennating or dormant bud or a vegetatively propagating organ such as a rhizome.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  upper_glume:
+    part_of: spikelet
+    po: PO:0006004
+    definition: A glume that is the apical/distal of the two glumes subtending a pair of florets.
+    synonyms:
+    - second glume
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006004
+      quote: 'PO:0006004 upper glume. Definition: A glume that is the apical/distal of the two glumes subtending a pair of
+        florets.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  lemma_awn:
+    part_of: lemma
+    po: PO:0006032
+    definition: An awn that is part of a lemma.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006032
+      quote: 'PO:0006032 lemma awn. Definition: An awn that is part of a lemma.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  palea_apiculus:
+    part_of: palea
+    po: PO:0006033
+    definition: A cardinal organ part (PO:0025001) which is a short, abrupt, flexible point at the apex of the palea (PO:0009038).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006033
+      quote: 'PO:0006033 palea apiculus. Definition: A cardinal organ part (PO:0025001) which is a short, abrupt, flexible
+        point at the apex of the palea (PO:0009038).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tassel_spikelet:
+    part_of: tassel_inflorescence
+    po: PO:0006309
+    definition: A spikelet (PO:0009051) that is part of the tassel inflorescence (PO:0020126) and bears tassel florets (PO:0006310)
+      at maturity.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006309
+      quote: 'PO:0006309 tassel spikelet. Definition: A spikelet (PO:0009051) that is part of the tassel inflorescence (PO:0020126)
+        and bears tassel florets (PO:0006310) at maturity.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tassel_floret:
+    part_of: tassel_spikelet
+    po: PO:0006310
+    definition: A small staminate flower (PO:0025600) that is part of a tassel spikelet (PO:0006309).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006310
+      quote: 'PO:0006310 tassel floret. Definition: A small staminate flower (PO:0025600) that is part of a tassel spikelet
+        (PO:0006309).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tassel_sessile_spikelet:
+    part_of: tassel_inflorescence
+    po: PO:0006311
+    definition: A tassel spikelet (PO:0006309) which is the ultimate, sessile, higher order inflorescence axis (PO:0009081)
+      of the maize tassel inflorescence (PO:0020126).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006311
+      quote: 'PO:0006311 tassel sessile spikelet. Definition: A tassel spikelet (PO:0006309) which is the ultimate, sessile,
+        higher order inflorescence axis (PO:0009081) of the maize tassel inflorescence (PO:0020126).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tassel_pedicellate_spikelet:
+    part_of: tassel_inflorescence
+    po: PO:0006312
+    definition: A tassel spikelet (PO:0006309) which is the ultimate, pedicellate, higher order inflorescence axis (PO:0009081)
+      of the maize tassel inflorescence (PO:0020126).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006312
+      quote: 'PO:0006312 tassel pedicellate spikelet. Definition: A tassel spikelet (PO:0006309) which is the ultimate, pedicellate,
+        higher order inflorescence axis (PO:0009081) of the maize tassel inflorescence (PO:0020126).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  spikelet_pedicel:
+    part_of: spikelet
+    po: PO:0006319
+    definition: Inflorescence branch that terminates in a spikelet.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006319
+      quote: 'PO:0006319 spikelet pedicel. Definition: Inflorescence branch that terminates in a spikelet.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_spikelet:
+    part_of: ear_inflorescence
+    po: PO:0006320
+    definition: A spikelet (PO:0009051) that is part of the ear inflorescence (PO:0020136) and bears a single ear floret (PO:0006354)
+      at maturity.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006320
+      quote: 'PO:0006320 ear spikelet. Definition: A spikelet (PO:0009051) that is part of the ear inflorescence (PO:0020136)
+        and bears a single ear floret (PO:0006354) at maturity.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  second_order_inflorescence_axis:
+    part_of: inflorescence
+    po: PO:0006321
+    definition: A higher order inflorescence axis (PO:0009081) that develops from an inflorescence axillary meristem (PO:0009105)
+      of a first order inflorescence axis (PO:0025104).
+    synonyms:
+    - first order inflorescence branch
+    - first order paraclade
+    - primary inflorescence branch
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006321
+      quote: 'PO:0006321 second order inflorescence axis. Definition: A higher order inflorescence axis (PO:0009081) that
+        develops from an inflorescence axillary meristem (PO:0009105) of a first order inflorescence axis (PO:0025104).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tassel_inflorescence_branch:
+    part_of: tassel_inflorescence
+    po: PO:0006323
+    definition: An inflorescence branch (PO:0009081) arising on a first order tassel inflorescence axis (PO:0006324) or from
+      a higher order inflorescence branch (PO:0009081) that is part of a tassel inflorescence (PO:0020126).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006323
+      quote: 'PO:0006323 tassel inflorescence branch. Definition: An inflorescence branch (PO:0009081) arising on a first
+        order tassel inflorescence axis (PO:0006324) or from a higher order inflorescence branch (PO:0009081) that is part
+        of a tassel inflorescence (PO:0020126).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  first_order_tassel_inflorescence_axis:
+    part_of: tassel_inflorescence
+    po: PO:0006324
+    definition: A first order inflorescence axis (PO:0025104) that is the primary axis of a tassel inflorescence (PO:0020126).
+    synonyms:
+    - central axis of tassel inflorescence
+    - tassel rachis
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006324
+      quote: 'PO:0006324 first order tassel inflorescence axis. Definition: A first order inflorescence axis (PO:0025104)
+        that is the primary axis of a tassel inflorescence (PO:0020126).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  inflorescence_axis_node:
+    part_of: inflorescence_axis
+    po: PO:0006325
+    definition: A shoot axis node (PO:0005004) that is part of an inflorescence axis (PO:0020122).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006325
+      quote: 'PO:0006325 inflorescence axis node. Definition: A shoot axis node (PO:0005004) that is part of an inflorescence
+        axis (PO:0020122).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  inflorescence_axis_internode:
+    part_of: inflorescence_axis
+    po: PO:0006326
+    definition: A shoot axis internode (PO:0005005) that is part of an inflorescence axis (PO:0020122).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006326
+      quote: 'PO:0006326 inflorescence axis internode. Definition: A shoot axis internode (PO:0005005) that is part of an
+        inflorescence axis (PO:0020122).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  gynophore:
+    part_of: shoot_system
+    po: PO:0006330
+    definition: A shoot axis (PO:0025029) that is an elongation of the floral axis that supports the carpel (PO:0009030).
+    synonyms:
+    - hypogynium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006330
+      quote: 'PO:0006330 gynophore. Definition: A shoot axis (PO:0025029) that is an elongation of the floral axis that supports
+        the carpel (PO:0009030).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  juvenile_vascular_leaf:
+    part_of: shoot_system
+    po: PO:0006339
+    definition: A vascular leaf that is distinct from adult leaves, being characterized by particular anatomical traits namely,
+      wax and trichome distribution, presence or absence of epidermal cell types, cell wall shape and biochemistry.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006339
+      quote: 'PO:0006339 juvenile vascular leaf. Definition: A vascular leaf that is distinct from adult leaves, being characterized
+        by particular anatomical traits namely, wax and trichome distribution, presence or absence of epidermal cell types,
+        cell wall shape and biochemistry.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  adult_vascular_leaf:
+    part_of: shoot_system
+    po: PO:0006340
+    definition: A vascular leaf characterized by particular anatomical traits namely, wax and trichome distribution, presence
+      or absence of epidermal cell types, cell wall shape and biochemistry.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006340
+      quote: 'PO:0006340 adult vascular leaf. Definition: A vascular leaf characterized by particular anatomical traits namely,
+        wax and trichome distribution, presence or absence of epidermal cell types, cell wall shape and biochemistry.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  primary_shoot_system:
+    part_of: plant
+    po: PO:0006341
+    definition: A shoot system (PO:0009006) that develops from an embryo shoot apical meristem (PO:0006362).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006341
+      quote: 'PO:0006341 primary shoot system. Definition: A shoot system (PO:0009006) that develops from an embryo shoot
+        apical meristem (PO:0006362).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  infructescence:
+    part_of: plant
+    po: PO:0006342
+    definition: A reproductive shoot system (PO:0025082) that develops from an inflorescence (PO:0009049) and has as parts
+      each infructescence axis (PO:0025242) and all of the fruits (PO:0009001) borne by those axes.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006342
+      quote: 'PO:0006342 infructescence. Definition: A reproductive shoot system (PO:0025082) that develops from an inflorescence
+        (PO:0009049) and has as parts each infructescence axis (PO:0025242) and all of the fruits (PO:0009001) borne by those
+        axes.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  axillary_shoot_system:
+    part_of: plant
+    po: PO:0006343
+    definition: A shoot-borne shoot system (PO:0004545) that develops from an axillary bud (PO:0004709).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006343
+      quote: 'PO:0006343 axillary shoot system. Definition: A shoot-borne shoot system (PO:0004545) that develops from an
+        axillary bud (PO:0004709).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_pedicellate_spikelet:
+    part_of: ear_inflorescence
+    po: PO:0006348
+    definition: An ear spikelet (PO:0006320) which is the ultimate, pedicellate, higher order inflorescence axis (PO:0009081)
+      of the maize ear inflorescence (PO:0020136).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006348
+      quote: 'PO:0006348 ear pedicellate spikelet. Definition: An ear spikelet (PO:0006320) which is the ultimate, pedicellate,
+        higher order inflorescence axis (PO:0009081) of the maize ear inflorescence (PO:0020136).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_sessile_spikelet:
+    part_of: ear_inflorescence
+    po: PO:0006349
+    definition: An ear spikelet (PO:0006320) which is the ultimate, sessile, higher order inflorescence axis (PO:0009081)
+      of the maize ear inflorescence (PO:0020136).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006349
+      quote: 'PO:0006349 ear sessile spikelet. Definition: An ear spikelet (PO:0006320) which is the ultimate, sessile, higher
+        order inflorescence axis (PO:0009081) of the maize ear inflorescence (PO:0020136).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_floret:
+    part_of: ear_spikelet
+    po: PO:0006354
+    definition: A small, pistillate flower (PO:0025599) that is part of a ear spikelet (PO:0006320).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006354
+      quote: 'PO:0006354 ear floret. Definition: A small, pistillate flower (PO:0025599) that is part of a ear spikelet (PO:0006320).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tassel_spikelet_rachilla:
+    part_of: tassel_spikelet
+    po: PO:0006379
+    definition: The axis of the tassel spikelet, above the glumes.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006379
+      quote: 'PO:0006379 tassel spikelet rachilla. Definition: The axis of the tassel spikelet, above the glumes.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_spikelet_rachilla:
+    part_of: ear_spikelet
+    po: PO:0006380
+    definition: The axis of the ear spikelet, above the glumes.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006380
+      quote: 'PO:0006380 ear spikelet rachilla. Definition: The axis of the ear spikelet, above the glumes.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tassel_peduncle:
+    part_of: tassel_inflorescence
+    po: PO:0006417
+    definition: A peduncle of a maize tassel, below the lowest tassel node.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006417
+      quote: 'PO:0006417 tassel peduncle. Definition: A peduncle of a maize tassel, below the lowest tassel node.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_peduncle:
+    part_of: ear_inflorescence
+    po: PO:0006418
+    definition: A peduncle of a maize ear, below the lowest ear node.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006418
+      quote: 'PO:0006418 ear peduncle. Definition: A peduncle of a maize ear, below the lowest ear node.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  silk:
+    part_of: plant
+    po: PO:0006488
+    definition: A collective organ part structure (PO:0025269) that has as parts an elongated stigma (PO:0009073) with stigma
+      papilla (GO:0090397), and an elongated style (PO:0009074).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006488
+      quote: 'PO:0006488 silk. Definition: A collective organ part structure (PO:0025269) that has as parts an elongated stigma
+        (PO:0009073) with stigma papilla (GO:0090397), and an elongated style (PO:0009074).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  first_order_ear_inflorescence_axis:
+    part_of: ear_inflorescence
+    po: PO:0006505
+    definition: A first order inflorescence axis (PO:0025104) that is the primary axis of an ear inflorescence (PO:0020136).
+    synonyms:
+    - central axis of ear inflorescence
+    - ear inflorescence rachis
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0006505
+      quote: 'PO:0006505 first order ear inflorescence axis. Definition: A first order inflorescence axis (PO:0025104) that
+        is the primary axis of an ear inflorescence (PO:0020136).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_sheath_pulvinus:
+    part_of: leaf_sheath
+    po: PO:0008017
+    definition: A more or less abrupt swelling, especially at the apex or base of a leaf sheath.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0008017
+      quote: 'PO:0008017 leaf sheath pulvinus. Definition: A more or less abrupt swelling, especially at the apex or base
+        of a leaf sheath.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  transition_vascular_leaf:
+    part_of: shoot_system
+    po: PO:0008018
+    definition: A vascular leaf that is part of an heteroblastic series, and is characterized by anatomical features that
+      are intermediate between juvenile and adult leaves.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0008018
+      quote: 'PO:0008018 transition vascular leaf. Definition: A vascular leaf that is part of an heteroblastic series, and
+        is characterized by anatomical features that are intermediate between juvenile and adult leaves.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_lamina_base:
+    part_of: leaf_lamina
+    po: PO:0008019
+    definition: The region of the leaf lamina proximal to the stem and usually connected to it by means of a petiole.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0008019
+      quote: 'PO:0008019 leaf lamina base. Definition: The region of the leaf lamina proximal to the stem and usually connected
+        to it by means of a petiole.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stem_base:
+    part_of: stem
+    po: PO:0008039
+    definition: The basal part of stem.
+    synonyms:
+    - gametophore stem base
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0008039
+      quote: 'PO:0008039 stem base. Definition: The basal part of stem.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pulvinus:
+    part_of: shoot_system
+    po: PO:0009000
+    definition: A cardinal organ part (PO:0025001) at the apex or base of a petiole, petiolule, leaf sheath, or branch that
+      is differentiated from the remaining organ parts by its enlarged cross section.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009000
+      quote: 'PO:0009000 pulvinus. Definition: A cardinal organ part (PO:0025001) at the apex or base of a petiole, petiolule,
+        leaf sheath, or branch that is differentiated from the remaining organ parts by its enlarged cross section.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  root:
+    part_of: root_system
+    po: PO:0009005
+    definition: A plant axis (PO:0025004) that lacks shoot axis nodes (PO:0005004) and usually grows indeterminately.
+    synonyms:
+    - radix
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009005
+      quote: 'PO:0009005 root. Definition: A plant axis (PO:0025004) that lacks shoot axis nodes (PO:0005004) and usually
+        grows indeterminately.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_system:
+    part_of: plant
+    po: PO:0009006
+    definition: A collective plant organ structure (PO:0025007) that produces shoot-borne portions of meristem tissue (PO:0009013)
+      and the plant structures (PO:0009011) that arise from them.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009006
+      quote: 'PO:0009006 shoot system. Definition: A collective plant organ structure (PO:0025007) that produces shoot-borne
+        portions of meristem tissue (PO:0009013) and the plant structures (PO:0009011) that arise from them.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  seed:
+    part_of: plant
+    po: PO:0009010
+    definition: A multi-tissue plant structure (PO:0025496) that develops from a plant ovule (PO:0020003) and has as parts
+      a plant embryo (PO:0009009) enclosed in a seed coat (PO:0009088).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009010
+      quote: 'PO:0009010 seed. Definition: A multi-tissue plant structure (PO:0025496) that develops from a plant ovule (PO:0020003)
+        and has as parts a plant embryo (PO:0009009) enclosed in a seed coat (PO:0009088).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  inflorescence_branch_pulvinus:
+    part_of: shoot_system
+    po: PO:0009017
+    definition: A pulvinus (PO:0009000) of an inflorescence branch (PO:0009081).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009017
+      quote: 'PO:0009017 inflorescence branch pulvinus. Definition: A pulvinus (PO:0009000) of an inflorescence branch (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  vascular_leaf:
+    part_of: shoot_system
+    po: PO:0009025
+    definition: A leaf (PO:0025034) in a vascular plant.
+    synonyms:
+    - foliage leaf
+    - leaf, vascular
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009025
+      quote: 'PO:0009025 vascular leaf. Definition: A leaf (PO:0025034) in a vascular plant.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stamen:
+    part_of: androecium
+    po: PO:0009029
+    definition: A microsporophyll bearing one or more microsporangia.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009029
+      quote: 'PO:0009029 stamen. Definition: A microsporophyll bearing one or more microsporangia.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  carpel:
+    part_of: gynoecium
+    po: PO:0009030
+    definition: A megasporophyll, almost always at the center of a flower, its margins more or less fused together or with
+      other carpels to enclose the ovule(s).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009030
+      quote: 'PO:0009030 carpel. Definition: A megasporophyll, almost always at the center of a flower, its margins more or
+        less fused together or with other carpels to enclose the ovule(s).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  sepal:
+    part_of: calyx
+    po: PO:0009031
+    definition: A phyllome (PO:0006001) that is usually green, and is part of the calyx (PO:0009060).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009031
+      quote: 'PO:0009031 sepal. Definition: A phyllome (PO:0006001) that is usually green, and is part of the calyx (PO:0009060).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  petal:
+    part_of: corolla
+    po: PO:0009032
+    definition: A phyllome (PO:0006001) that is part of the corolla (PO:0009059), and is usually colored (not green).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009032
+      quote: 'PO:0009032 petal. Definition: A phyllome (PO:0006001) that is part of the corolla (PO:0009059), and is usually
+        colored (not green).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tepal:
+    part_of: shoot_system
+    po: PO:0009033
+    definition: A phyllome (PO:0006001) that is part of a perianth (PO:0009058) where it is not possible to distinguish between
+      the petals (PO:0009032) and sepals (PO:0009031).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009033
+      quote: 'PO:0009033 tepal. Definition: A phyllome (PO:0006001) that is part of a perianth (PO:0009058) where it is not
+        possible to distinguish between the petals (PO:0009032) and sepals (PO:0009031).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  flower_bract:
+    part_of: shoot_system
+    po: PO:0009034
+    definition: A bract (PO:0009055) that subtends a perianth (PO:0009058) that is part of a flower (PO:0009046).
+    synonyms:
+    - floral bract
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009034
+      quote: 'PO:0009034 flower bract. Definition: A bract (PO:0009055) that subtends a perianth (PO:0009058) that is part
+        of a flower (PO:0009046).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  lodicule:
+    part_of: floret
+    po: PO:0009036
+    definition: A phyllome that is part of a grass floret and is one of two or three tiny scales or flaps of tissue outside
+      the stamens.
+    synonyms:
+    - lodiculus
+    - squamella
+    - squamule
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009036
+      quote: 'PO:0009036 lodicule. Definition: A phyllome that is part of a grass floret and is one of two or three tiny scales
+        or flaps of tissue outside the stamens.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  lemma:
+    part_of: floret
+    po: PO:0009037
+    definition: The lower, usually larger, of the pair of flower bracts (PO:0009034) enclosing a (PO:0009082) spikelet floret.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009037
+      quote: 'PO:0009037 lemma. Definition: The lower, usually larger, of the pair of flower bracts (PO:0009034) enclosing
+        a (PO:0009082) spikelet floret.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  palea:
+    part_of: floret
+    po: PO:0009038
+    definition: The upper (distal), usually smaller, of the pair of flower bracts (PO:0009034) enclosing a (PO:0009082) spikelet
+      floret.
+    synonyms:
+    - palea of lower floret of sessile spikelet of ear
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009038
+      quote: 'PO:0009038 palea. Definition: The upper (distal), usually smaller, of the pair of flower bracts (PO:0009034)
+        enclosing a (PO:0009082) spikelet floret.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  glume:
+    part_of: spikelet
+    po: PO:0009039
+    definition: One of a pair of inflorescence bracts that is part of a spikelet and subtends the two florets.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009039
+      quote: 'PO:0009039 glume. Definition: One of a pair of inflorescence bracts that is part of a spikelet and subtends
+        the two florets.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  sterile_lemma:
+    part_of: floret
+    po: PO:0009040
+    definition: A flower bract in the position of a lemma, but not enclosing floral organs.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009040
+      quote: 'PO:0009040 sterile lemma. Definition: A flower bract in the position of a lemma, but not enclosing floral organs.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fertile_lemma:
+    part_of: floret
+    po: PO:0009041
+    definition: A lemma that encloses a functional flower, with androecium, gynoecium or both.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009041
+      quote: 'PO:0009041 fertile lemma. Definition: A lemma that encloses a functional flower, with androecium, gynoecium
+        or both.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  prophyll:
+    part_of: shoot_system
+    po: PO:0009042
+    definition: A phyllome that is the first organ or one of the first two organs formed at the base of an axillary shoot,
+      often smaller and/or in a distinctively different position from leaves formed subsequently.
+    synonyms:
+    - prophyllum
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009042
+      quote: 'PO:0009042 prophyll. Definition: A phyllome that is the first organ or one of the first two organs formed at
+        the base of an axillary shoot, often smaller and/or in a distinctively different position from leaves formed subsequently.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bracteole:
+    part_of: pedicel
+    po: PO:0009043
+    definition: A prophyll (PO:0009042) which is borne singly or in pairs on a pedicel (PO:0030112).
+    synonyms:
+    - bractlet
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009043
+      quote: 'PO:0009043 bracteole. Definition: A prophyll (PO:0009042) which is borne singly or in pairs on a pedicel (PO:0030112).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  perigynium:
+    part_of: shoot_system
+    po: PO:0009044
+    definition: Sac-like bract subtending the pistillate flower, as in <i>Carex</i>.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009044
+      quote: 'PO:0009044 perigynium. Definition: Sac-like bract subtending the pistillate flower, as in <i>Carex</i>.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  involucral_bract:
+    part_of: involucre
+    po: PO:0009045
+    definition: An inflorescence bract (PO:0009054) of an involucre (PO:0009100).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009045
+      quote: 'PO:0009045 involucral bract. Definition: An inflorescence bract (PO:0009054) of an involucre (PO:0009100).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  flower:
+    part_of: plant
+    po: PO:0009046
+    definition: A determinate reproductive shoot system (PO:0025082) that has as part at least one carpel (PO:0009030) or
+      at least one stamen (PO:0009029) and does not contain any other determinate shoot system (PO:0009006) as a part.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009046
+      quote: 'PO:0009046 flower. Definition: A determinate reproductive shoot system (PO:0025082) that has as part at least
+        one carpel (PO:0009030) or at least one stamen (PO:0009029) and does not contain any other determinate shoot system
+        (PO:0009006) as a part.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  inflorescence_flower_pedicel:
+    part_of: inflorescence
+    po: PO:0009052
+    definition: A flower pedicel (PO:0030113) that bears a flower (PO:0009046) in an inflorescence (PO:0009049).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009052
+      quote: 'PO:0009052 inflorescence flower pedicel. Definition: A flower pedicel (PO:0030113) that bears a flower (PO:0009046)
+        in an inflorescence (PO:0009049).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  inflorescence_bract:
+    part_of: inflorescence
+    po: PO:0009054
+    definition: A bract (PO:0009055) subtending a branch of the inflorescence (PO:0009049) or borne on the inflorescence axis
+      (PO:0020122) below any branch (PO:0025073) or flower (PO:0009046).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009054
+      quote: 'PO:0009054 inflorescence bract. Definition: A bract (PO:0009055) subtending a branch of the inflorescence (PO:0009049)
+        or borne on the inflorescence axis (PO:0020122) below any branch (PO:0025073) or flower (PO:0009046).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bract:
+    part_of: shoot_system
+    po: PO:0009055
+    definition: A phyllome that subtends a reproductive structure.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009055
+      quote: 'PO:0009055 bract. Definition: A phyllome that subtends a reproductive structure.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  perianth:
+    part_of: flower
+    po: PO:0009058
+    definition: A collective phyllome structure (PO:0025023) that includes as parts the corolla (PO:0009059) and/or the calyx
+      (PO:0009060); or one or more tepals (PO:0009033).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009058
+      quote: 'PO:0009058 perianth. Definition: A collective phyllome structure (PO:0025023) that includes as parts the corolla
+        (PO:0009059) and/or the calyx (PO:0009060); or one or more tepals (PO:0009033).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  corolla:
+    part_of: perianth
+    po: PO:0009059
+    definition: A collective phyllome structure (PO:0025023) that is composed of one or more petals (PO:0009032), comprising
+      the inner whorl of non-reproductive floral organs (PO:0025395) and surrounds the androecium (PO:0009061) and the gynoecium
+      (PO:0009062).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009059
+      quote: 'PO:0009059 corolla. Definition: A collective phyllome structure (PO:0025023) that is composed of one or more
+        petals (PO:0009032), comprising the inner whorl of non-reproductive floral organs (PO:0025395) and surrounds the androecium
+        (PO:0009061) and the gynoecium (PO:0009062).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  calyx:
+    part_of: perianth
+    po: PO:0009060
+    definition: A collective phyllome structure (PO:0025023) that is composed of one or more sepals (PO:0009031), and comprises
+      the outer whorl of non-reproductive floral organs (PO:0025395).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009060
+      quote: 'PO:0009060 calyx. Definition: A collective phyllome structure (PO:0025023) that is composed of one or more sepals
+        (PO:0009031), and comprises the outer whorl of non-reproductive floral organs (PO:0025395).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  androecium:
+    part_of: flower
+    po: PO:0009061
+    definition: A collective phyllome structure (PO:0025023) composed all of the stamens (PO:0009029) in a flower (PO:0009046).
+    synonyms:
+    - androecium of tassel floret
+    - androecium of upper floret of pedicellate spikelet of tassel
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009061
+      quote: 'PO:0009061 androecium. Definition: A collective phyllome structure (PO:0025023) composed all of the stamens
+        (PO:0009029) in a flower (PO:0009046).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  gynoecium:
+    part_of: flower
+    po: PO:0009062
+    definition: A collective phyllome structure (PO:0025023) composed all of the carpels (PO:0009030) in a flower (PO:0009046).
+    synonyms:
+    - gynaecium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009062
+      quote: 'PO:0009062 gynoecium. Definition: A collective phyllome structure (PO:0025023) composed all of the carpels (PO:0009030)
+        in a flower (PO:0009046).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  epicalyx:
+    part_of: flower
+    po: PO:0009063
+    definition: A collective phyllome structure (PO:0025023) composed of two or more phyllomes immediately outside the calyx
+      (PO:0009060).
+    synonyms:
+    - calyculus
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009063
+      quote: 'PO:0009063 epicalyx. Definition: A collective phyllome structure (PO:0025023) composed of two or more phyllomes
+        immediately outside the calyx (PO:0009060).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  receptacle:
+    part_of: plant
+    po: PO:0009064
+    definition: 'A cardinal organ part (PO:0025001) that is the region at the distal end of either a peduncle or a pedicel
+      where the floral appendages (e.g.: sepals, petals, stamens and pistils) are attached.'
+    synonyms:
+    - flower receptacle
+    - torus
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009064
+      quote: 'PO:0009064 receptacle. Definition: A cardinal organ part (PO:0025001) that is the region at the distal end of
+        either a peduncle or a pedicel where the floral appendages (e.g.: sepals, petals, stamens and pistils) are attached.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  hypanthium:
+    part_of: receptacle
+    po: PO:0009065
+    definition: A cup- or tube-shaped cardinal organ part, bearing perianth and stamens on its rim, so these arise above the
+      base, and often above the top, of the ovary.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009065
+      quote: 'PO:0009065 hypanthium. Definition: A cup- or tube-shaped cardinal organ part, bearing perianth and stamens on
+        its rim, so these arise above the base, and often above the top, of the ovary.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  anther:
+    part_of: stamen
+    po: PO:0009066
+    definition: A collective plant organ structure (PO:0025007) that is the pollen-bearing part of a stamen (PO:0009029).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009066
+      quote: 'PO:0009066 anther. Definition: A collective plant organ structure (PO:0025007) that is the pollen-bearing part
+        of a stamen (PO:0009029).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  filament:
+    part_of: stamen
+    po: PO:0009067
+    definition: A stalk  (PO:0025066) that is part of a stamen (PO:0009029).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009067
+      quote: 'PO:0009067 filament. Definition: A stalk  (PO:0025066) that is part of a stamen (PO:0009029).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stigma:
+    part_of: carpel
+    po: PO:0009073
+    definition: A cardinal organ part (PO:0025001), usually apical, that is part of a carpel (PO:0009030) or group of fused
+      carpels on which the pollen (PO:0025281) germinates.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009073
+      quote: 'PO:0009073 stigma. Definition: A cardinal organ part (PO:0025001), usually apical, that is part of a carpel
+        (PO:0009030) or group of fused carpels on which the pollen (PO:0025281) germinates.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  style:
+    part_of: carpel
+    po: PO:0009074
+    definition: A cardinal organ part (PO:0025001) which is an elongated part of a carpel (PO:0009030) or gynoecium (PO:0009062)
+      between the plant ovary (PO:0009072) and the stigma (PO:0009073), and through which the pollen tube (GO:0090406) grows.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009074
+      quote: 'PO:0009074 style. Definition: A cardinal organ part (PO:0025001) which is an elongated part of a carpel (PO:0009030)
+        or gynoecium (PO:0009062) between the plant ovary (PO:0009072) and the stigma (PO:0009073), and through which the
+        pollen tube (GO:0090406) grows.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  staminode:
+    part_of: androecium
+    po: PO:0009077
+    definition: Sterile stamen.
+    synonyms:
+    - staminodium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009077
+      quote: 'PO:0009077 staminode. Definition: Sterile stamen.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pistillode:
+    part_of: flower
+    po: PO:0009078
+    definition: A sterile pistil, often rudimentary.
+    synonyms:
+    - pistillodium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009078
+      quote: 'PO:0009078 pistillode. Definition: A sterile pistil, often rudimentary.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  spikelet_rachilla:
+    part_of: spikelet
+    po: PO:0009080
+    definition: The axis of the spikelet, above the glumes.
+    synonyms:
+    - spikelet rhachilla
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009080
+      quote: 'PO:0009080 spikelet rachilla. Definition: The axis of the spikelet, above the glumes.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  involucre:
+    part_of: inflorescence
+    po: PO:0009100
+    definition: A collective phyllome structure composed of two or more involucral bracts at the base of a cluster of flowers,
+      as found in Asteraceae or Compositae.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009100
+      quote: 'PO:0009100 involucre. Definition: A collective phyllome structure composed of two or more involucral bracts
+        at the base of a cluster of flowers, as found in Asteraceae or Compositae.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  long_lateral_tassel_branch:
+    part_of: tassel_inflorescence
+    po: PO:0009101
+    definition: The long branch that arise from the central spike of tassel in maize.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009101
+      quote: 'PO:0009101 long lateral tassel branch. Definition: The long branch that arise from the central spike of tassel
+        in maize.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  short_tassel_branch:
+    part_of: tassel_inflorescence
+    po: PO:0009102
+    definition: The very short branch that may arise from either or both the long lateral branch and the central spike of
+      tassel in maize.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009102
+      quote: 'PO:0009102 short tassel branch. Definition: The very short branch that may arise from either or both the long
+        lateral branch and the central spike of tassel in maize.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  petiole_pulvinus:
+    part_of: petiole
+    po: PO:0009111
+    definition: Pulvinus of the petiole.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0009111
+      quote: 'PO:0009111 petiole pulvinus. Definition: Pulvinus of the petiole.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cotyledon:
+    part_of: shoot_system
+    po: PO:0020030
+    definition: A vascular leaf (PO:0009025) formed at the first shoot node (PO:0005004) of a plant embryo (PO:0009009) or
+      a seedling (PO:0000003).
+    synonyms:
+    - seed leaf
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020030
+      quote: 'PO:0020030 cotyledon. Definition: A vascular leaf (PO:0009025) formed at the first shoot node (PO:0005004) of
+        a plant embryo (PO:0009009) or a seedling (PO:0000003).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  coleoptile:
+    part_of: plant
+    po: PO:0020033
+    definition: A sheath-like plant organ (PO:0009008) that surrounds the plumule (PO:0020032) of a plant embryo (PO:0009009)
+      or the emerging shoot apex (PO:0000037) of a seedling.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020033
+      quote: 'PO:0020033 coleoptile. Definition: A sheath-like plant organ (PO:0009008) that surrounds the plumule (PO:0020032)
+        of a plant embryo (PO:0009009) or the emerging shoot apex (PO:0000037) of a seedling.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  epicotyl:
+    part_of: stem
+    po: PO:0020035
+    definition: The first stem internode (PO:0020142) above the cotyledonary node (PO:0025321) of a plant embryo (PO:0009009)
+      or a seedling (PO:0000003).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020035
+      quote: 'PO:0020035 epicotyl. Definition: The first stem internode (PO:0020142) above the cotyledonary node (PO:0025321)
+        of a plant embryo (PO:0009009) or a seedling (PO:0000003).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  mesocotyl:
+    part_of: stem
+    po: PO:0020037
+    definition: A stem internode (PO:0020142) that is the part of a plant embryo axis (PO:0019018) or a seedling stem (PO:0009047)
+      above the scutellum (PO:0020110) and below the coleoptile (PO:0020033).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020037
+      quote: 'PO:0020037 mesocotyl. Definition: A stem internode (PO:0020142) that is the part of a plant embryo axis (PO:0019018)
+        or a seedling stem (PO:0009047) above the scutellum (PO:0020110) and below the coleoptile (PO:0020033).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_base:
+    part_of: leaf
+    po: PO:0020040
+    definition: A phyllome base (PO:0025140) that is part of a leaf (PO:0025034).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020040
+      quote: 'PO:0020040 leaf base. Definition: A phyllome base (PO:0025140) that is part of a leaf (PO:0025034).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stipule:
+    part_of: vascular_leaf
+    po: PO:0020041
+    definition: A cardinal organ part that is an appendage at the base of a vascular leaf.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020041
+      quote: 'PO:0020041 stipule. Definition: A cardinal organ part that is an appendage at the base of a vascular leaf.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  simple_leaf:
+    part_of: shoot_system
+    po: PO:0020042
+    definition: A leaf in which the lamina is undivided.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020042
+      quote: 'PO:0020042 simple leaf. Definition: A leaf in which the lamina is undivided.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  compound_leaf:
+    part_of: shoot_system
+    po: PO:0020043
+    definition: A leaf having two or more distinct leaflets that are evident as such from early in development.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020043
+      quote: 'PO:0020043 compound leaf. Definition: A leaf having two or more distinct leaflets that are evident as such from
+        early in development.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pinnate_leaf:
+    part_of: shoot_system
+    po: PO:0020045
+    definition: A once-compound leaf with leaflets borne along a rachis.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020045
+      quote: 'PO:0020045 pinnate leaf. Definition: A once-compound leaf with leaflets borne along a rachis.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  palmate_leaf:
+    part_of: shoot_system
+    po: PO:0020046
+    definition: A once-compound leaf divided into several leaflets which arise at the same point, there being no rachis.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020046
+      quote: 'PO:0020046 palmate leaf. Definition: A once-compound leaf divided into several leaflets which arise at the same
+        point, there being no rachis.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  petiolule:
+    part_of: leaflet
+    po: PO:0020050
+    definition: A stalk (PO:0009025) of a leaflet (PO:0020049).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020050
+      quote: 'PO:0020050 petiolule. Definition: A stalk (PO:0009025) of a leaflet (PO:0020049).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stipel:
+    part_of: leaflet
+    po: PO:0020051
+    definition: Stipule-like appendage(s) at the base of a leaflet (in unifoliolate or simple leaves, found at the top of
+      the petiole).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020051
+      quote: 'PO:0020051 stipel. Definition: Stipule-like appendage(s) at the base of a leaflet (in unifoliolate or simple
+        leaves, found at the top of the petiole).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bud_scale_leaf:
+    part_of: shoot_system
+    po: PO:0020054
+    definition: A scale leaf that surrounds a dormant or perennating bud.
+    synonyms:
+    - bud scale
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020054
+      quote: 'PO:0020054 bud scale leaf. Definition: A scale leaf that surrounds a dormant or perennating bud.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_rachis:
+    part_of: compound_leaf
+    po: PO:0020055
+    definition: A stalk (PO:0025066) that is the main axis of a pinnate or more highly compound leaf, that bears leaflets
+      or divisions of the axis.
+    synonyms:
+    - leaf rhachis
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020055
+      quote: 'PO:0020055 leaf rachis. Definition: A stalk (PO:0025066) that is the main axis of a pinnate or more highly compound
+        leaf, that bears leaflets or divisions of the axis.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  elaiosome:
+    part_of: plant
+    po: PO:0020062
+    definition: A cardinal organ part that is an oil-secreting outgrowth of a seed or fruit.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020062
+      quote: 'PO:0020062 elaiosome. Definition: A cardinal organ part that is an oil-secreting outgrowth of a seed or fruit.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  hypocotyl:
+    part_of: stem
+    po: PO:0020100
+    definition: A stem internode (PO:0020142) below the cotyledonary node (PO:0025321) and transitional to a root (PO:0009005)
+      of a plant embryo (PO:0009009) or a seedling (PO:0000003).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020100
+      quote: 'PO:0020100 hypocotyl. Definition: A stem internode (PO:0020142) below the cotyledonary node (PO:0025321) and
+        transitional to a root (PO:0009005) of a plant embryo (PO:0009009) or a seedling (PO:0000003).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ligule:
+    part_of: vascular_leaf
+    po: PO:0020105
+    definition: A membranous or hairy appendage on the adaxial/upper surface of a leaf, at the junction between sheath and
+      blade, especially in grasses.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020105
+      quote: 'PO:0020105 ligule. Definition: A membranous or hairy appendage on the adaxial/upper surface of a leaf, at the
+        junction between sheath and blade, especially in grasses.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_sheath_auricle:
+    part_of: leaf_sheath
+    po: PO:0020106
+    definition: A cardinal organ part (PO:0025001) that is an ear-shaped outgrowth of the distal part of a leaf sheath (PO:0020104).
+    synonyms:
+    - leaf sheath ear
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020106
+      quote: 'PO:0020106 leaf sheath auricle. Definition: A cardinal organ part (PO:0025001) that is an ear-shaped outgrowth
+        of the distal part of a leaf sheath (PO:0020104).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  lateral_root:
+    part_of: root_system
+    po: PO:0020121
+    definition: A root (PO:0009005) that develops from a lateral root primordium (PO:0000016) that is part of another root
+      on the same plant.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020121
+      quote: 'PO:0020121 lateral root. Definition: A root (PO:0009005) that develops from a lateral root primordium (PO:0000016)
+        that is part of another root on the same plant.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  inflorescence_axis:
+    part_of: inflorescence
+    po: PO:0020122
+    definition: A shoot axis (PO:0025029) that is part of an inflorescence (PO:0009049).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020122
+      quote: 'PO:0020122 inflorescence axis. Definition: A shoot axis (PO:0025029) that is part of an inflorescence (PO:0009049).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tassel_inflorescence:
+    part_of: plant
+    po: PO:0020126
+    definition: A staminate inflorescence (PO:0025601) in Zea species that bears the tassel spikelet (PO:0006309) on a terminal
+      inflorescence axis (PO:0020122).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020126
+      quote: 'PO:0020126 tassel inflorescence. Definition: A staminate inflorescence (PO:0025601) in Zea species that bears
+        the tassel spikelet (PO:0006309) on a terminal inflorescence axis (PO:0020122).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  primary_root:
+    part_of: root_system
+    po: PO:0020127
+    definition: A root (PO:0009005) that develops directly from a seedling radicle (PO:0020127).
+    synonyms:
+    - tap root
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020127
+      quote: 'PO:0020127 primary root. Definition: A root (PO:0009005) that develops directly from a seedling radicle (PO:0020127).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_inflorescence:
+    part_of: plant
+    po: PO:0020136
+    definition: A pistillate inflorescence (PO:0025598) in Zea species that is highly compacted and bears the ear spikelets
+      (PO:0006320) on a lateral inflorescence axis (PO:0020122).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020136
+      quote: 'PO:0020136 ear inflorescence. Definition: A pistillate inflorescence (PO:0025598) in Zea species that is highly
+        compacted and bears the ear spikelets (PO:0006320) on a lateral inflorescence axis (PO:0020122).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_apex:
+    part_of: leaf
+    po: PO:0020137
+    definition: A phyllome apex (PO:0025139) that is part of a leaf (PO:0025034).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020137
+      quote: 'PO:0020137 leaf apex. Definition: A phyllome apex (PO:0025139) that is part of a leaf (PO:0025034).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stem_node:
+    part_of: stem
+    po: PO:0020141
+    definition: A shoot axis node (PO:0005004) that is part of a stem (PO:0009047).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0020141
+      quote: 'PO:0020141 stem node. Definition: A shoot axis node (PO:0005004) that is part of a stem (PO:0009047).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  basal_root:
+    part_of: root_system
+    po: PO:0025002
+    definition: A shoot-borne internode root (PO:0025593) that arises from a part of the hypocotyl (PO:0020100).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025002
+      quote: 'PO:0025002 basal root. Definition: A shoot-borne internode root (PO:0025593) that arises from a part of the
+        hypocotyl (PO:0020100).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tuber_axillary_shoot:
+    part_of: plant
+    po: PO:0025003
+    definition: An axillary shoot that develops from a tuber axillary bud.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025003
+      quote: 'PO:0025003 tuber axillary shoot. Definition: An axillary shoot that develops from a tuber axillary bud.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  branch_node:
+    part_of: branch
+    po: PO:0025024
+    definition: A shoot axis node (PO:0005004) that is part of a branch (PO:0025073).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025024
+      quote: 'PO:0025024 branch node. Definition: A shoot axis node (PO:0005004) that is part of a branch (PO:0025073).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  root_system:
+    part_of: plant
+    po: PO:0025025
+    definition: A collective plant organ structure (PO:0025007) that produces root meristems (PO:0006085), the plant structures
+      (PO:0009011) that arise from them and the parts thereof.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025025
+      quote: 'PO:0025025 root system. Definition: A collective plant organ structure (PO:0025007) that produces root meristems
+        (PO:0006085), the plant structures (PO:0009011) that arise from them and the parts thereof.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_axis:
+    part_of: shoot_system
+    po: PO:0025029
+    definition: A plant axis (PO:0025004) that is part of a shoot system (PO:0009006).
+    synonyms:
+    - caullome
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025029
+      quote: 'PO:0025029 shoot axis. Definition: A plant axis (PO:0025004) that is part of a shoot system (PO:0009006).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_axis_tuber_axillary_vegetative_bud:
+    part_of: shoot_axis_tuber
+    po: PO:0025040
+    definition: An axillary vegetative bud (PO:0004712) that is part of a shoot axis tuber (PO:0004543).
+    synonyms:
+    - tuber bud
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025040
+      quote: 'PO:0025040 shoot axis tuber axillary vegetative bud. Definition: An axillary vegetative bud (PO:0004712) that
+        is part of a shoot axis tuber (PO:0004543).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  aerial_tuber_axillary_vegetative_bud:
+    part_of: aerial_tuber
+    po: PO:0025041
+    definition: A tuber axillary vegetative bud that is part of an aerial tuber.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025041
+      quote: 'PO:0025041 aerial tuber axillary vegetative bud. Definition: A tuber axillary vegetative bud that is part of
+        an aerial tuber.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  subterranean_tuber_axillary_vegetative_bud:
+    part_of: subterranean_shoot_axis_tuber
+    po: PO:0025042
+    definition: A tuber axillary vegetative bud that is part of a subterranean tuber.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025042
+      quote: 'PO:0025042 subterranean tuber axillary vegetative bud. Definition: A tuber axillary vegetative bud that is part
+        of a subterranean tuber.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stalk:
+    part_of: plant
+    po: PO:0025066
+    definition: A cardinal organ part (PO:0025001) that is elongated and sub-cylindrical to cylindrical and supports another
+      cardinal organ part.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025066
+      quote: 'PO:0025066 stalk. Definition: A cardinal organ part (PO:0025001) that is elongated and sub-cylindrical to cylindrical
+        and supports another cardinal organ part.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  terminal_reproductive_bud:
+    part_of: plant
+    po: PO:0025071
+    definition: A terminal bud that develops into a reproductive structure.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025071
+      quote: 'PO:0025071 terminal reproductive bud. Definition: A terminal bud that develops into a reproductive structure.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  axillary_reproductive_bud:
+    part_of: plant
+    po: PO:0025072
+    definition: An axillary bud (PO:0004709) that develops into an reproductive shoot system (PO:0025082).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025072
+      quote: 'PO:0025072 axillary reproductive bud. Definition: An axillary bud (PO:0004709) that develops into an reproductive
+        shoot system (PO:0025082).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  non_vascular_leaf:
+    part_of: shoot_system
+    po: PO:0025075
+    definition: A leaf (PO:0025034) in a non-vascular plant.
+    synonyms:
+    - gametophyll
+    - gametophyte leaf
+    - gametophytic leaf
+    - phyllid
+    - phyllidium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025075
+      quote: 'PO:0025075 non-vascular leaf. Definition: A leaf (PO:0025034) in a non-vascular plant.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  aerial_tuber_axillary_shoot:
+    part_of: aerial_tuber
+    po: PO:0025079
+    definition: An axillary shoot that develops from an aerial tuber axillary bud.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025079
+      quote: 'PO:0025079 aerial tuber axillary shoot. Definition: An axillary shoot that develops from an aerial tuber axillary
+        bud.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  branch_internode:
+    part_of: branch
+    po: PO:0025080
+    definition: A shoot axis internode (PO:0005005) that is part of a branch (PO:0025073).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025080
+      quote: 'PO:0025080 branch internode. Definition: A shoot axis internode (PO:0005005) that is part of a branch (PO:0025073).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  subterranean_tuber_axillary_shoot:
+    part_of: subterranean_shoot_axis_tuber
+    po: PO:0025081
+    definition: An axillary shoot that develops from a subterranean tuber axillary bud.
+    synonyms:
+    - tuber sprout
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025081
+      quote: 'PO:0025081 subterranean tuber axillary shoot. Definition: An axillary shoot that develops from a subterranean
+        tuber axillary bud.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  reproductive_shoot_system:
+    part_of: plant
+    po: PO:0025082
+    definition: A shoot system (PO:0009006) in the sporophytic phase that has as part at least one sporangium (PO:0025094).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025082
+      quote: 'PO:0025082 reproductive shoot system. Definition: A shoot system (PO:0009006) in the sporophytic phase that
+        has as part at least one sporangium (PO:0025094).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  reproductive_bud:
+    part_of: plant
+    po: PO:0025084
+    definition: A bud that develops into a reproductive shoot system.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025084
+      quote: 'PO:0025084 reproductive bud. Definition: A bud that develops into a reproductive shoot system.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  gynoecium_ridge:
+    part_of: flower
+    po: PO:0025088
+    definition: A gynoecium in the early stages of development, characterized as a ridge on the abaxial surface of the floral
+      meristem that develops from a gynoecium primordium.
+    synonyms:
+    - gynoecial ridge
+    - stylar ridge
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025088
+      quote: 'PO:0025088 gynoecium ridge. Definition: A gynoecium in the early stages of development, characterized as a ridge
+        on the abaxial surface of the floral meristem that develops from a gynoecium primordium.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  first_order_inflorescence_axis:
+    part_of: inflorescence
+    po: PO:0025104
+    definition: An inflorescence axis (PO:0020122) that is the primary or main axis of an inflorescence (PO:0009049).
+    synonyms:
+    - inflorescence rachis
+    - inflorescence rhachis
+    - primary inflorescence axis
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025104
+      quote: 'PO:0025104 first order inflorescence axis. Definition: An inflorescence axis (PO:0020122) that is the primary
+        or main axis of an inflorescence (PO:0009049).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  second_order_infructescence_axis:
+    part_of: infructescence
+    po: PO:0025112
+    definition: A higher order infructescence axis (PO:0025243) which arises from a first order infructescence axis (PO:0025244)
+      and develops from a second order inflorescence axis (PO:0006321).
+    synonyms:
+    - primary infructescence branch
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025112
+      quote: 'PO:0025112 second order infructescence axis. Definition: A higher order infructescence axis (PO:0025243) which
+        arises from a first order infructescence axis (PO:0025244) and develops from a second order inflorescence axis (PO:0006321).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  petiole_lamina:
+    part_of: petiole
+    po: PO:0025129
+    definition: A lamina (PO:0025060) that is part of a petiole (PO:0020038).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025129
+      quote: 'PO:0025129 petiole lamina. Definition: A lamina (PO:0025060) that is part of a petiole (PO:0020038).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cigar_leaf:
+    part_of: shoot_system
+    po: PO:0025130
+    definition: A leaf near the apex of a stem that is still rolled into a cylinder.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025130
+      quote: 'PO:0025130 cigar leaf. Definition: A leaf near the apex of a stem that is still rolled into a cylinder.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  inflorescence_branch_crown:
+    part_of: inflorescence
+    po: PO:0025134
+    definition: A shoot system that forms the basal part of an inflorescence to which the pedicels are attached and in which
+      the internodes do not elongate, giving the appearance of a ridge of raised tissue.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025134
+      quote: 'PO:0025134 inflorescence branch crown. Definition: A shoot system that forms the basal part of an inflorescence
+        to which the pedicels are attached and in which the internodes do not elongate, giving the appearance of a ridge of
+        raised tissue.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  free_tepal:
+    part_of: shoot_system
+    po: PO:0025136
+    definition: A tepal (PO:0009033) that is part of a collective tepal structure (PO:0025021), along with a fused collective
+      tepal structure (PO:0025138), but is separate from (PATO:0001505) the other tepals.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025136
+      quote: 'PO:0025136 free tepal. Definition: A tepal (PO:0009033) that is part of a collective tepal structure (PO:0025021),
+        along with a fused collective tepal structure (PO:0025138), but is separate from (PATO:0001505) the other tepals.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fused_tepal:
+    part_of: fused_collective_tepal_structure
+    po: PO:0025137
+    definition: A tepal (PO:0009033) that is part of a fused collective tepal structure (PO:0025138) in which it is fused
+      to at least one other tepal.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025137
+      quote: 'PO:0025137 fused tepal. Definition: A tepal (PO:0009033) that is part of a fused collective tepal structure
+        (PO:0025138) in which it is fused to at least one other tepal.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fused_collective_tepal_structure:
+    part_of: flower
+    po: PO:0025138
+    definition: A collective tepal structure (PO:0025021) in which there are at least two fused tepals (PO:0025137).
+    synonyms:
+    - connate tepal structure
+    - syntepalous perianth
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025138
+      quote: 'PO:0025138 fused collective tepal structure. Definition: A collective tepal structure (PO:0025021) in which
+        there are at least two fused tepals (PO:0025137).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_tip:
+    part_of: leaf_apex
+    po: PO:0025142
+    definition: A phyllome tip (PO:0025141) that is part of a leaf apex (PO:0020137).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025142
+      quote: 'PO:0025142 leaf tip. Definition: A phyllome tip (PO:0025141) that is part of a leaf apex (PO:0020137).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tepal_apex:
+    part_of: tepal
+    po: PO:0025143
+    definition: A phyllome apex PO:0025139) that is part of a tepal (PO:0009033).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025143
+      quote: 'PO:0025143 tepal apex. Definition: A phyllome apex PO:0025139) that is part of a tepal (PO:0009033).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  petal_apex:
+    part_of: petal
+    po: PO:0025144
+    definition: A phyllome apex (PO:0025139) that is part of a petal (PO:0009032).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025144
+      quote: 'PO:0025144 petal apex. Definition: A phyllome apex (PO:0025139) that is part of a petal (PO:0009032).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  sepal_apex:
+    part_of: sepal
+    po: PO:0025145
+    definition: A phyllome apex that is part of a sepal.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025145
+      quote: 'PO:0025145 sepal apex. Definition: A phyllome apex that is part of a sepal.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  petal_base:
+    part_of: petal
+    po: PO:0025146
+    definition: A phyllome base (PO:0025140) that is part of a petal (PO:0009032).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025146
+      quote: 'PO:0025146 petal base. Definition: A phyllome base (PO:0025140) that is part of a petal (PO:0009032).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  sepal_base:
+    part_of: sepal
+    po: PO:0025147
+    definition: A phyllome base that is part of a sepal.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025147
+      quote: 'PO:0025147 sepal base. Definition: A phyllome base that is part of a sepal.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tepal_base:
+    part_of: tepal
+    po: PO:0025148
+    definition: A phyllome base (PO:0025140) that is part of a tepal (PO:0009033).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025148
+      quote: 'PO:0025148 tepal base. Definition: A phyllome base (PO:0025140) that is part of a tepal (PO:0009033).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  petal_tip:
+    part_of: petal_apex
+    po: PO:0025149
+    definition: A phyllome tip that is part of a petal apex.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025149
+      quote: 'PO:0025149 petal tip. Definition: A phyllome tip that is part of a petal apex.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  sepal_tip:
+    part_of: sepal_apex
+    po: PO:0025150
+    definition: A phyllome tip that is part of a sepal apex.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025150
+      quote: 'PO:0025150 sepal tip. Definition: A phyllome tip that is part of a sepal apex.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tepal_tip:
+    part_of: tepal_apex
+    po: PO:0025151
+    definition: A phyllome tip that is part of a tepal apex.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025151
+      quote: 'PO:0025151 tepal tip. Definition: A phyllome tip that is part of a tepal apex.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bract_apex:
+    part_of: bract
+    po: PO:0025154
+    definition: A phyllome apex (PO:0025139) that is part of a bract (PO:0009055).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025154
+      quote: 'PO:0025154 bract apex. Definition: A phyllome apex (PO:0025139) that is part of a bract (PO:0009055).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bract_base:
+    part_of: bract
+    po: PO:0025155
+    definition: A phyllome base (PO:0025140) that is part of a bract (PO:0009055).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025155
+      quote: 'PO:0025155 bract base. Definition: A phyllome base (PO:0025140) that is part of a bract (PO:0009055).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bract_tip:
+    part_of: plant
+    po: PO:0025156
+    definition: A phyllome tip that is part of a bract apex.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025156
+      quote: 'PO:0025156 bract tip. Definition: A phyllome tip that is part of a bract apex.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  thorn:
+    part_of: shoot_system
+    po: PO:0025172
+    definition: A branch that is a sclerified, pointed outgrowth.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025172
+      quote: 'PO:0025172 thorn. Definition: A branch that is a sclerified, pointed outgrowth.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  spine_leaf:
+    part_of: shoot_system
+    po: PO:0025173
+    definition: A leaf that is a sclerified and pointed and lacks a lamina.
+    synonyms:
+    - leaf spine
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025173
+      quote: 'PO:0025173 spine leaf. Definition: A leaf that is a sclerified and pointed and lacks a lamina.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  spine_stipule:
+    part_of: vascular_leaf
+    po: PO:0025174
+    definition: A stipule that is sclerified and pointed.
+    synonyms:
+    - stipule spine
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025174
+      quote: 'PO:0025174 spine stipule. Definition: A stipule that is sclerified and pointed.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rhizome_internode:
+    part_of: rhizome
+    po: PO:0025204
+    definition: A shoot axis internode (PO:0005005) that is part of a rhizome (PO:0004542).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025204
+      quote: 'PO:0025204 rhizome internode. Definition: A shoot axis internode (PO:0005005) that is part of a rhizome (PO:0004542).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  reproductive_shoot_apex:
+    part_of: shoot_system
+    po: PO:0025222
+    definition: A shoot apex that has as part a reproductive shoot apical meristem.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025222
+      quote: 'PO:0025222 reproductive shoot apex. Definition: A shoot apex that has as part a reproductive shoot apical meristem.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  vegetative_shoot_apex:
+    part_of: shoot_system
+    po: PO:0025223
+    definition: A shoot apex PO:0000037) that has as part a vegetative shoot apical meristem (PO:0008016).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025223
+      quote: 'PO:0025223 vegetative shoot apex. Definition: A shoot apex PO:0000037) that has as part a vegetative shoot apical
+        meristem (PO:0008016).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  valve:
+    part_of: plant
+    po: PO:0025228
+    definition: A cardinal organ part that is a part of a plant structure that splits apart when the structure dehisces.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025228
+      quote: 'PO:0025228 valve. Definition: A cardinal organ part that is a part of a plant structure that splits apart when
+        the structure dehisces.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  second_order_inflorescence:
+    part_of: inflorescence
+    po: PO:0025240
+    definition: A reproductive shoot system (PO:0025082) that is part of an inflorescence (PO:0009049) and has as parts a
+      second order inflorescence axis (PO:0006321) and any shoot axes (PO:0025029) and flowers (PO:0009046) that arise from
+      it.
+    synonyms:
+    - secondary inflorescence
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025240
+      quote: 'PO:0025240 second order inflorescence. Definition: A reproductive shoot system (PO:0025082) that is part of
+        an inflorescence (PO:0009049) and has as parts a second order inflorescence axis (PO:0006321) and any shoot axes (PO:0025029)
+        and flowers (PO:0009046) that arise from it.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  infructescence_axis:
+    part_of: infructescence
+    po: PO:0025242
+    definition: A shoot axis (PO:0025029) that is part of an infructescence (PO:0006342).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025242
+      quote: 'PO:0025242 infructescence axis. Definition: A shoot axis (PO:0025029) that is part of an infructescence (PO:0006342).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  first_order_infructescence_axis:
+    part_of: infructescence
+    po: PO:0025244
+    definition: An infructescence axis (PO:0025242), which is the primary or main axis of an infructescence (PO:0006342),
+      that develops from a first order inflorescence axis (PO:0025104).
+    synonyms:
+    - infructescence rachis
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025244
+      quote: 'PO:0025244 first order infructescence axis. Definition: An infructescence axis (PO:0025242), which is the primary
+        or main axis of an infructescence (PO:0006342), that develops from a first order inflorescence axis (PO:0025104).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  persistent_sepal:
+    part_of: shoot_system
+    po: PO:0025245
+    definition: A phyllome that develops from a sepal and remains attached to a fruit at maturity.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025245
+      quote: 'PO:0025245 persistent sepal. Definition: A phyllome that develops from a sepal and remains attached to a fruit
+        at maturity.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  persistent_tepal:
+    part_of: shoot_system
+    po: PO:0025246
+    definition: A phyllome (PO:0006001) that develops from a tepal (PO:0009033) and remains attached to a fruit (PO:0009001)
+      at maturity.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025246
+      quote: 'PO:0025246 persistent tepal. Definition: A phyllome (PO:0006001) that develops from a tepal (PO:0009033) and
+        remains attached to a fruit (PO:0009001) at maturity.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  persistent_stamen:
+    part_of: shoot_system
+    po: PO:0025247
+    definition: A phyllome that develops from a stamen and remains attached to a fruit at maturity.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025247
+      quote: 'PO:0025247 persistent stamen. Definition: A phyllome that develops from a stamen and remains attached to a fruit
+        at maturity.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rhizome_scale_leaf:
+    part_of: shoot_system
+    po: PO:0025278
+    definition: A scale leaf that grows from a rhizome.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025278
+      quote: 'PO:0025278 rhizome scale leaf. Definition: A scale leaf that grows from a rhizome.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fruit_operculum:
+    part_of: fruit
+    po: PO:0025298
+    definition: A collective organ part structure that is the apical part of a circumsessile capsular fruit that separates
+      from the rest of the capsule during dehiscence.
+    synonyms:
+    - fruit lid
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025298
+      quote: 'PO:0025298 fruit operculum. Definition: A collective organ part structure that is the apical part of a circumsessile
+        capsular fruit that separates from the rest of the capsule during dehiscence.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cotyledonary_node:
+    part_of: stem
+    po: PO:0025321
+    definition: A stem node (PO:0020141) from which cotyledons (PO:0020030) may develop.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025321
+      quote: 'PO:0025321 cotyledonary node. Definition: A stem node (PO:0020141) from which cotyledons (PO:0020030) may develop.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  flower_fascicle:
+    part_of: plant
+    po: PO:0025323
+    definition: A reproductive shoot system (PO:0025082) that is a second order inflorescence (PO:0025240), or higher, in
+      which the inflorescence branch (PO:0009081) bears two or more flowers (PO:0009046), but is not elongated.
+    synonyms:
+    - floral fascicle
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025323
+      quote: 'PO:0025323 flower fascicle. Definition: A reproductive shoot system (PO:0025082) that is a second order inflorescence
+        (PO:0025240), or higher, in which the inflorescence branch (PO:0009081) bears two or more flowers (PO:0009046), but
+        is not elongated.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  banner_petal:
+    part_of: corolla
+    po: PO:0025324
+    definition: A petal (PO:0009032) that is the top-most petal of a papilionaceous corolla (PO:0009059).
+    synonyms:
+    - vexillum
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025324
+      quote: 'PO:0025324 banner petal. Definition: A petal (PO:0009032) that is the top-most petal of a papilionaceous corolla
+        (PO:0009059).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  wing_petal:
+    part_of: corolla
+    po: PO:0025325
+    definition: One of two lateral petals (PO:0009032) that is adjacent to the banner petal of a papilionaceous corolla (PO:0009059).
+    synonyms:
+    - ala
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025325
+      quote: 'PO:0025325 wing petal. Definition: One of two lateral petals (PO:0009032) that is adjacent to the banner petal
+        of a papilionaceous corolla (PO:0009059).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  keel_petal:
+    part_of: keel
+    po: PO:0025326
+    definition: A petal (PO:0009032) that is one of the two lowest petals of a papilionaceous corolla (PO:0025324).
+    synonyms:
+    - carina
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025326
+      quote: 'PO:0025326 keel petal. Definition: A petal (PO:0009032) that is one of the two lowest petals of a papilionaceous
+        corolla (PO:0025324).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  keel:
+    part_of: corolla
+    po: PO:0025327
+    definition: A boat-shaped collective phyllome structure (PO:0025023) that consists of the two lowest petals (PO:0009032)
+      of a papilionaceous corolla (PO:0009059).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025327
+      quote: 'PO:0025327 keel. Definition: A boat-shaped collective phyllome structure (PO:0025023) that consists of the two
+        lowest petals (PO:0009032) of a papilionaceous corolla (PO:0009059).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  unifacial_vascular_leaf:
+    part_of: shoot_system
+    po: PO:0025328
+    definition: A vascular leaf that has increased activity of either the adaxial or abaxial meristem early in development,
+      leading to absence of the opposite surface on the mature leaf.
+    synonyms:
+    - unifacial leaf
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025328
+      quote: 'PO:0025328 unifacial vascular leaf. Definition: A vascular leaf that has increased activity of either the adaxial
+        or abaxial meristem early in development, leading to absence of the opposite surface on the mature leaf.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ray_flower:
+    part_of: plant
+    po: PO:0025331
+    definition: A small pistillate flower (PO:0025599) on the margin of a head-type (capitulum) inflorescence  (PO:0009049).
+    synonyms:
+    - ray floret
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025331
+      quote: 'PO:0025331 ray flower. Definition: A small pistillate flower (PO:0025599) on the margin of a head-type (capitulum)
+        inflorescence  (PO:0009049).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  disk_flower:
+    part_of: plant
+    po: PO:0025332
+    definition: A small flower (PO:0009046) in the center of a head-type (capitulum) inflorescence (PO:0009049).
+    synonyms:
+    - disc floret
+    - disk floret
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025332
+      quote: 'PO:0025332 disk flower. Definition: A small flower (PO:0009046) in the center of a head-type (capitulum) inflorescence
+        (PO:0009049).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ensiform_vascular_leaf:
+    part_of: shoot_system
+    po: PO:0025333
+    definition: A unifacial leaf that is flat in cross section due to a lamina that develops in a median plane (perpendicular
+      to the axis), rather a transverse plane (tangent to the axis) throughout all of part of the length of the leaf.
+    synonyms:
+    - ensiform leaf
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025333
+      quote: 'PO:0025333 ensiform vascular leaf. Definition: A unifacial leaf that is flat in cross section due to a lamina
+        that develops in a median plane (perpendicular to the axis), rather a transverse plane (tangent to the axis) throughout
+        all of part of the length of the leaf.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  terete_vascular_leaf:
+    part_of: shoot_system
+    po: PO:0025334
+    definition: A unifacial leaf that is round in cross section throughout all of part of the length of the leaf.
+    synonyms:
+    - terete leaf
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025334
+      quote: 'PO:0025334 terete vascular leaf. Definition: A unifacial leaf that is round in cross section throughout all
+        of part of the length of the leaf.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  phyllode_leaf:
+    part_of: shoot_system
+    po: PO:0025335
+    definition: An adult ensiform leaf with a lamina that develops in a median plane, rather a transverse plane, throughout
+      the length of the leaf and is a result of increased activity of the adaxial meristem early in development.
+    synonyms:
+    - adult phyllode leaf
+    - phyllode
+    - phyllodium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025335
+      quote: 'PO:0025335 phyllode leaf. Definition: An adult ensiform leaf with a lamina that develops in a median plane,
+        rather a transverse plane, throughout the length of the leaf and is a result of increased activity of the adaxial
+        meristem early in development.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  transition_phyllode_leaf:
+    part_of: shoot_system
+    po: PO:0025336
+    definition: A transition vascular leaf in which the basal portion of the leaf has unifacial lamina development in a median
+      plane, similar to a phyllode, and the apical portion of the leaf develops leaflets similar to a juvenile leaf.
+    synonyms:
+    - transition phyllode
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025336
+      quote: 'PO:0025336 transition phyllode leaf. Definition: A transition vascular leaf in which the basal portion of the
+        leaf has unifacial lamina development in a median plane, similar to a phyllode, and the apical portion of the leaf
+        develops leaflets similar to a juvenile leaf.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  palea_awn:
+    part_of: palea
+    po: PO:0025350
+    definition: An awn that is part of a palea.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025350
+      quote: 'PO:0025350 palea awn. Definition: An awn that is part of a palea.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  glume_awn:
+    part_of: glume
+    po: PO:0025351
+    definition: An awn that is part of a glume.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025351
+      quote: 'PO:0025351 glume awn. Definition: An awn that is part of a glume.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tubercle:
+    part_of: vascular_leaf
+    po: PO:0025352
+    definition: An enlarged leaf base (PO:0020040) that is fused with adjacent shoot axis (PO:0025029) tissue.
+    synonyms:
+    - podarium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025352
+      quote: 'PO:0025352 tubercle. Definition: An enlarged leaf base (PO:0020040) that is fused with adjacent shoot axis (PO:0025029)
+        tissue.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cladode:
+    part_of: shoot_system
+    po: PO:0025354
+    definition: A shoot axis that is flattened and expanded.
+    synonyms:
+    - cladophyll
+    - phylloclade
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025354
+      quote: 'PO:0025354 cladode. Definition: A shoot axis that is flattened and expanded.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  corm:
+    part_of: plant
+    po: PO:0025355
+    definition: A shoot system (PO:0009006) that has as parts a short, enlarged stem (PO:0009047) in which the shoot internodes
+      (PO:0005005) do not elongate, and one or more buds (PO:0000055).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025355
+      quote: 'PO:0025355 corm. Definition: A shoot system (PO:0009006) that has as parts a short, enlarged stem (PO:0009047)
+        in which the shoot internodes (PO:0005005) do not elongate, and one or more buds (PO:0000055).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bulb:
+    part_of: plant
+    po: PO:0025356
+    definition: A short, enlarged shoot system (PO:0009006) that has as parts a short stem (PO:0009047) in which the shoot
+      internodes (PO:0005005) do not elongate, and one or more buds (PO:0000055) enclosed by fleshy leaves (PO:0009025) or
+      leaf bases (PO:0020040).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025356
+      quote: 'PO:0025356 bulb. Definition: A short, enlarged shoot system (PO:0009006) that has as parts a short stem (PO:0009047)
+        in which the shoot internodes (PO:0005005) do not elongate, and one or more buds (PO:0000055) enclosed by fleshy leaves
+        (PO:0009025) or leaf bases (PO:0020040).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pneumatophore:
+    part_of: root_system
+    po: PO:0025357
+    definition: A lateral root (PO:0020121) that is erect and protrudes above the surface of the soil or water.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025357
+      quote: 'PO:0025357 pneumatophore. Definition: A lateral root (PO:0020121) that is erect and protrudes above the surface
+        of the soil or water.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pneumatorhiza:
+    part_of: root_system
+    po: PO:0025358
+    definition: A small lateral root that grows from a prop root and has a mealy surface texture.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025358
+      quote: 'PO:0025358 pneumatorhiza. Definition: A small lateral root that grows from a prop root and has a mealy surface
+        texture.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_tendril:
+    part_of: shoot_system
+    po: PO:0025361
+    definition: A vascular leaf that is slender and coiling and lacks a lamina.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025361
+      quote: 'PO:0025361 leaf tendril. Definition: A vascular leaf that is slender and coiling and lacks a lamina.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaflet_tendril:
+    part_of: compound_leaf
+    po: PO:0025362
+    definition: A leaflet that is slender and coiling and lacks a lamina.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025362
+      quote: 'PO:0025362 leaflet tendril. Definition: A leaflet that is slender and coiling and lacks a lamina.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_apex_tendril:
+    part_of: vascular_leaf
+    po: PO:0025363
+    definition: A leaf apex of a laminar vascular leaf that is slender and coiling.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025363
+      quote: 'PO:0025363 leaf apex tendril. Definition: A leaf apex of a laminar vascular leaf that is slender and coiling.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  branch_tendril:
+    part_of: shoot_system
+    po: PO:0025364
+    definition: A branch that is slender and coiling.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025364
+      quote: 'PO:0025364 branch tendril. Definition: A branch that is slender and coiling.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  stem_apex_tendril:
+    part_of: shoot_system
+    po: PO:0025365
+    definition: A shoot axis that arises from the apical part of a stem and is slender and coiling.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025365
+      quote: 'PO:0025365 stem apex tendril. Definition: A shoot axis that arises from the apical part of a stem and is slender
+        and coiling.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_rachis_tendril:
+    part_of: compound_leaf
+    po: PO:0025366
+    definition: A leaf rachis (PO:0020055) that is slender and coiling and lacks a lamina.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025366
+      quote: 'PO:0025366 leaf rachis tendril. Definition: A leaf rachis (PO:0020055) that is slender and coiling and lacks
+        a lamina.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  prophyll_tendril:
+    part_of: shoot_system
+    po: PO:0025367
+    definition: A prophyll that is slender and coiling and lacks a lamina.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025367
+      quote: 'PO:0025367 prophyll tendril. Definition: A prophyll that is slender and coiling and lacks a lamina.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pappus:
+    part_of: plant
+    po: PO:0025393
+    definition: A collective organ part structure that has a parts one or more pappus elements (scales, awns, or bristles)
+      at the apex of an inferior ovary just beneath or outside the corolla.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025393
+      quote: 'PO:0025393 pappus. Definition: A collective organ part structure that has a parts one or more pappus elements
+        (scales, awns, or bristles) at the apex of an inferior ovary just beneath or outside the corolla.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pappus_element:
+    part_of: pappus
+    po: PO:0025394
+    definition: A cardinal organ part that is a segment of a pappus.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025394
+      quote: 'PO:0025394 pappus element. Definition: A cardinal organ part that is a segment of a pappus.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  floral_organ:
+    part_of: flower
+    po: PO:0025395
+    definition: A plant organ (PO:0009008) that is part of a flower (PO:0009046).
+    synonyms:
+    - flower organ
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025395
+      quote: 'PO:0025395 floral organ. Definition: A plant organ (PO:0009008) that is part of a flower (PO:0009046).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tuberous_root_tuber:
+    part_of: root_system
+    po: PO:0025476
+    definition: A root (PO:0009005) that develops from a tuberous root (PO:0025523) and is further radially enlarged for storage.
+    synonyms:
+    - root tuber
+    - storage root
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025476
+      quote: 'PO:0025476 tuberous root tuber. Definition: A root (PO:0009005) that develops from a tuberous root (PO:0025523)
+        and is further radially enlarged for storage.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pericyclic_lateral_root:
+    part_of: root_system
+    po: PO:0025494
+    definition: A lateral root (PO:0025495) that develops from a pericyclic lateral root primordium (PO:0025492).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025494
+      quote: 'PO:0025494 pericyclic lateral root. Definition: A lateral root (PO:0025495) that develops from a pericyclic
+        lateral root primordium (PO:0025492).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  non_pericyclic_lateral_root:
+    part_of: root_system
+    po: PO:0025495
+    definition: A lateral root (PO:0025495) that develops from a non-pericyclic lateral root primordium (PO:0025493).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025495
+      quote: 'PO:0025495 non-pericyclic lateral root. Definition: A lateral root (PO:0025495) that develops from a non-pericyclic
+        lateral root primordium (PO:0025493).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  petal_spur:
+    part_of: petal
+    po: PO:0025511
+    definition: A cardinal organ part (PO:0025001) that is a slender, hollow extension of a petal (PO:0009032).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025511
+      quote: 'PO:0025511 petal spur. Definition: A cardinal organ part (PO:0025001) that is a slender, hollow extension of
+        a petal (PO:0009032).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  corolla_spur:
+    part_of: corolla
+    po: PO:0025512
+    definition: A collective organ part structure (PO:0025269) that is a slender, hollow extension of a corolla and has as
+      parts segments of two more fused petals.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025512
+      quote: 'PO:0025512 corolla spur. Definition: A collective organ part structure (PO:0025269) that is a slender, hollow
+        extension of a corolla and has as parts segments of two more fused petals.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_lamina_lobe:
+    part_of: leaf
+    po: PO:0025517
+    definition: A phyllome lobe (PO:0025514) that is a projection on a leaf lamina margin (PO:0025009) for which the corresponding
+      leaf sinus (PO:0025384) extends one quarter or more of the distance to the center of the long axis of the leaf lamina
+      (PO:0020039).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025517
+      quote: 'PO:0025517 leaf lamina lobe. Definition: A phyllome lobe (PO:0025514) that is a projection on a leaf lamina
+        margin (PO:0025009) for which the corresponding leaf sinus (PO:0025384) extends one quarter or more of the distance
+        to the center of the long axis of the leaf lamina (PO:0020039).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_lamina_tooth:
+    part_of: leaf
+    po: PO:0025518
+    definition: A phyllome lamina tooth (PO:0025515) that is an angular projection on a leaf margin (PO:0020128) for which
+      the corresponding leaf sinus (PO:0025384) extends less than one quarter of the distance to the center of the long axis
+      of the leaf lamina (PO:0020039).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025518
+      quote: 'PO:0025518 leaf lamina tooth. Definition: A phyllome lamina tooth (PO:0025515) that is an angular projection
+        on a leaf margin (PO:0020128) for which the corresponding leaf sinus (PO:0025384) extends less than one quarter of
+        the distance to the center of the long axis of the leaf lamina (PO:0020039).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tuber:
+    part_of: plant
+    po: PO:0025522
+    definition: A plant axis (PO:0025004) that is radially enlarged.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025522
+      quote: 'PO:0025522 tuber. Definition: A plant axis (PO:0025004) that is radially enlarged.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  tuberous_root:
+    part_of: root_system
+    po: PO:0025523
+    definition: A root (PO:0009005) that is radially enlarged relative to other lateral roots (PO:0020121) or shoot-borne
+      roots (PO:0000042) on the same plant, but not as enlarged as a tuberous root tuber (PO:0025476).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025523
+      quote: 'PO:0025523 tuberous root. Definition: A root (PO:0009005) that is radially enlarged relative to other lateral
+        roots (PO:0020121) or shoot-borne roots (PO:0000042) on the same plant, but not as enlarged as a tuberous root tuber
+        (PO:0025476).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  adventitious_shoot_axis:
+    part_of: shoot_system
+    po: PO:0025534
+    definition: A shoot axis (PO:00025029) that develops in an unusual place.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025534
+      quote: 'PO:0025534 adventitious shoot axis. Definition: A shoot axis (PO:00025029) that develops in an unusual place.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  accessory_paraclade:
+    part_of: inflorescence
+    po: PO:0025546
+    definition: A second order inflorescence axis (PO:0006321) borne in the same axil (PO:0025224) as an existing second order
+      inflorescence axis.
+    synonyms:
+    - accessory second order inflorescence axis
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025546
+      quote: 'PO:0025546 accessory paraclade. Definition: A second order inflorescence axis (PO:0006321) borne in the same
+        axil (PO:0025224) as an existing second order inflorescence axis.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cauline_paraclade:
+    part_of: inflorescence
+    po: PO:0025547
+    definition: A second order inflorescence axis (PO:0006321) borne on an elongated first order inflorescence axis (PO:0025104).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025547
+      quote: 'PO:0025547 cauline paraclade. Definition: A second order inflorescence axis (PO:0006321) borne on an elongated
+        first order inflorescence axis (PO:0025104).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rosette_paraclade:
+    part_of: inflorescence
+    po: PO:0025548
+    definition: A second order inflorescence axis (PO:0006321) borne on a compacted first order inflorescence axis (PO:0025104),
+      forming the rosette.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025548
+      quote: 'PO:0025548 rosette paraclade. Definition: A second order inflorescence axis (PO:0006321) borne on a compacted
+        first order inflorescence axis (PO:0025104), forming the rosette.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  free_petal:
+    part_of: corolla
+    po: PO:0025569
+    definition: A petal (PO:0009032) that is part of a perianth (PO:0009058) that contains fused sepals (PO:0025584) and/or
+      fused petals (PO:0025583), but is separate from the other sepals (PO:0009031) and petals (PO:0009032).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025569
+      quote: 'PO:0025569 free petal. Definition: A petal (PO:0009032) that is part of a perianth (PO:0009058) that contains
+        fused sepals (PO:0025584) and/or fused petals (PO:0025583), but is separate from the other sepals (PO:0009031) and
+        petals (PO:0009032).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  epicalyx_bract:
+    part_of: epicalyx
+    po: PO:0025577
+    definition: A flower bract (PO:0009034) that is part of the epicalyx (PO:0009063).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025577
+      quote: 'PO:0025577 epicalyx bract. Definition: A flower bract (PO:0009034) that is part of the epicalyx (PO:0009063).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fused_perianth:
+    part_of: flower
+    po: PO:0025580
+    definition: A perianth (PO:0009058) in which one or more of the petals (PO:0009032), sepals (PO:0009031), and/or tepals
+      (PO:0009033) are fused (PATO:0000642).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025580
+      quote: 'PO:0025580 fused perianth. Definition: A perianth (PO:0009058) in which one or more of the petals (PO:0009032),
+        sepals (PO:0009031), and/or tepals (PO:0009033) are fused (PATO:0000642).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fused_corolla:
+    part_of: perianth
+    po: PO:0025581
+    definition: A corolla (PO:0009059) that is composed of fused petals (PO:0025583).
+    synonyms:
+    - connate petal structure
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025581
+      quote: 'PO:0025581 fused corolla. Definition: A corolla (PO:0009059) that is composed of fused petals (PO:0025583).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fused_calyx:
+    part_of: perianth
+    po: PO:0025582
+    definition: A calyx (PO:0009060) that is composed of fused sepals (PO:0025584).
+    synonyms:
+    - connate sepal structure
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025582
+      quote: 'PO:0025582 fused calyx. Definition: A calyx (PO:0009060) that is composed of fused sepals (PO:0025584).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fused_petal:
+    part_of: fused_perianth
+    po: PO:0025583
+    definition: A petal (PO:0009032) that is part of a fused corolla (PO:0025581) or a fused perianth (PO:0025580).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025583
+      quote: 'PO:0025583 fused petal. Definition: A petal (PO:0009032) that is part of a fused corolla (PO:0025581) or a fused
+        perianth (PO:0025580).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fused_sepal:
+    part_of: calyx
+    po: PO:0025584
+    definition: A sepal (PO:0009031) that is part of the fused calyx (PO:0025582) or a fused perianth (PO:0025580).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025584
+      quote: 'PO:0025584 fused sepal. Definition: A sepal (PO:0009031) that is part of the fused calyx (PO:0025582) or a fused
+        perianth (PO:0025580).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  free_sepal:
+    part_of: calyx
+    po: PO:0025587
+    definition: A sepal (PO:0009031) that is part of a perianth (PO:0009058) that contains fused sepals (PO:0025584) and/or
+      fused petals (PO:0025583), but is separate from the other sepals (PO:0009031) and petals (PO:0009032).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025587
+      quote: 'PO:0025587 free sepal. Definition: A sepal (PO:0009031) that is part of a perianth (PO:0009058) that contains
+        fused sepals (PO:0025584) and/or fused petals (PO:0025583), but is separate from the other sepals (PO:0009031) and
+        petals (PO:0009032).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  leaf_lamina_tip:
+    part_of: leaf_apex
+    po: PO:0025589
+    definition: A leaf tip (PO:0025142) that is the distal portion of the leaf lamina (PO:0020039).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025589
+      quote: 'PO:0025589 leaf lamina tip. Definition: A leaf tip (PO:0025142) that is the distal portion of the leaf lamina
+        (PO:0020039).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_borne_internode_root:
+    part_of: root_system
+    po: PO:0025593
+    definition: A shoot-borne root (PO:0000042) that arises from a shoot axis internode (PO:0005005).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025593
+      quote: 'PO:0025593 shoot-borne internode root. Definition: A shoot-borne root (PO:0000042) that arises from a shoot
+        axis internode (PO:0005005).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_infructescence:
+    part_of: plant
+    po: PO:0025597
+    definition: An infructescence (PO:0006342) in Zea species that bears kernels (i.e. caryopsis fruit; PO:0030104) on a compact
+      ear infructescence axis (PO:0025623) and develops from the ear inflorescence (PO:0020136).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025597
+      quote: 'PO:0025597 ear infructescence. Definition: An infructescence (PO:0006342) in Zea species that bears kernels
+        (i.e. caryopsis fruit; PO:0030104) on a compact ear infructescence axis (PO:0025623) and develops from the ear inflorescence
+        (PO:0020136).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pistillate_inflorescence:
+    part_of: plant
+    po: PO:0025598
+    definition: An inflorescence (PO:0009049) that includes as part only pistillate flowers (PO:0025599).
+    synonyms:
+    - carpellate inflorescence
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025598
+      quote: 'PO:0025598 pistillate inflorescence. Definition: An inflorescence (PO:0009049) that includes as part only pistillate
+        flowers (PO:0025599).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pistillate_flower:
+    part_of: plant
+    po: PO:0025599
+    definition: A flower (PO:0009046) that includes as part a single carpel (PO:0009030) or a gynoecium (PO:0009062), but
+      the androecium (PO:0009061) is absent or has aborted during development.
+    synonyms:
+    - carpellate flower
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025599
+      quote: 'PO:0025599 pistillate flower. Definition: A flower (PO:0009046) that includes as part a single carpel (PO:0009030)
+        or a gynoecium (PO:0009062), but the androecium (PO:0009061) is absent or has aborted during development.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  staminate_flower:
+    part_of: plant
+    po: PO:0025600
+    definition: A flower (PO:0009046) that includes as part an androecium (PO:0009061), and the gynoecium (PO:0009062) is
+      absent or has aborted during development.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025600
+      quote: 'PO:0025600 staminate flower. Definition: A flower (PO:0009046) that includes as part an androecium (PO:0009061),
+        and the gynoecium (PO:0009062) is absent or has aborted during development.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  staminate_inflorescence:
+    part_of: plant
+    po: PO:0025601
+    definition: An inflorescence (PO:0009049) that includes as part only staminate flowers (PO:0025600).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025601
+      quote: 'PO:0025601 staminate inflorescence. Definition: An inflorescence (PO:0009049) that includes as part only staminate
+        flowers (PO:0025600).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  vegetative_shoot_system:
+    part_of: plant
+    po: PO:0025607
+    definition: A shoot system (PO:0009006) that has as parts only vegetative tissues and organs.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025607
+      quote: 'PO:0025607 vegetative shoot system. Definition: A shoot system (PO:0009006) that has as parts only vegetative
+        tissues and organs.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  spine_petiole:
+    part_of: vascular_leaf
+    po: PO:0025613
+    definition: A petiole (PO:0020038) that is sclerified and persistent.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025613
+      quote: 'PO:0025613 spine petiole. Definition: A petiole (PO:0020038) that is sclerified and persistent.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rosette:
+    part_of: plant
+    po: PO:0025615
+    definition: A collective leaf structure (PO:0025022) consisting of a group of rosette leaves (PO:0000014), generally borne
+      at the base of the plant, that are separated by very short stem internodes (PO:0020142).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025615
+      quote: 'PO:0025615 rosette. Definition: A collective leaf structure (PO:0025022) consisting of a group of rosette leaves
+        (PO:0000014), generally borne at the base of the plant, that are separated by very short stem internodes (PO:0020142).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  lemma_apiculus:
+    part_of: lemma
+    po: PO:0025616
+    definition: A cardinal organ part (PO:0025001) which is a short, abrupt, flexible point at the apex of the lemma (PO:0009037).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025616
+      quote: 'PO:0025616 lemma apiculus. Definition: A cardinal organ part (PO:0025001) which is a short, abrupt, flexible
+        point at the apex of the lemma (PO:0009037).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  ear_infructescence_axis:
+    part_of: infructescence
+    po: PO:0025623
+    definition: A first order infructescence axis (PO:0025244) in an ear infructescence (PO:0025597) that bears kernels (i.e.
+      caryopsis fruit; PO:0030104).
+    synonyms:
+    - cob
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025623
+      quote: 'PO:0025623 ear infructescence axis. Definition: A first order infructescence axis (PO:0025244) in an ear infructescence
+        (PO:0025597) that bears kernels (i.e. caryopsis fruit; PO:0030104).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  aggregate_fruit:
+    part_of: plant
+    po: PO:0025628
+    definition: A fruit (PO:0009001) that develops from the merger of several plant ovaries (PO:0009072) that were separated
+      in a single flower (PO:0009046).
+    synonyms:
+    - aggregate of fruit
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0025628
+      quote: 'PO:0025628 aggregate fruit. Definition: A fruit (PO:0009001) that develops from the merger of several plant
+        ovaries (PO:0009072) that were separated in a single flower (PO:0009046).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  branch_apex:
+    part_of: branch
+    po: PO:0028004
+    definition: A shoot axis apex (PO:0000037) that is part of a branch (PO:0025073).
+    synonyms:
+    - branch tip
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0028004
+      quote: 'PO:0028004 branch apex. Definition: A shoot axis apex (PO:0000037) that is part of a branch (PO:0025073).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  lateral_root_spine:
+    part_of: root_system
+    po: PO:0030088
+    definition: A lateral root (PO:0020121) that is sclerified and pointed.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030088
+      quote: 'PO:0030088 lateral root spine. Definition: A lateral root (PO:0020121) that is sclerified and pointed.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  shoot_borne_root_spine:
+    part_of: root_system
+    po: PO:0030089
+    definition: A shoot-borne root (PO:0000042) that is sclerified and pointed.
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030089
+      quote: 'PO:0030089 shoot-borne root spine. Definition: A shoot-borne root (PO:0000042) that is sclerified and pointed.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  capsule_fruit:
+    part_of: plant
+    po: PO:0030091
+    definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and at maturity comprises a dry exocarp
+      (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that usually dehisce.
+    synonyms:
+    - capsule
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030091
+      quote: 'PO:0030091 capsule fruit. Definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and
+        at maturity comprises a dry exocarp (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that usually
+        dehisce.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  loculicidal_capsule_fruit:
+    part_of: plant
+    po: PO:0030092
+    definition: A capsule fruit (PO:0030091) which at maturity dehisces through fruit locules (PO:0025270).
+    synonyms:
+    - loculicidal capsule
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030092
+      quote: 'PO:0030092 loculicidal capsule fruit. Definition: A capsule fruit (PO:0030091) which at maturity dehisces through
+        fruit locules (PO:0025270).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  septicidal_capsule_fruit:
+    part_of: plant
+    po: PO:0030093
+    definition: A capsule fruit (PO:0030091) which dehisces through a fruit septa (PO:0025268).
+    synonyms:
+    - septicidal capsule
+    - septifragal capsule
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030093
+      quote: 'PO:0030093 septicidal capsule fruit. Definition: A capsule fruit (PO:0030091) which dehisces through a fruit
+        septa (PO:0025268).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  coccarium_capsule_fruit:
+    part_of: plant
+    po: PO:0030094
+    definition: A capsule fruit (PO:0030091) which at maturity dehisces through both the fruit septa (PO:0025268) and the
+      fruit locules (PO:0025270).
+    synonyms:
+    - coccarium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030094
+      quote: 'PO:0030094 coccarium capsule fruit. Definition: A capsule fruit (PO:0030091) which at maturity dehisces through
+        both the fruit septa (PO:0025268) and the fruit locules (PO:0025270).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  poricidal_capsule_fruit:
+    part_of: plant
+    po: PO:0030095
+    definition: A capsule fruit (PO:0030091) which at maturity dehisces through pores on a pericarp (PO:0009084).
+    synonyms:
+    - poricidal capsule
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030095
+      quote: 'PO:0030095 poricidal capsule fruit. Definition: A capsule fruit (PO:0030091) which at maturity dehisces through
+        pores on a pericarp (PO:0009084).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  circumscissile_capsule_fruit:
+    part_of: plant
+    po: PO:0030096
+    definition: A capsule fruit (PO:0030091) which at maturity dehisces through the release of a fruit operculum (PO:0025298).
+    synonyms:
+    - circumscissile capsule
+    - pyxis
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030096
+      quote: 'PO:0030096 circumscissile capsule fruit. Definition: A capsule fruit (PO:0030091) which at maturity dehisces
+        through the release of a fruit operculum (PO:0025298).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  utricle_capsule_fruit:
+    part_of: plant
+    po: PO:0030097
+    definition: A circumscissile capsule fruit (PO:0030096) which at maturity contains one seed (PO:0009010) that is not attached
+      to a pericarp (PO:0009084).
+    synonyms:
+    - utricle
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030097
+      quote: 'PO:0030097 utricle capsule fruit. Definition: A circumscissile capsule fruit (PO:0030096) which at maturity
+        contains one seed (PO:0009010) that is not attached to a pericarp (PO:0009084).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  schizocarp_fruit:
+    part_of: plant
+    po: PO:0030098
+    definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and at maturity comprises a dry exocarp
+      (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that separate into mericarps (PO:0020075).
+    synonyms:
+    - schizocarp
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030098
+      quote: 'PO:0030098 schizocarp fruit. Definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and
+        at maturity comprises a dry exocarp (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that separate
+        into mericarps (PO:0020075).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  samara_fruit:
+    part_of: plant
+    po: PO:0030099
+    definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) and at maturity comprises a dry exocarp (PO:0009085),
+      dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that are elongated into a wing-like structure.
+    synonyms:
+    - samara
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030099
+      quote: 'PO:0030099 samara fruit. Definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) and at maturity
+        comprises a dry exocarp (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that are elongated
+        into a wing-like structure.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  legume_fruit:
+    part_of: plant
+    po: PO:0030100
+    definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) and at maturity comprises a dry exocarp (PO:0009085),
+      dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that dehisce along two fruit valves (PO:0000033).
+    synonyms:
+    - legume
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030100
+      quote: 'PO:0030100 legume fruit. Definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) and at maturity
+        comprises a dry exocarp (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that dehisce along
+        two fruit valves (PO:0000033).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  loment_fruit:
+    part_of: plant
+    po: PO:0030101
+    definition: A legume fruit (PO:0030100) which at maturity separates into indehiscent, one-seeded segments.
+    synonyms:
+    - loment
+    - lomentum
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030101
+      quote: 'PO:0030101 loment fruit. Definition: A legume fruit (PO:0030100) which at maturity separates into indehiscent,
+        one-seeded segments.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  nut_fruit:
+    part_of: plant
+    po: PO:0030102
+    definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and at maturity comprises a dry exocarp
+      (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that are not fused to a seed coat (PO:0009088).
+    synonyms:
+    - glandes
+    - glans
+    - nut
+    - nutlet
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030102
+      quote: 'PO:0030102 nut fruit. Definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and at maturity
+        comprises a dry exocarp (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that are not fused
+        to a seed coat (PO:0009088).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  drupe_fruit:
+    part_of: plant
+    po: PO:0030103
+    definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) and at maturity comprises a fleshy exocarp
+      (PO:0009085), fleshy mesocarp (PO:0009087), and a stony endocarp (PO:0009086).
+    synonyms:
+    - drupe
+    - stone fruit
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030103
+      quote: 'PO:0030103 drupe fruit. Definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) and at maturity
+        comprises a fleshy exocarp (PO:0009085), fleshy mesocarp (PO:0009087), and a stony endocarp (PO:0009086).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  caryopsis_fruit:
+    part_of: plant
+    po: PO:0030104
+    definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and at maturity comprises a dry exocarp
+      (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that are fused to a seed coat (PO:0009088).
+    synonyms:
+    - brown rice
+    - caryopsides
+    - caryopsis
+    - cereal
+    - dehulled grain
+    - dehulled kernel
+    - grain
+    - kernel
+    - polished rice
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030104
+      quote: 'PO:0030104 caryopsis fruit. Definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and
+        at maturity comprises a dry exocarp (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that are
+        fused to a seed coat (PO:0009088).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  follicle_fruit:
+    part_of: plant
+    po: PO:0030105
+    definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) and at maturity comprises a dry exocarp (PO:0009085),
+      dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that dehisce along a single fruit valve (PO:0000033).
+    synonyms:
+    - folliceta
+    - follicle
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030105
+      quote: 'PO:0030105 follicle fruit. Definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) and at
+        maturity comprises a dry exocarp (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086) that dehisce
+        along a single fruit valve (PO:0000033).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  silique_fruit:
+    part_of: plant
+    po: PO:0030106
+    definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and at maturity comprises a dry exocarp
+      (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086), that dehisce along two fruit valves (PO:0000033)
+      and separate from a persistent fruit replum (PO:0025267).
+    synonyms:
+    - silicle
+    - silicula
+    - siliqua
+    - silique
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030106
+      quote: 'PO:0030106 silique fruit. Definition: A fruit (PO:0009001) which develops from a gynoecium (PO:0009062) and
+        at maturity comprises a dry exocarp (PO:0009085), dry mesocarp (PO:0009087), and dry endocarp (PO:0009086), that dehisce
+        along two fruit valves (PO:0000033) and separate from a persistent fruit replum (PO:0025267).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  achene_fruit:
+    part_of: plant
+    po: PO:0030107
+    definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) or gyneocium (PO:0009062) and at maturity comprises
+      a dry exocarp (PO:0009085), a dry mesocarp (PO:0009087), and a dry endocarp (PO:0009086) that are connected to a seed
+      coat (PO:0009088) by a funicle (PO:0020006).
+    synonyms:
+    - achene
+    - akene
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030107
+      quote: 'PO:0030107 achene fruit. Definition: A fruit (PO:0009001) which develops from a carpel (PO:0009030) or gyneocium
+        (PO:0009062) and at maturity comprises a dry exocarp (PO:0009085), a dry mesocarp (PO:0009087), and a dry endocarp
+        (PO:0009086) that are connected to a seed coat (PO:0009088) by a funicle (PO:0020006).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  berry_fruit:
+    part_of: plant
+    po: PO:0030108
+    definition: A fruit (PO:0009001) which at maturity comprises a fleshy endocarp (PO:0009086), fleshy mesocarp (PO:0009087),
+      and fleshy exocarp (PO:0009085).
+    synonyms:
+    - bacca
+    - berry
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030108
+      quote: 'PO:0030108 berry fruit. Definition: A fruit (PO:0009001) which at maturity comprises a fleshy endocarp (PO:0009086),
+        fleshy mesocarp (PO:0009087), and fleshy exocarp (PO:0009085).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  hesperidium_fruit:
+    part_of: plant
+    po: PO:0030109
+    definition: A berry fruit (PO:0030108) which develops from a superior gynoecium (PO:0009062) and at maturity comprises
+      a thickened exocarp (PO:0009085), thickened mesocarp (PO:0009087), and endocarp (PO:0009086), and has as parts juice
+      sacs (PO:0006013) on a carpel adaxial epidermis (PO:0025618).
+    synonyms:
+    - citrus fruit
+    - hesperidium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030109
+      quote: 'PO:0030109 hesperidium fruit. Definition: A berry fruit (PO:0030108) which develops from a superior gynoecium
+        (PO:0009062) and at maturity comprises a thickened exocarp (PO:0009085), thickened mesocarp (PO:0009087), and endocarp
+        (PO:0009086), and has as parts juice sacs (PO:0006013) on a carpel adaxial epidermis (PO:0025618).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pome_fruit:
+    part_of: plant
+    po: PO:0030110
+    definition: A berry fruit (PO:0030108) which develops from an inferior gynoecium (PO:0009062) and at maturity comprises
+      a fleshy exocarp (PO:0009085), fleshy mesocarp (PO:0009087), and hardened endocarp (PO:0009086) and has as a part a
+      fleshy hypanthium (PO:0009065) which is indistinct from the exocarp (PO:0009085).
+    synonyms:
+    - pome
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030110
+      quote: 'PO:0030110 pome fruit. Definition: A berry fruit (PO:0030108) which develops from an inferior gynoecium (PO:0009062)
+        and at maturity comprises a fleshy exocarp (PO:0009085), fleshy mesocarp (PO:0009087), and hardened endocarp (PO:0009086)
+        and has as a part a fleshy hypanthium (PO:0009065) which is indistinct from the exocarp (PO:0009085).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pepo_fruit:
+    part_of: plant
+    po: PO:0030111
+    definition: A berry fruit (PO:0030108) which develops from an inferior carpel (PO:0009030) and at maturity comprises a
+      fleshy exocarp (PO:0009085), fleshy mesocarp (PO:0009087), and fleshy endocarp (PO:0009086), and has as a part a hard
+      receptacle (PO:0009064) which surrounds, and is indistinct from, the exocarp (PO:0009085).
+    synonyms:
+    - pepo
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030111
+      quote: 'PO:0030111 pepo fruit. Definition: A berry fruit (PO:0030108) which develops from an inferior carpel (PO:0009030)
+        and at maturity comprises a fleshy exocarp (PO:0009085), fleshy mesocarp (PO:0009087), and fleshy endocarp (PO:0009086),
+        and has as a part a hard receptacle (PO:0009064) which surrounds, and is indistinct from, the exocarp (PO:0009085).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  pedicel:
+    part_of: shoot_system
+    po: PO:0030112
+    definition: A shoot axis (PO:0025029) that bears only a flower (PO:0009046) or a fruit (PO:0009001).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030112
+      quote: 'PO:0030112 pedicel. Definition: A shoot axis (PO:0025029) that bears only a flower (PO:0009046) or a fruit (PO:0009001).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  flower_pedicel:
+    part_of: shoot_system
+    po: PO:0030113
+    definition: A pedicel (PO:0030112) that bears a flower (PO:0009046).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030113
+      quote: 'PO:0030113 flower pedicel. Definition: A pedicel (PO:0030112) that bears a flower (PO:0009046).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  fruit_pedicel:
+    part_of: shoot_system
+    po: PO:0030114
+    definition: A pedicel (PO:0030112) that bears a fruit (PO:0009001).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030114
+      quote: 'PO:0030114 fruit pedicel. Definition: A pedicel (PO:0030112) that bears a fruit (PO:0009001).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  raceme_inflorescence:
+    part_of: plant
+    po: PO:0030115
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616), is composed
+      of pedicellate flowers (PO:0009046) on an indeterminate, first order inflorescence axis (PO:0025104).
+    synonyms:
+    - raceme
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030115
+      quote: 'PO:0030115 raceme inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth habit, which
+        at flowering stage (PO:0007616), is composed of pedicellate flowers (PO:0009046) on an indeterminate, first order
+        inflorescence axis (PO:0025104).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  compound_raceme_inflorescence:
+    part_of: plant
+    po: PO:0030116
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616), is composed
+      of an indeterminate, first order inflorescence axis (PO:0025104) and pedicellate flowers (PO:0009046) on indeterminate
+      higher order inflorescence axes (PO:0009081).
+    synonyms:
+    - compound raceme
+    - double raceme
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030116
+      quote: 'PO:0030116 compound raceme inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth
+        habit, which at flowering stage (PO:0007616), is composed of an indeterminate, first order inflorescence axis (PO:0025104)
+        and pedicellate flowers (PO:0009046) on indeterminate higher order inflorescence axes (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  spike_inflorescence:
+    part_of: plant
+    po: PO:0030117
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616), is composed
+      of sessile flowers (PO:0009046) on an indeterminate, first order inflorescence axis (PO:0025104).
+    synonyms:
+    - spike
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030117
+      quote: 'PO:0030117 spike inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth habit, which
+        at flowering stage (PO:0007616), is composed of sessile flowers (PO:0009046) on an indeterminate, first order inflorescence
+        axis (PO:0025104).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  compound_spike_inflorescence:
+    part_of: plant
+    po: PO:0030118
+    definition: An inflorescence (PO:0009049), with a monopodial growth habit, which at anthesis is composed of an indeterminate
+      first order inflorescence axis (PO:0025104) and sessile (PATO:0001436) flowers (PO:0009046), or spikelets (PO:0009051),
+      on indeterminate higher order inflorescence axes (PO:0009081).
+    synonyms:
+    - compound spike
+    - double spike
+    - heterothetic compound spike
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030118
+      quote: 'PO:0030118 compound spike inflorescence. Definition: An inflorescence (PO:0009049), with a monopodial growth
+        habit, which at anthesis is composed of an indeterminate first order inflorescence axis (PO:0025104) and sessile (PATO:0001436)
+        flowers (PO:0009046), or spikelets (PO:0009051), on indeterminate higher order inflorescence axes (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  catkin_inflorescence:
+    part_of: plant
+    po: PO:0030119
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616) is composed
+      of indeterminate, first order inflorescence axes (PO:0025104) and sessile, unisexual flowers (PO:0009046) that are each
+      subtended by conspicuous inflorescence bracts (PO:0009054).
+    synonyms:
+    - ament
+    - catkin
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030119
+      quote: 'PO:0030119 catkin inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth habit, which
+        at flowering stage (PO:0007616) is composed of indeterminate, first order inflorescence axes (PO:0025104) and sessile,
+        unisexual flowers (PO:0009046) that are each subtended by conspicuous inflorescence bracts (PO:0009054).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  spadix_inflorescence:
+    part_of: plant
+    po: PO:0030120
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616), is composed
+      of sessile flowers (PO:0009046) on a radially-enlarged, indeterminate, first order inflorescence axis (PO:0025104),
+      and a basal, enveloping inflorescence bract (PO:0009054).
+    synonyms:
+    - spadix
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030120
+      quote: 'PO:0030120 spadix inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth habit, which
+        at flowering stage (PO:0007616), is composed of sessile flowers (PO:0009046) on a radially-enlarged, indeterminate,
+        first order inflorescence axis (PO:0025104), and a basal, enveloping inflorescence bract (PO:0009054).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  capitulum_inflorescence:
+    part_of: plant
+    po: PO:0030121
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616) is composed
+      of a radially-enlarged, determinate, first order inflorescence axis (PO:0025104) with sessile flowers (PO:0009046).
+    synonyms:
+    - calathidium
+    - capitulum
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030121
+      quote: 'PO:0030121 capitulum inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth habit,
+        which at flowering stage (PO:0007616) is composed of a radially-enlarged, determinate, first order inflorescence axis
+        (PO:0025104) with sessile flowers (PO:0009046).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  compound_capitulum_inflorescence:
+    part_of: plant
+    po: PO:0030122
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616) is composed
+      of a radially-enlarged inflorescence axis (PO:0020122), and sessile flowers (PO:0009046) on determinate higher order
+      inflorescence axes (PO:0009081) with basal involucral bracts (PO:0009045).
+    synonyms:
+    - compound capitulum
+    - double capitulum
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030122
+      quote: 'PO:0030122 compound capitulum inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth
+        habit, which at flowering stage (PO:0007616) is composed of a radially-enlarged inflorescence axis (PO:0020122), and
+        sessile flowers (PO:0009046) on determinate higher order inflorescence axes (PO:0009081) with basal involucral bracts
+        (PO:0009045).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  panicle_inflorescence:
+    part_of: plant
+    po: PO:0030123
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616) is composed
+      of pedicellate flowers (PO:0009046) or spikelets (PO:0009051) on determinate inflorescence axes (PO:0020122).,
+    synonyms:
+    - panicle
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030123
+      quote: 'PO:0030123 panicle inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth habit,
+        which at flowering stage (PO:0007616) is composed of pedicellate flowers (PO:0009046) or spikelets (PO:0009051) on
+        determinate inflorescence axes (PO:0020122).,'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  corymb_inflorescence:
+    part_of: plant
+    po: PO:0030124
+    definition: An inflorescence (PO:0009049) with both monopodial and sympodial growth habits, which at flowering stage (PO:0007616),
+      is composed of a determinate, first order inflorescence axis (PO:0025104), and determinate higher order inflorescence
+      axes (PO:0020122) with pedicellate flowers (PO:0009046) that collectively form a convex plane of flowers.
+    synonyms:
+    - compound corymb
+    - corymb
+    - double corymb
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030124
+      quote: 'PO:0030124 corymb inflorescence. Definition: An inflorescence (PO:0009049) with both monopodial and sympodial
+        growth habits, which at flowering stage (PO:0007616), is composed of a determinate, first order inflorescence axis
+        (PO:0025104), and determinate higher order inflorescence axes (PO:0020122) with pedicellate flowers (PO:0009046) that
+        collectively form a convex plane of flowers.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  anthela_inflorescence:
+    part_of: plant
+    po: PO:0030125
+    definition: An inflorescence (PO:0009049) with both monopodial and sympodial growth habits, which at flowering stage (PO:0007616),
+      is composed of a determinate, first order inflorescence axis (PO:0025104) and determinate, higher order inflorescence
+      axes (PO:0020122) with pedicellate flowers (PO:0009046) that collectively form a concave plane of flowers.
+    synonyms:
+    - anthela
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030125
+      quote: 'PO:0030125 anthela inflorescence. Definition: An inflorescence (PO:0009049) with both monopodial and sympodial
+        growth habits, which at flowering stage (PO:0007616), is composed of a determinate, first order inflorescence axis
+        (PO:0025104) and determinate, higher order inflorescence axes (PO:0020122) with pedicellate flowers (PO:0009046) that
+        collectively form a concave plane of flowers.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cyme_inflorescence:
+    part_of: plant
+    po: PO:0030126
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616), is composed
+      of a determinate, first order inflorescence axis (PO:0025104) and pedicellate flowers (PO:0009046) on paired, determinate
+      higher order inflorescence axes (PO:0009081).
+    synonyms:
+    - cyme
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030126
+      quote: 'PO:0030126 cyme inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth habit, which
+        at flowering stage (PO:0007616), is composed of a determinate, first order inflorescence axis (PO:0025104) and pedicellate
+        flowers (PO:0009046) on paired, determinate higher order inflorescence axes (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  indeterminate_thyrse_inflorescence:
+    part_of: plant
+    po: PO:0030127
+    definition: An inflorescence (PO:0009049) which at flowering stage (PO:0007616), is composed of an indeterminate, first
+      order inflorescence axis (PO:0025104) and dichasial second order inflorescences (PO:0025240) with pedicellate  flowers
+      (PO:0009046), and determinate higher order inflorescence axes (PO:0009081).
+    synonyms:
+    - conjunct-hetercladic thyrse
+    - diplothyrsoid
+    - disjunct-heterocladic thyrse
+    - double thyrsoid
+    - heterocladic thyrse
+    - indeterminate thyrse
+    - monothyrsic inflorescence
+    - pleiothyrsoid
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030127
+      quote: 'PO:0030127 indeterminate thyrse inflorescence. Definition: An inflorescence (PO:0009049) which at flowering
+        stage (PO:0007616), is composed of an indeterminate, first order inflorescence axis (PO:0025104) and dichasial second
+        order inflorescences (PO:0025240) with pedicellate  flowers (PO:0009046), and determinate higher order inflorescence
+        axes (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  determinate_thyrse_inflorescence:
+    part_of: plant
+    po: PO:0030128
+    definition: An inflorescence (PO:0009049) which at flowering stage (PO:0007616) is composed of a determinate, first order
+      inflorescence axis (PO:0025104) and dichasial second order inflorescences with pedicellate flowers (PO:0009046) and
+      determinate, higher order inflorescence axes (PO:0009081).
+    synonyms:
+    - determinate thyrse
+    - thyrsoid
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030128
+      quote: 'PO:0030128 determinate thyrse inflorescence. Definition: An inflorescence (PO:0009049) which at flowering stage
+        (PO:0007616) is composed of a determinate, first order inflorescence axis (PO:0025104) and dichasial second order
+        inflorescences with pedicellate flowers (PO:0009046) and determinate, higher order inflorescence axes (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  umbel_inflorescence:
+    part_of: plant
+    po: PO:0030129
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616), is composed
+      of pedicellate flowers (PO:0009046) on a first order inflorescence axis (PO:0025104) with compressed inflorescence axis
+      internodes (PO:0006326).
+    synonyms:
+    - umbel
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030129
+      quote: 'PO:0030129 umbel inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth habit, which
+        at flowering stage (PO:0007616), is composed of pedicellate flowers (PO:0009046) on a first order inflorescence axis
+        (PO:0025104) with compressed inflorescence axis internodes (PO:0006326).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  compound_umbel_inflorescence:
+    part_of: plant
+    po: PO:0030130
+    definition: An inflorescence (PO:0009049) with a monopodial growth habit, which at flowering stage (PO:0007616), is composed
+      of a first order inflorescence axis (PO:0025104) with compressed inflorescence axis internodes (PO:0006326), and pedicellate
+      flowers (PO:0009046) on higher order inflorescence axes, with compressed inflorescence axis internodes (PO:0006326).
+    synonyms:
+    - compound umbel
+    - double umbel
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030130
+      quote: 'PO:0030130 compound umbel inflorescence. Definition: An inflorescence (PO:0009049) with a monopodial growth
+        habit, which at flowering stage (PO:0007616), is composed of a first order inflorescence axis (PO:0025104) with compressed
+        inflorescence axis internodes (PO:0006326), and pedicellate flowers (PO:0009046) on higher order inflorescence axes,
+        with compressed inflorescence axis internodes (PO:0006326).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  rhipidium_inflorescence:
+    part_of: plant
+    po: PO:0030131
+    definition: An inflorescence (PO:0009049) with a sympodial growth habit, which at flowering stage (PO:0007616), is composed
+      of determinate inflorescence axes (PO:0020122) that bear pedicellate flowers (PO:0009046) in a single plane, with the
+      latest-developing flowers on the highest order inflorescence axis, found at the center of the inflorescence.
+    synonyms:
+    - rhipidium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030131
+      quote: 'PO:0030131 rhipidium inflorescence. Definition: An inflorescence (PO:0009049) with a sympodial growth habit,
+        which at flowering stage (PO:0007616), is composed of determinate inflorescence axes (PO:0020122) that bear pedicellate
+        flowers (PO:0009046) in a single plane, with the latest-developing flowers on the highest order inflorescence axis,
+        found at the center of the inflorescence.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  cincinnus_inflorescence:
+    part_of: plant
+    po: PO:0030132
+    definition: An inflorescence (PO:0009049) with a sympodial growth habit, which at flowering stage (PO:0007616), is composed
+      of determinate inflorescence axes (PO:0020122) with pedicellate flowers (PO:0009046), with the latest-developing flowers
+      on the highest order inflorescence axis.
+    synonyms:
+    - boragoid
+    - cincinnus
+    - congenital cincinnus
+    - homaxone
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030132
+      quote: 'PO:0030132 cincinnus inflorescence. Definition: An inflorescence (PO:0009049) with a sympodial growth habit,
+        which at flowering stage (PO:0007616), is composed of determinate inflorescence axes (PO:0020122) with pedicellate
+        flowers (PO:0009046), with the latest-developing flowers on the highest order inflorescence axis.'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  compound_cincinnus_inflorescence:
+    part_of: plant
+    po: PO:0030133
+    definition: An inflorescence (PO:0009049) with sympodial and monopodial growth habits, which at flowering stage (PO:0007616),
+      is composed of determinate inflorescence axes (PO:0020122) with pedicellate flowers (PO:0009046), with the latest-developing
+      flowers on the highest order inflorescence axes of the second order inflorescences (PO:0025240).
+    synonyms:
+    - compound cincinnus
+    - double cincinnus
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030133
+      quote: 'PO:0030133 compound cincinnus inflorescence. Definition: An inflorescence (PO:0009049) with sympodial and monopodial
+        growth habits, which at flowering stage (PO:0007616), is composed of determinate inflorescence axes (PO:0020122) with
+        pedicellate flowers (PO:0009046), with the latest-developing flowers on the highest order inflorescence axes of the
+        second order inflorescences (PO:0025240).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  bostryx_inflorescence:
+    part_of: plant
+    po: PO:0030134
+    definition: An inflorescence (PO:0009049) with a sympodial growth habit, which at flowering stage (PO:0007616), is composed
+      of pedicellate flowers (PO:0009046) on determinate inflorescence axes (PO:0020122), each of which develop at a branch
+      angle of approximately 90 degrees from each higher inflorescence axis (PO:0009081).
+    synonyms:
+    - bostryx
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030134
+      quote: 'PO:0030134 bostryx inflorescence. Definition: An inflorescence (PO:0009049) with a sympodial growth habit, which
+        at flowering stage (PO:0007616), is composed of pedicellate flowers (PO:0009046) on determinate inflorescence axes
+        (PO:0020122), each of which develop at a branch angle of approximately 90 degrees from each higher inflorescence axis
+        (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  drepanium_inflorescence:
+    part_of: plant
+    po: PO:0030135
+    definition: An inflorescence (PO:0009049) with a sympodial growth habit, which at flowering stage (PO:0007616), is composed
+      of pedicellate flowers (PO:0009046) on determinate inflorescence axes (PO:0020122), each of which develops at progressively
+      more acute angles from each higher inflorescence axis (PO:0009081).
+    synonyms:
+    - drepanium
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030135
+      quote: 'PO:0030135 drepanium inflorescence. Definition: An inflorescence (PO:0009049) with a sympodial growth habit,
+        which at flowering stage (PO:0007616), is composed of pedicellate flowers (PO:0009046) on determinate inflorescence
+        axes (PO:0020122), each of which develops at progressively more acute angles from each higher inflorescence axis (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'
+  compound_drepanium_inflorescence:
+    part_of: plant
+    po: PO:0030136
+    definition: An inflorescence (PO:0009049) with both sympodial and monopodial growth habits, which at flowering stage (PO:0007616)
+      is composed of pedicellate flowers (PO:0009046) on determinate inflorescence axes (PO:0020122), each of which develops
+      at progressively more acute angles from each higher inflorescence axis (PO:0009081).
+    sources:
+    - ref: http://purl.obolibrary.org/obo/PO_0030136
+      quote: 'PO:0030136 compound drepanium inflorescence. Definition: An inflorescence (PO:0009049) with both sympodial and
+        monopodial growth habits, which at flowering stage (PO:0007616) is composed of pedicellate flowers (PO:0009046) on
+        determinate inflorescence axes (PO:0020122), each of which develops at progressively more acute angles from each higher
+        inflorescence axis (PO:0009081).'
+      accessed: '2026-12-11'
+    added_by: cards/widen_vocab.py (PO and TO in the local KB)
+    added: '2026-12-11'

@@ -262,6 +262,18 @@ def papers_add(name: str, crop: list[str], about: list[str], reason: str, exclud
 
 
 @tool
+def vocab_search(query: str, kind: str | None = None, limit: int = 15) -> list[dict]:
+    """Find terms in the vocabulary (the run's memory/vocab, else cards/vocab): entries whose id, synonyms or
+    definition contain every word of the query, e.g. "fruit length", "corm", "inflorescence axis". kind: organs,
+    traits, forms or stages. Use the ids it returns in the card; a term it does not have goes in new_terms."""
+    from pathlib import Path
+    from agml_agent import cards
+    run = runs.active()
+    return cards.search_vocab(cards.load_vocab(run / "memory/vocab" if run else Path(runs.ROOT) / "cards/vocab"),
+                              query, kind, limit)
+
+
+@tool
 def validate_card(card_path: str, vocab_dir: str | None = None, check_quotes: bool = True) -> dict:
     """Check a crop card against the vocabularies (organs, traits, units, ranges, sources, relations) and, with
     check_quotes, that every quote is found at its source in the knowledge base. Returns the errors and the KB

@@ -9,7 +9,7 @@ Each layer is built only from the layers before it, which are frozen while you w
 | layer | who changes it | in this run |
 |---|---|---|
 | knowledge base (`kb_search`, `kb_read`, `kb_name`, `papers_coverage`) | rebuilt between runs | read only |
-| vocabulary `memory/vocab/` (organs, traits, forms, stages: one name each, how to measure it) | a person, between runs | read only; a missing term goes in the card's `new_terms` |
+| vocabulary `memory/vocab/` (339 organs from the Plant Ontology, 210 traits from the Trait Ontology, 12 forms, BBCH stages: one name each, how to measure it) | a person, between runs | `vocab_search` (too large to read whole); a missing term goes in the card's `new_terms` |
 | Helios source (`helios_source_search`, `helios_source_read`; pinned v1.3.100) | nobody | read only |
 | **card** `cards/crops/<family>/<genus_species>.yaml` | you (step 1) | write, `validate_card` |
 | **build file** `memory/sim/<genus_species>/foundation.py` | you (step 2) | write, try, build |
@@ -19,7 +19,9 @@ Each layer is built only from the layers before it, which are frozen while you w
 The run has two sessions per crop; the prompt says which: step 1 (card), or steps 2 and 3 (library, notes).
 
 ## Step 1: the card
-Find the accepted name with `kb_name`. Search the knowledge base for the crop's organs, how they are put together,
+Find the accepted name with `kb_name`. Find each organ, trait and form id with `vocab_search` ("fruit length",
+"corm"); a trait whose `measure_from` is `template` was added from its ontology definition: say in the row's
+`context` how the source measured it. Search the knowledge base for the crop's organs, how they are put together,
 its development and measurable traits (sizes, counts, angles, and how each was measured); `kb_read` with `contains`
 finds the rows of a table; `papers_coverage` finds papers that give a trait next to a number. Every value needs a
 source whose quote is in the knowledge base (url or `doi:`, the sentence, the date read). Run `validate_card`
