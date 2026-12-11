@@ -19,7 +19,12 @@ from pathlib import Path
 import yaml
 
 ROOT = Path("cards")
-SECTIONS = {"identity", "organs", "development", "traits", "relations", "conditions", "notes"}
+SECTIONS = {"identity", "organs", "architecture", "development", "traits", "relations", "conditions", "notes"}
+# architecture: where each organ sits and which way it points, in words a check can test on built plants.
+# direction is the organ's axis from its base to its tip, against the vertical (CARD_FORMAT.md gives the angles).
+POSITIONS = {"base", "along", "top", "tip", "axil"}
+DIRECTIONS = {"erect", "ascending", "horizontal", "descending", "pendulous"}
+ARRANGEMENTS = {"single", "spiral", "alternate", "opposite", "whorled", "distichous", "tiers"}
 RELATION_KINDS = {"ratio", "correlation"}
 CONDITION_KINDS = {"nutrient", "water", "temperature", "disease", "pest", "mechanical", "weed"}
 CHANGES = {"increase", "decrease", "change"}
@@ -124,6 +129,38 @@ def _relations(card: dict, vocab: Vocab) -> list[str]:
     return errs
 
 
+def _architecture(card: dict, present: set, groups: set) -> list[str]:
+    errs = []
+    rows = card.get("architecture")
+    if rows is None:
+        return errs
+    if not isinstance(rows, list):
+        return ["architecture: must be a list of rows"]
+    for i, r in enumerate(rows):
+        w = f"architecture[{i}] ({r.get('organ') if isinstance(r, dict) else r})"
+        if not isinstance(r, dict):
+            errs.append(f"{w}: must be a mapping")
+            continue
+        if r.get("organ") not in present - {"plant"}:
+            errs.append(f"{w}: organ {r.get('organ')!r} is not an organ of this card")
+        if r.get("attached_to") not in present:
+            errs.append(f"{w}: attached_to {r.get('attached_to')!r} must be plant or an organ of this card")
+        for key, allowed in (("position", POSITIONS), ("direction", DIRECTIONS), ("arrangement", ARRANGEMENTS)):
+            if r.get(key) is not None and r[key] not in allowed:
+                errs.append(f"{w}: {key} must be one of {sorted(allowed)}, got {r[key]!r}")
+        if not any(r.get(k) for k in ("position", "direction", "arrangement")):
+            errs.append(f"{w}: give at least one of position, direction, arrangement")
+        if r.get("group") is not None and r["group"] not in groups:
+            errs.append(f"{w}: group {r['group']!r} not in identity.groups")
+        if True in r:                       # YAML 1.1 reads a bare `on:` key as true
+            errs.append(f"{w}: write attached_to:, not on: (YAML reads on: as true)")
+        unknown = {k for k in r if k is not True} - {"organ", "attached_to", "position", "direction", "arrangement", "group", "context", "sources"}
+        if unknown:
+            errs.append(f"{w}: unknown keys {sorted(unknown)}")
+        errs += _sources(r.get("sources"), w)
+    return errs
+
+
 def card_path(card: dict) -> str:
     """Where a card belongs: crops/<family>/<genus_species>.yaml."""
     ident = card.get("identity") or {}
@@ -184,6 +221,8 @@ def validate_card(card: dict, vocab: Vocab, path: Path | None = None) -> list[st
         if parent != "plant" and parent not in organs:
             errs.append(f"organs.{organ}: parent {parent!r} is not an organ of this card")
     present = set(organs) | {"plant"}
+
+    errs += _architecture(card, present, groups)
 
     dev = card.get("development") or {}
     for i, st in enumerate(dev.get("stages") or []):

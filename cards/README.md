@@ -43,6 +43,8 @@ identity:
 organs:                                 # organ: parent (vocab/organs.yaml ids; parent = plant or another organ here)
   stem: plant
   leaf: stem
+architecture:                           # optional: where each organ sits and which way it points, sourced
+  - {organ: inflorescence, attached_to: stem, position: top, direction: erect, sources: [...]}
 development:
   scale: Zadoks                         # the crop's own scale, mapped onto BBCH
   stages:

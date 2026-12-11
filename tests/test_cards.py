@@ -139,3 +139,27 @@ def test_unitless_ratio_relation():
     ok = {"kind": "ratio", "trait": "flag_leaf_length_width_ratio", "of": ["flag_leaf_length", "flag_leaf_width"],
           "sources": src}
     assert _relations({**card, "relations": [ok]}, v) == []
+
+
+def test_architecture_rows():
+    c = copy.deepcopy(CARD)
+    c["architecture"] = [{"organ": "inflorescence", "attached_to": "stem", "position": "top", "direction": "erect", "sources": SRC},
+                         {"organ": "spikelet", "attached_to": "inflorescence", "arrangement": "distichous", "sources": SRC}]
+    assert errs(c) == []
+    c["architecture"] += [
+        {"organ": "fruit", "attached_to": "stem", "position": "top", "sources": SRC},                 # not an organ of the card
+        {"organ": "leaf", "attached_to": "root", "direction": "up", "sources": SRC},                  # bad on, bad direction
+        {"organ": "tiller", "attached_to": "plant", "sources": SRC},                                  # says nothing
+        {"organ": "leaf", "attached_to": "stem", "arrangement": "spiral", "angle": 30},               # unknown key, no sources
+    ]
+    e = errs(c)
+    assert any("architecture[2]" in x and "not an organ" in x for x in e)
+    assert any("architecture[3]" in x and "attached_to 'root'" in x for x in e)
+    assert any("architecture[3]" in x and "direction must be one of" in x for x in e)
+    assert any("architecture[4]" in x and "at least one of" in x for x in e)
+    assert any("architecture[5]" in x and "unknown keys ['angle']" in x for x in e)
+    assert any("architecture[5]" in x and "no sources" in x for x in e)
+    c["architecture"] = [{"organ": "spikelet", True: "inflorescence", "arrangement": "distichous", "sources": SRC}]
+    assert any("not on:" in x for x in errs(c))
+    c["architecture"] = {"inflorescence": "top"}
+    assert "architecture: must be a list of rows" in errs(c)
