@@ -145,3 +145,11 @@ def test_mcp_image_blocks_are_not_text():
     r = NS(content=[NS(type="text", text="caption"), NS(type="image", mimeType="image/png", data="QUJD")])
     assert _result_parts(r) == ("caption", [("image/png", "QUJD")])
     assert _result_parts(NS(content=[NS(type="image", mimeType="image/png", data="QUJD")]))[0] == "(image)"
+
+
+def test_result_parts_real_mcp_image():
+    """The installed mcp library's own ImageContent (its field is mime_type, not mimeType)."""
+    import mcp.types as t
+    from agml_agent.agent_loop import _result_parts
+    r = NS(content=[t.TextContent(type="text", text="caption"), t.ImageContent(type="image", data="QUJD", mimeType="image/jpeg")])
+    assert _result_parts(r) == ("caption", [("image/jpeg", "QUJD")])

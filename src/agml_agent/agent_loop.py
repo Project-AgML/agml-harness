@@ -221,7 +221,7 @@ def _result_parts(result) -> tuple[str, list]:
     parts, images = [], []
     for b in result.content:
         if getattr(b, "type", None) == "image":
-            images.append((b.mimeType, b.data))
+            images.append((getattr(b, "mime_type", None) or getattr(b, "mimeType", None) or "image/png", b.data))
         else:
             parts.append(getattr(b, "text", None) or str(b))
     return ("\n".join(parts) if parts else "(image)" if images else "(empty result)"), images

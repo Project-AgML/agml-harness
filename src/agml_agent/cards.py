@@ -383,11 +383,16 @@ def check_quotes(obj, kb_path: Path) -> list[str]:
     import sqlite3
 
     con = sqlite3.connect(f"file:{kb_path}?mode=ro", uri=True)
-    errs, cache = [], {}
-    for where, s in all_sources(obj):
+    sources = list(all_sources(obj))
+    urls = sorted({kb_url(str(s.get("ref", ""))) for _, s in sources})
+    texts: dict = {u: [] for u in urls}
+    for i in range(0, len(urls), 500):   # url is not indexed (FTS5 column): one scan for all pages, not one per page
+        chunk = urls[i:i + 500]
+        for u, t in con.execute(f"SELECT url, text FROM docs WHERE url IN ({','.join('?' * len(chunk))})", chunk):
+            texts[u].append(t)
+    errs, cache = [], {u: _norm(" ".join(t)) for u, t in texts.items()}
+    for where, s in sources:
         url = kb_url(str(s.get("ref", "")))
-        if url not in cache:
-            cache[url] = _norm(" ".join(t for (t,) in con.execute("SELECT text FROM docs WHERE url = ?", (url,))))
         if not cache[url]:
             errs.append(f"{where}: {s.get('ref')} is not in the KB")
         elif _norm(str(s.get("quote", ""))) not in cache[url]:
