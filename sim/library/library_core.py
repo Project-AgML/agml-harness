@@ -60,7 +60,7 @@ def read_link(link_dir: Path) -> dict:
                 raise ValueError(f"{f}: LINK must be a dict")
             if link.get("variants"):
                 raise ValueError(f"{f}: LINK has variants; one library per crop (a changed build is a new version)")
-            return {"code": "foundation.py", **link}
+            return {"code": "foundation.py", **link, "_from": "LINK"}
     raise ValueError(f"{f}: no LINK = {{...}} at the top level (and no link.yaml)")
 
 
@@ -334,3 +334,93 @@ def coverage(lo: float, hi: float, values: list[float]) -> dict:
     span = max(0.0, min(hi, x.max()) - max(lo, x.min())) / (hi - lo)
     return {"n": int(len(x)), "spanned": round(float(span), 3), "inside": round(float(np.mean((x >= lo) & (x <= hi))), 3),
             "min": float(x.min()), "max": float(x.max())}
+
+
+# ---- structure: where each organ sits on the built plant (step 2b) -----------------------------------------------
+# Recorded for libraries built from a LINK foundation, from Helios's own organ objects or from tagged Python parts, and
+# checked against the card's architecture rows by check.py (as PlantWeaver checks its growth trace).
+
+BELOW_GROUND = {"root", "corm", "rhizome", "tuber", "bulb", "stolon"}
+MAX_POINTS = 4000   # per organ instance, taken evenly, so a dense mesh costs no more than a coarse one
+
+
+def _thin(v: np.ndarray) -> np.ndarray:
+    v = np.asarray(v, float).reshape(-1, 3)
+    return v[:: max(1, len(v) // MAX_POINTS)]
+
+
+def axis_from_points(v: np.ndarray, bins: int = 20) -> tuple[np.ndarray, np.ndarray]:
+    """Centreline and radius of an upright organ given only its surface (a Python stem): per height slice, the mean of
+    its points and their median horizontal distance from it."""
+    v = np.asarray(v, float).reshape(-1, 3)
+    edges = np.linspace(v[:, 2].min(), v[:, 2].max() + 1e-9, bins + 1)
+    idx = np.clip(np.digitize(v[:, 2], edges) - 1, 0, bins - 1)
+    c, r = [], []
+    for i in range(bins):
+        s = v[idx == i]
+        if len(s):
+            m = s.mean(0)
+            c.append(m); r.append(float(np.median(np.linalg.norm(s[:, :2] - m[:2], axis=1))))
+    return np.array(c), np.array(r)
+
+
+def _axis_at(z: np.ndarray, centre: np.ndarray, radius: np.ndarray):
+    """The axis centreline (x, y) and radius at heights z, and whether z is within the axis's height."""
+    o = np.argsort(centre[:, 2])
+    cz = centre[o, 2]
+    x, y = np.interp(z, cz, centre[o, 0]), np.interp(z, cz, centre[o, 1])
+    return x, y, np.interp(z, cz, radius[o]), (z >= cz[0]) & (z <= cz[-1])
+
+
+def organ_stats(instances: list, centre: np.ndarray, radius: np.ndarray, is_axis: bool = False) -> dict:
+    """Where the instances of one organ sit relative to the plant's main axis. Per instance: its base (the point
+    nearest the axis; for the axis itself its lowest point), its tip (the point farthest from the base), the angle of
+    base->tip above horizontal, how much it arches (highest point above both ends, per length), and how far its
+    centre is outside the axis surface. Medians over instances, plus the share of points inside the axis."""
+    ang, arch, length, beside, bases, tips, n_in, n_all = [], [], [], [], [], [], 0, 0
+    top, bottom, top_xyz = -np.inf, np.inf, None
+    for v in instances:
+        v = _thin(v)
+        if not len(v):
+            continue
+        x, y, r, within = _axis_at(v[:, 2], centre, radius)
+        d = np.hypot(v[:, 0] - x, v[:, 1] - y)
+        if is_axis:
+            base = v[np.argmin(v[:, 2])]
+        else:
+            n_in += int(np.sum(within & (d < 0.9 * r))); n_all += len(v)
+            zc = np.clip(v[:, 2], centre[:, 2].min(), centre[:, 2].max())
+            base = v[np.argmin(np.hypot(d, v[:, 2] - zc))]
+        tip = v[np.argmax(np.linalg.norm(v - base, axis=1))]
+        L = float(np.linalg.norm(tip - base))
+        length.append(L)
+        ang.append(float(np.degrees(np.arcsin(np.clip((tip[2] - base[2]) / L, -1, 1)))) if L > 0 else 0.0)
+        arch.append(float((v[:, 2].max() - max(base[2], tip[2])) / L) if L > 0 else 0.0)
+        m = v.mean(0)
+        cx, cy, cr, _ = _axis_at(np.array([m[2]]), centre, radius)
+        beside.append(float(np.hypot(m[0] - cx[0], m[1] - cy[0]) - cr[0]))
+        bases.append([round(float(b), 4) for b in base])
+        tips.append([round(float(t), 4) for t in tip])
+        if v[:, 2].max() > top:
+            top, top_xyz = float(v[:, 2].max()), [round(float(b), 4) for b in v[np.argmax(v[:, 2])]]
+        bottom = min(bottom, float(v[:, 2].min()))
+    if not length:
+        return {"count": 0}
+    med = lambda a: round(float(np.median(a)), 4)
+    return {"count": len(length), "top_z": round(top, 4), "bottom_z": round(bottom, 4), "top_xyz": top_xyz,
+            "base_z_med": med([b[2] for b in bases]), "length_med": med(length), "angle_med": med(ang),
+            "arch_med": med(arch), "beside_med": med(beside),
+            "inside_share": round(n_in / n_all, 4) if n_all else 0.0, "bases": bases[:20], "tips": tips[:20]}
+
+
+def structure_record(organs: dict, axis: str, centre: np.ndarray | None = None, radius: np.ndarray | None = None) -> dict:
+    """Organ positions of one plant: {organ: [point arrays, one per instance]} named as the card names organs, with
+    `axis` the organ that is the main stem (its centreline and radius given, as Helios has them, or estimated from
+    its surface)."""
+    if axis not in organs or not len(organs[axis]):
+        return {"axis": axis, "error": f"no {axis} recorded, so positions cannot be checked", "organs": {}}
+    if centre is None:
+        centre, radius = axis_from_points(np.vstack([np.asarray(v, float).reshape(-1, 3) for v in organs[axis]]))
+    centre, radius = np.asarray(centre, float).reshape(-1, 3), np.asarray(radius, float).reshape(-1)
+    return {"axis": axis, "organs": {name: organ_stats(inst, centre, radius, is_axis=(name == axis))
+                                     for name, inst in sorted(organs.items())}}

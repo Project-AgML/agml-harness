@@ -56,6 +56,65 @@ def _num(v) -> str:
     return f"{v:.3g}" if isinstance(v, (int, float)) else "?"   # in the card's unit for that trait
 
 
+HELIOS_ORGANS = {"leaf": "getPlantLeafObjectIDs", "petiole": "getPlantPetioleObjectIDs",
+                 "peduncle": "getPlantPeduncleObjectIDs", "flower": "getPlantFlowerObjectIDs",
+                 "fruit": "getPlantFruitObjectIDs"}
+INSTANCE_TAGS = ("instance", "leaf", "hand", "finger", "half")   # int tags that tell instances of a Python part apart
+
+
+def _xyz(points) -> np.ndarray:
+    return np.array([[p.x, p.y, p.z] if hasattr(p, "x") else list(p)[:3] for p in points], float).reshape(-1, 3)
+
+
+def organ_points(built) -> tuple[dict, np.ndarray | None, np.ndarray | None]:
+    """The organs of a built plant as {name: [points of each instance]}, and the main stem's centreline and radius.
+    A Helios plant: its organ objects (leaf, petiole, peduncle, flower, fruit), its main shoot as `stem` (the rank-0
+    shoot with most nodes, with Helios's own radii) and other shoots as `branch`. Python geometry: primitives grouped by
+    their `part` tag (the card's organ name), one instance per value of the int tags in INSTANCE_TAGS."""
+    ctx, pa, pid = built
+    organs: dict = {}
+    if pid is not None and hasattr(pa, "getAllShootIDs"):
+        shoots = pa.getAllShootIDs(pid)
+        rank0 = [k for k in shoots if pa.getShoot(pid, k)["rank"] == 0]
+        main = max(rank0, key=lambda k: pa.getShootNodeCount(pid, k)) if rank0 else None
+        centre = radius = None
+        for k in shoots:
+            v = _xyz(pa.getShootInternodeVertices(pid, k))
+            organs.setdefault("stem" if k == main else "branch", []).append(v)
+            if k == main:
+                centre, radius = v, np.asarray(pa.getShootInternodeRadii(pid, k), float)
+        for name, getter in HELIOS_ORGANS.items():
+            for obj in getattr(pa, getter)(pid):
+                flat, _ = ctx.getPrimitiveVertices(list(ctx.getObjectPrimitiveUUIDs(obj)))
+                organs.setdefault(name, []).append(np.asarray(flat, float).reshape(-1, 3))
+        return organs, centre, radius
+    groups: dict = {}
+    for u in ctx.getAllUUIDs():
+        part = ctx.getPrimitiveData(u, "part", str) if ctx.doesPrimitiveDataExist(u, "part") else None
+        if not part:
+            continue
+        key = tuple(ctx.getPrimitiveData(u, t, int) for t in INSTANCE_TAGS if ctx.doesPrimitiveDataExist(u, t))
+        groups.setdefault(part, {}).setdefault(key, []).append(u)
+    for part, inst in groups.items():
+        for key in sorted(inst):
+            flat, _ = ctx.getPrimitiveVertices(inst[key])
+            organs.setdefault(part, []).append(np.asarray(flat, float).reshape(-1, 3))
+    return organs, None, None
+
+
+def structure(built, link: dict) -> dict:
+    """Organ positions for the record (LINK foundations): Helios's names mapped to the card's by LINK `organs`
+    (e.g. {"stem": "pseudostem", "peduncle": "inflorescence"}), the main stem being LINK `axis` (default stem)."""
+    organs, centre, radius = organ_points(built)
+    names = link.get("organs") or {}
+    named: dict = {}
+    for k, v in organs.items():
+        named.setdefault(names.get(k, k), []).extend(v)
+    axis = link.get("axis") or names.get("stem", "stem")
+    return core.structure_record(named, axis, centre if axis == names.get("stem", "stem") else None,
+                                 radius if axis == names.get("stem", "stem") else None)
+
+
 def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: float) -> tuple[dict, object]:
     """Build, calibrate and measure one plant. Returns its record and the final build (for rendering)."""
     knob = fd.HEIGHT_KNOB
@@ -73,6 +132,8 @@ def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: 
     rec = {"i": i, "seed": seed, "group": p["group"], "targets": p["targets"], "card_rows": p["card_rows"],
            "settings": s, "height_knob": {knob["parameter"]: k, "trial_heights": h, "target": target},
            "measured": traits, "extra": extra}
+    if link.get("_from") == "LINK":   # organ positions, checked against the card's architecture rows by check.py
+        rec["structure"] = structure(built, link)
     return json.loads(json.dumps(rec)), built
 
 

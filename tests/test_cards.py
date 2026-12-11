@@ -165,6 +165,30 @@ def test_architecture_rows():
     assert "architecture: must be a list of rows" in errs(c)
 
 
+def test_architecture_posture_ends_in_absent():
+    c = copy.deepcopy(CARD)
+    c["architecture"] = [
+        {"organ": "stem", "attached_to": "plant", "direction": "erect", "ends_in": "inflorescence", "sources": SRC},
+        {"organ": "inflorescence", "attached_to": "stem", "position": "top", "posture": "nodding", "sources": SRC},
+        {"organ": "awn", "absent": True, "context": "awnless", "sources": SRC},       # a vocab organ the crop lacks
+    ]
+    assert errs(c) == []
+    c["architecture"] += [
+        {"organ": "stem", "attached_to": "plant", "ends_in": "flower_x", "posture": "droopy", "sources": SRC},
+        {"organ": "leaf", "absent": True, "sources": SRC},                            # an organ of the card
+        {"organ": "no_such_organ", "absent": True, "position": "top"},                 # unknown, extra key, no sources
+        {"organ": "awn", "absent": "no", "sources": SRC},
+    ]
+    e = errs(c)
+    assert any("architecture[3]" in x and "ends_in must be" in x for x in e)
+    assert any("architecture[3]" in x and "posture must be one of" in x for x in e)
+    assert any("architecture[4]" in x and "cannot be absent" in x for x in e)
+    assert any("architecture[5]" in x and "not in the organs vocab" in x for x in e)
+    assert any("architecture[5]" in x and "only organ, group" in x for x in e)
+    assert any("architecture[5]" in x and "no sources" in x for x in e)
+    assert any("architecture[6]" in x and "absent must be true" in x for x in e)
+
+
 NEW_TRAIT = {"organ": "inflorescence", "category": "size", "units": ["m"], "measure": "base to tip of the awn",
              "definition": "length of an awn", "sources": SRC, "added_by": "agent", "added": "2026-12-11"}
 

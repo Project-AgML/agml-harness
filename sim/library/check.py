@@ -13,7 +13,10 @@ Errors (exit 1):
 - with --rebuild K (needs Helios: sim/.venv-helios): K plants, spread over the library, rebuilt from the recorded
   inputs do not come out the same as their stored records. Hashes alone can be rewritten by whoever can write the
   library; a rebuild cannot be faked that way.
-Warnings: measured values outside the card's range; large target-vs-measured misses (listed, so outliers stay
+- (libraries built from a LINK foundation) the card's architecture rows do not hold on the built plants: where each
+  organ sits, which way it points, how it bends, what the main stem ends in, absent organs; no organ below ground or
+  inside the main stem (more than VIOLATING of the plants wrong, as PlantWeaver's population check)
+Warnings: measured values outside the card's range; architecture rows that cannot be checked (organ not recorded); large target-vs-measured misses (listed, so outliers stay
 visible); a build from an uncommitted tree. All plants: build.py rebuild.
 """
 
@@ -32,6 +35,118 @@ import library_core as core  # noqa: E402
 ROOT = core.ROOT
 MISS = 0.10   # relative target-vs-measured miss that is listed as a warning
 SETTABLE = {"parameter", "build"}
+VIOLATING = 0.05     # share of plants that may break an architecture row before it is an error
+# direction of an organ's base->tip axis, in degrees above horizontal (the card format's table, with 10-15 degrees slack
+# for a measured mesh)
+DIRECTION_DEG = {"erect": (50, 90), "ascending": (5, 75), "horizontal": (-30, 30), "descending": (-75, -5),
+                 "pendulous": (-90, -45)}
+BELOW = -0.05        # m: lowest point allowed for an organ above ground (Helios's grass stems start 2.5 cm down)
+INSIDE = 0.25        # share of an organ's points inside the main stem that is an error...
+INSIDE_MIN_LENGTH = 0.02   # ... for organs at least this long (Helios's grass petioles are 1 mm, inside the sheath)
+
+
+def _near(a, b, tol) -> bool:
+    return a is not None and b is not None and sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 <= tol
+
+
+def row_problems(r: dict, st: dict) -> list[str]:
+    """What is wrong with one architecture row on one plant's structure record, one entry per aspect (place,
+    direction, posture, hanging beside the stem, what the axis ends in); "unchecked: ..." for an aspect the plant does
+    not record what it needs for. Empty when the row holds."""
+    org = st.get("organs") or {}
+    x = org.get(r.get("organ")) or {"count": 0}
+    if r.get("absent"):
+        return [f"has {x['count']} {r['organ']} (card: absent)"] if x["count"] else []
+    if not x["count"]:
+        return [f"unchecked: no {r.get('organ')} recorded"]
+    out = []
+    if r.get("position") in ("top", "base"):
+        y = org.get(r.get("attached_to")) if r.get("attached_to") != "plant" else {
+            "count": 1, "top_z": max(o["top_z"] for o in org.values() if o.get("count")),
+            "bottom_z": min(o["bottom_z"] for o in org.values() if o.get("count"))}
+        if not y or not y.get("count"):
+            out.append(f"unchecked: no {r.get('attached_to')} recorded")
+        else:
+            span = y["top_z"] - y["bottom_z"]
+            if r["position"] == "top" and x["base_z_med"] < y["top_z"] - 0.25 * span:
+                out.append(f"{r['organ']} base at {x['base_z_med']:.2f} m, below the top quarter of "
+                           f"{r['attached_to']} ({y['bottom_z']:.2f}-{y['top_z']:.2f} m)")
+            if r["position"] == "base" and x["base_z_med"] > y["bottom_z"] + 0.25 * span:
+                out.append(f"{r['organ']} base at {x['base_z_med']:.2f} m, above the bottom quarter of "
+                           f"{r['attached_to']} ({y['bottom_z']:.2f}-{y['top_z']:.2f} m)")
+    if r.get("direction") in DIRECTION_DEG:
+        lo, hi = DIRECTION_DEG[r["direction"]]
+        if not lo <= x["angle_med"] <= hi:
+            out.append(f"{r['organ']} points {x['angle_med']:.0f} deg from horizontal (card: {r['direction']}, {lo} to {hi})")
+    post = r.get("posture")
+    if post == "erect" and x["angle_med"] < DIRECTION_DEG["erect"][0]:
+        out.append(f"{r['organ']} points {x['angle_med']:.0f} deg from horizontal (card: posture erect)")
+    if post == "nodding" and x["angle_med"] > -10:
+        out.append(f"{r['organ']} tip is not below its base ({x['angle_med']:.0f} deg; card: posture nodding)")
+    if post == "arching" and x["arch_med"] < 0.1:
+        out.append(f"{r['organ']} does not arch (its highest point is only {x['arch_med']:.2f} of its length above its ends)")
+    if (r.get("direction") == "pendulous" or post == "nodding") and r.get("organ") != st.get("axis") \
+            and x["beside_med"] <= 0:
+        out.append(f"{r['organ']} hangs inside or around the main stem (its centre is {-x['beside_med']:.2f} m inside "
+                   "the stem surface), not beside it")
+    end = r.get("ends_in")
+    if end and end != "dormant":
+        z = org.get(end) or {"count": 0}
+        if not z["count"]:
+            out.append(f"unchecked: no {end} recorded")
+        else:
+            # the axis's tip; z starts there, or at the tip of an organ that starts there (a peduncle between them)
+            tol = lambda o: 0.15 * o["length_med"] + 0.05
+            ends = x.get("tips") or [x.get("top_xyz")]
+            starts = lambda o, pts, t: any(_near(b, p, t) for b in o.get("bases", []) for p in pts)
+            via = [o for o in org.values() if o.get("count") and o is not x and o is not z and starts(o, ends, tol(x))]
+            if not starts(z, ends, tol(x)) and not any(starts(z, o.get("tips", []), tol(o)) for o in via):
+                out.append(f"{r['organ']} does not end in {end} (no {end} starts at its tip {ends[0]})")
+    return out
+
+
+def general_problems(st: dict) -> list[str]:
+    """Problems on any plant, whatever the card says: an organ below ground, an organ inside the main stem."""
+    out = []
+    for name, o in (st.get("organs") or {}).items():
+        if not o.get("count"):
+            continue
+        if name not in core.BELOW_GROUND and o["bottom_z"] < BELOW:
+            out.append(f"{name} goes {-o['bottom_z']:.2f} m below ground")
+        if name != st.get("axis") and o["length_med"] >= INSIDE_MIN_LENGTH and o["inside_share"] > INSIDE:
+            out.append(f"{name}: {o['inside_share']:.0%} of it is inside the main stem ({st.get('axis')})")
+    return out
+
+
+def architecture_check(card: dict, plants: list[dict]) -> tuple[list[str], list[str]]:
+    """The card's architecture rows (and the general rules) on every plant that records its structure. A row is an
+    error when more than VIOLATING of the plants it applies to (its group, or all) break it."""
+    plants = [p for p in plants if p.get("structure")]
+    if not plants:
+        return [], []
+    err, warn = [], []
+    for p in plants:
+        if p["structure"].get("error"):
+            return [f"plant {p['i']}: {p['structure']['error']}"], []
+    checks = [(f"architecture row {r.get('organ')} ({', '.join(f'{k} {r[k]}' for k in ('absent', 'attached_to', 'position', 'direction', 'posture', 'ends_in') if r.get(k))})",
+               r) for r in card.get("architecture") or [] if isinstance(r, dict)]
+    for label, r in checks:
+        mine = [p for p in plants if not r.get("group") or p.get("group") == r["group"]]
+        probs = [(p["i"], row_problems(r, p["structure"])) for p in mine]
+        unchecked = sorted({q[11:] for _, qs in probs for q in qs if q.startswith("unchecked")})
+        bad = [(i, real[0]) for i, qs in probs if (real := [q for q in qs if not q.startswith("unchecked")])]
+        if unchecked:
+            warn.append(f"{label}: {'; '.join(unchecked)} (name it in LINK organs or tag the part), so partly not checked")
+        if mine and len(bad) > VIOLATING * len(mine):
+            err.append(f"{label}: wrong on {len(bad)} of {len(mine)} plants, e.g. plant {bad[0][0]}: {bad[0][1]}")
+    gen: dict = {}
+    for p in plants:
+        for q in general_problems(p["structure"]):
+            gen.setdefault(q.split(" ")[0].rstrip(":"), []).append((p["i"], q))
+    for name, items in gen.items():
+        if len(items) > VIOLATING * len(plants):
+            err.append(f"{name}: wrong on {len(items)} of {len(plants)} plants, e.g. plant {items[0][0]}: {items[0][1]}")
+    return err, warn
 
 
 def link_status(link: dict, variant: str) -> dict:
@@ -126,6 +241,8 @@ def check(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
                if p["targets"].get(trait) and abs(value(p, trait, entry) / p["targets"][trait] - 1) > MISS]
         if far:
             warn.append(f"{trait}: {len(far)} plants miss their target by more than {MISS:.0%}: {far[:6]}")
+    a_err, a_warn = architecture_check(card, plants)
+    err += a_err; warn += a_warn
     if rebuild and not err:
         err += rebuild_errors(man, plants, spread(len(plants), rebuild))
     return err, warn

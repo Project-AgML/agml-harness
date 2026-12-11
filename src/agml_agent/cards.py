@@ -25,6 +25,8 @@ SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "t
 POSITIONS = {"base", "along", "top", "tip", "axil"}
 DIRECTIONS = {"erect", "ascending", "horizontal", "descending", "pendulous"}
 ARRANGEMENTS = {"single", "spiral", "alternate", "opposite", "whorled", "distichous", "tiers"}
+POSTURES = {"erect", "arching", "nodding"}   # how an axis bends along its length (PlantWeaver's inflorescence posture)
+DORMANT = "dormant"                          # ends_in: the axis tip stops growing and bears nothing
 RELATION_KINDS = {"ratio", "correlation"}
 CONDITION_KINDS = {"nutrient", "water", "temperature", "disease", "pest", "mechanical", "weed"}
 CHANGES = {"increase", "decrease", "change"}
@@ -171,7 +173,10 @@ def _relations(card: dict, vocab: Vocab) -> list[str]:
     return errs
 
 
-def _architecture(card: dict, present: set, groups: set) -> list[str]:
+def _architecture(card: dict, present: set, groups: set, known: set | None = None) -> list[str]:
+    """Rows: where an organ sits (attached_to, position), which way it points (direction), how it bends (posture),
+    what an axis's tip becomes (ends_in), how several are arranged; or that an organ is absent (absent: true, for an
+    organ of the vocab the crop, or a group, does not have). `known`: organ ids of the vocab and new_terms."""
     errs = []
     rows = card.get("architecture")
     if rows is None:
@@ -183,20 +188,39 @@ def _architecture(card: dict, present: set, groups: set) -> list[str]:
         if not isinstance(r, dict):
             errs.append(f"{w}: must be a mapping")
             continue
+        if r.get("absent") is not None:
+            if r["absent"] is not True:
+                errs.append(f"{w}: absent must be true (leave the row out otherwise)")
+            if known is not None and r.get("organ") not in known:
+                errs.append(f"{w}: organ {r.get('organ')!r} is not in the organs vocab or new_terms")
+            if r.get("organ") in present and not r.get("group"):
+                errs.append(f"{w}: {r.get('organ')!r} is an organ of this card, so it cannot be absent (give the "
+                            "group that lacks it)")
+            extra = {k for k in r if k is not True} - {"organ", "absent", "group", "context", "sources"}
+            if extra:
+                errs.append(f"{w}: an absent organ has only organ, group, context, sources; not {sorted(extra)}")
+            if r.get("group") is not None and r["group"] not in groups:
+                errs.append(f"{w}: group {r['group']!r} not in identity.groups")
+            errs += _sources(r.get("sources"), w)
+            continue
         if r.get("organ") not in present - {"plant"}:
             errs.append(f"{w}: organ {r.get('organ')!r} is not an organ of this card")
         if r.get("attached_to") not in present:
             errs.append(f"{w}: attached_to {r.get('attached_to')!r} must be plant or an organ of this card")
-        for key, allowed in (("position", POSITIONS), ("direction", DIRECTIONS), ("arrangement", ARRANGEMENTS)):
+        for key, allowed in (("position", POSITIONS), ("direction", DIRECTIONS), ("arrangement", ARRANGEMENTS),
+                             ("posture", POSTURES)):
             if r.get(key) is not None and r[key] not in allowed:
                 errs.append(f"{w}: {key} must be one of {sorted(allowed)}, got {r[key]!r}")
-        if not any(r.get(k) for k in ("position", "direction", "arrangement")):
-            errs.append(f"{w}: give at least one of position, direction, arrangement")
+        if r.get("ends_in") is not None and r["ends_in"] not in (present - {"plant"}) | {DORMANT}:
+            errs.append(f"{w}: ends_in must be an organ of this card or {DORMANT!r}, got {r['ends_in']!r}")
+        if not any(r.get(k) for k in ("position", "direction", "arrangement", "posture", "ends_in")):
+            errs.append(f"{w}: give at least one of position, direction, arrangement, posture, ends_in")
         if r.get("group") is not None and r["group"] not in groups:
             errs.append(f"{w}: group {r['group']!r} not in identity.groups")
         if True in r:                       # YAML 1.1 reads a bare `on:` key as true
             errs.append(f"{w}: write attached_to:, not on: (YAML reads on: as true)")
-        unknown = {k for k in r if k is not True} - {"organ", "attached_to", "position", "direction", "arrangement", "group", "context", "sources"}
+        unknown = {k for k in r if k is not True} - {"organ", "attached_to", "position", "direction", "arrangement",
+                                                     "posture", "ends_in", "group", "context", "sources"}
         if unknown:
             errs.append(f"{w}: unknown keys {sorted(unknown)}")
         errs += _sources(r.get("sources"), w)
@@ -266,7 +290,7 @@ def validate_card(card: dict, vocab: Vocab, path: Path | None = None) -> list[st
             errs.append(f"organs.{organ}: parent {parent!r} is not an organ of this card")
     present = set(organs) | {"plant"}
 
-    errs += _architecture(card, present, groups)
+    errs += _architecture(card, present, groups, set(vocab.organs))
 
     dev = card.get("development") or {}
     for i, st in enumerate(dev.get("stages") or []):
