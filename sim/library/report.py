@@ -80,7 +80,10 @@ def load_run(d: Path) -> dict:
     card_f = ROOT / man.get("inputs", {}).get("card", {}).get("path", "missing")
     rows = (yaml.safe_load(card_f.read_text()) or {}).get("traits") or [] if card_f.is_file() else []
     unit = next((r.get("unit") for r in rows if r.get("trait") == ht and not r.get("group")), "m")
-    return {"dir": renders, "v": int(man["variant"].lstrip("v")), "manifest": man, "lib": lib, "timelapse": tl,
+    # "v": the variant's number, for ordering (v1, v1b, v1e -> 1; v2 -> 2); main() then numbers the libraries 1, 2 in
+    # that order for colours and markers. "name": the variant as built (any name, e.g. "v1e"), for every label.
+    num = re.match(r"v?(\d+)", str(man["variant"]))
+    return {"dir": renders, "v": int(num.group(1)) if num else 0, "name": str(man["variant"]), "manifest": man, "lib": lib, "timelapse": tl,
             "height": ht, "height_unit": unit}
 
 
@@ -125,7 +128,7 @@ def contact(out: Path, run: dict, cols: int = 10) -> Path | None:
                                                                    f"{height_label(run, m)}, {m.get(ct, '')} {word}"]))
     if not tiles:
         return None
-    path = out / f"contact_v{run['v']}.png"
+    path = out / f"contact_{run['name']}.png"
     grid(tiles, cols).save(path)
     return path
 
@@ -142,11 +145,11 @@ def pairs(out: Path, runs: list[dict], n: int = 6) -> Path | None:
             m = p["measured"]
             ct, word = count_trait(m)
             plants.append(label_tile(Image.open(f).convert("RGB").resize((240, 427)),
-                                     [f"v{run['v']}  #{p['i']}", f"{height_label(run, m)}, {m.get(ct, '')} {word}"]))
+                                     [f"{run['name']}  #{p['i']}", f"{height_label(run, m)}, {m.get(ct, '')} {word}"]))
             shown = [t for t in FIXED_V1 if t in m and t in TRAITS and t != "leaflets_per_leaf"]
             extra = (", ".join(f"{TRAITS[t][0].lower()} {m[t] * TRAITS[t][1]:.3g}{'' if TRAITS[t][2] == 'count' else ' ' + TRAITS[t][2]}"
                                for t in shown) if shown and run["v"] > 1 else "the model's mesh")
-            ears.append(label_tile(Image.open(e).convert("RGB").resize((240, 240)), [f"v{run['v']} close-up", extra]))
+            ears.append(label_tile(Image.open(e).convert("RGB").resize((240, 240)), [f"{run['name']} close-up", extra]))
         rows += [grid(plants, n), grid(ears, n)]
     sheet = Image.new("RGB", (rows[0].width, sum(r.height for r in rows)), "white")
     y = 0
@@ -188,12 +191,12 @@ def coverage_fig(out: Path, runs: list[dict], card: dict) -> tuple[Path, list[di
             y = 0.7 - 0.4 * j
             if vals:
                 ax.scatter([v * k for v in vals], [y] * len(vals), s=22, marker=MARKERS[run["v"]], color=COLOURS[run["v"]],
-                           edgecolors="white", linewidths=0.6, zorder=3, label=f"v{run['v']}")
-                parts.append(f"v{run['v']} spans {cov['spanned']:.0%}" if hi > lo else
-                             f"v{run['v']} " + ("matches" if all(abs(x - lo) < 1e-9 for x in vals) else "differs"))
+                           edgecolors="white", linewidths=0.6, zorder=3, label=f"{run['name']}")
+                parts.append(f"{run['name']} spans {cov['spanned']:.0%}" if hi > lo else
+                             f"{run['name']} " + ("matches" if all(abs(x - lo) < 1e-9 for x in vals) else "differs"))
             else:
-                ax.text(lo * k, y, f"  v{run['v']}: fixed in the model", va="center", fontsize=7.5, color=INK2)
-                parts.append(f"v{run['v']} fixed")
+                ax.text(lo * k, y, f"  {run['name']}: fixed in the model", va="center", fontsize=7.5, color=INK2)
+                parts.append(f"{run['name']} fixed")
         ax.set_ylim(0.1, 0.95)
         ax.set_yticks([])
         ax.set_title(f"{label} ({unit}), card {lo * k:g}–{hi * k:g}: " + ", ".join(parts), loc="left", fontsize=8.5, color=INK)
@@ -201,7 +204,7 @@ def coverage_fig(out: Path, runs: list[dict], card: dict) -> tuple[Path, list[di
             ax.spines[s].set_visible(False)
         ax.tick_params(labelsize=7.5, colors=INK2)
     handles = [plt.Line2D([], [], marker=MARKERS[r["v"]], ls="", color=COLOURS[r["v"]], label=lab)
-               for r, lab in zip(runs, [f"v{r['v']}: " + re.sub(r" \([^)]*\)", "", VARIANTS.get(f"v{r['v']}", "").split(";")[0].replace("as v1, plus", "+")) for r in runs])]
+               for r, lab in zip(runs, [f"{r['name']}: " + re.sub(r" \([^)]*\)", "", VARIANTS.get(f"{r['name']}", "").split(";")[0].replace("as v1, plus", "+")) for r in runs])]
     fig.legend(handles=handles, loc="upper left", fontsize=8, frameon=False, ncol=1)
     fig.text(0.01, 0.003, "grey band: the reference card's range (all its rows for the trait); one marker per built plant",
              fontsize=7.5, color=INK2)
@@ -230,7 +233,7 @@ def targets_fig(out: Path, runs: list[dict]) -> Path:
                 x, y = zip(*xy)
                 allv += list(x) + list(y)
                 ax.scatter(x, y, s=14, marker=MARKERS[run["v"]], color=COLOURS[run["v"]], edgecolors="white",
-                           linewidths=0.4, zorder=2, label=f"v{run['v']}")
+                           linewidths=0.4, zorder=2, label=f"{run['name']}")
         if allv:
             lim = (min(allv) * 0.9, max(allv) * 1.05)
             ax.plot(lim, lim, color=INK2, lw=1, ls="--", zorder=1)
@@ -254,7 +257,8 @@ def targets_fig(out: Path, runs: list[dict]) -> Path:
 
 def coverage_md(out: Path, table: list[dict], runs: list[dict], link: dict) -> Path:
     vs = [r["v"] for r in runs]
-    head = "| Trait | Card range | " + " | ".join(f"v{v} measured | v{v} spans | v{v} inside" for v in vs) + " |"
+    name = {r["v"]: r["name"] for r in runs}
+    head = "| Trait | Card range | " + " | ".join(f"{name[v]} measured | {name[v]} spans | {name[v]} inside" for v in vs) + " |"
     lines = [head, "|" + "---|" * (2 + 3 * len(vs))]
     for trait in TRAITS:
         rows = {r["v"]: r for r in table if r["trait"] == trait}
@@ -277,7 +281,7 @@ def coverage_md(out: Path, table: list[dict], runs: list[dict], link: dict) -> P
     lines.append("")
     for run in runs:
         m = run["manifest"]
-        lines.append(f"v{run['v']} ({m['library']}): {len(run['lib'])} plants, "
+        lines.append(f"{run['name']} ({m['library']}): {len(run['lib'])} plants, "
                      f"{m['renders']['median_seconds_per_plant']:.1f} s per plant (median; builds, measurement and renders); "
                      f"plants.jsonl sha256 {m['plants']['sha256'][:12]}.")
     path = out / "coverage.md"
@@ -291,7 +295,11 @@ def main() -> None:
     ap.add_argument("runs", type=Path, nargs="+")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    runs = sorted((load_run(d) for d in a.runs), key=lambda r: r["v"])
+    runs = sorted((load_run(d) for d in a.runs), key=lambda r: (r["v"], r["name"]))
+    if len(runs) > len(COLOURS):
+        sys.exit(f"the report compares at most {len(COLOURS)} libraries; got {len(runs)}")
+    for i, r in enumerate(runs, 1):     # colours and markers by position, so any variant names work
+        r["v"] = i
     card = yaml.safe_load((ROOT / runs[0]["manifest"]["inputs"]["card"]["path"]).read_text())
     link = yaml.safe_load((ROOT / runs[0]["manifest"]["inputs"]["link"]["path"]).read_text())
     set_traits(card, link)

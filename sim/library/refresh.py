@@ -62,6 +62,10 @@ def refresh(lib: Path, build_cmd=None, differences=None) -> tuple[bool, str]:
     old_ren = cache.parent / f".{cache.name}.old" if cache else None
     if old_lib.exists() or (old_ren and old_ren.exists()):
         return False, f"{old_lib} (or the renders' .old) exists: an earlier refresh did not finish; look before removing it"
+    nested = sorted(m.parent.relative_to(lib).as_posix() for m in lib.rglob("manifest.yaml") if m.parent != lib)
+    if nested:
+        return False, (f"{lib} holds other libraries ({', '.join(nested)}): a refresh replaces the whole folder, so it "
+                       "would delete them; refresh each library in its own folder")
     before = records(lib)
     smp = man["sampling"]
     argv = ["build", str(link_dir), str(lib), "--variant", man["variant"], "--n", str(smp["n"]), "--seed", str(smp["seed"]),

@@ -145,3 +145,14 @@ def test_source_search_skips_folders_matching_the_glob(tmp_path):
     (tmp_path / "docs.cpp").mkdir(); (tmp_path / "a.cpp").write_text("int spike = 1;\n")
     r = ht.source_search("spike", "*.cpp", root=tmp_path)
     assert r["ok"] and r["hits"] == ["a.cpp:1: int spike = 1;"]
+
+
+def test_build_wants_a_version_folder_not_inside_another_library(tmp_path):
+    from agml_agent import helios_tools as ht
+    lib = tmp_path / "runs/r/library/fabaceae/glycine_max"
+    assert "library/<family>/<genus_species>/<version>" in ht.build("x", str(lib), "v1")["error"]   # no version folder
+    assert "library/<family>" in ht.build("x", str(tmp_path / "library/fabaceae"), "v1")["error"]
+    lib.mkdir(parents=True); (lib / "manifest.yaml").write_text("x: 1\n")                         # a library at the top
+    r = ht.build("x", str(lib / "v1b"), "v1b")
+    assert not r["ok"] and "inside the library" in r["error"]
+    assert ht._library_dir_error(str(tmp_path / "runs/r/library/fabaceae/glycine_max2/v1")) is None

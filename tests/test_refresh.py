@@ -67,3 +67,12 @@ def test_leftover_old_stops(tmp_path, monkeypatch):
     (lib.parent / ".v1.old").mkdir()
     ok, msg = rf.refresh(lib, fake_build([]), eq)
     assert not ok and "did not finish" in msg
+
+
+def test_refuses_a_folder_holding_other_libraries(tmp_path, monkeypatch):
+    lib = setup(tmp_path, monkeypatch)
+    inner = lib / "v1b"; inner.mkdir(); (inner / "manifest.yaml").write_text("x: 1\n")
+    run = fake_build([{"i": 0, "h": 1.0}, {"i": 1, "h": 2.0}])
+    ok, msg = rf.refresh(lib, build_cmd=run, differences=eq)
+    assert not ok and "holds other libraries (v1b)" in msg
+    assert (inner / "manifest.yaml").exists() and not hasattr(run, "argv")   # nothing built, nothing moved

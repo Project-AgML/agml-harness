@@ -392,3 +392,19 @@ def test_report_uses_the_foundations_height_trait(tmp_path, monkeypatch):
     assert run["height"] == "pseudostem_height" and rep.height_label(run, run["lib"][0]["measured"]) == "2.50 m"
     del man["build"]; (lib / "manifest.yaml").write_text(yaml.safe_dump(man))
     assert rep.load_run(lib)["height"] == "plant_height"                     # older manifests
+
+
+def test_report_takes_any_variant_name(tmp_path, monkeypatch):
+    import importlib.util, json as _json
+    spec = importlib.util.spec_from_file_location("report_mod2", ROOT / "sim/library/report.py")
+    rep = importlib.util.module_from_spec(spec); spec.loader.exec_module(rep)
+    monkeypatch.setattr(rep, "ROOT", tmp_path)
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump({"traits": []}))
+    out = {}
+    for name in ("v1e", "v2", "python"):
+        lib = tmp_path / name; lib.mkdir()
+        (lib / "plants.jsonl").write_text(_json.dumps({"i": 0, "measured": {"plant_height": 1.0}}) + "\n")
+        (lib / "manifest.yaml").write_text(yaml.safe_dump({"variant": name, "plants": {"file": "plants.jsonl"},
+                                                           "renders": {"cache": None}, "inputs": {"card": {"path": "c.yaml"}}}))
+        out[name] = rep.load_run(lib)
+    assert (out["v1e"]["v"], out["v1e"]["name"]) == (1, "v1e") and out["v2"]["v"] == 2 and out["python"]["v"] == 0

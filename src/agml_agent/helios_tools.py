@@ -154,11 +154,28 @@ def _link_card_error(link_dir: str) -> str | None:
     return None
 
 
+def _library_dir_error(library_dir: str) -> str | None:
+    """A library version lives at library/<family>/<genus_species>/<version>/ (in a run: under its library/), never
+    inside another library: a refresh of the outer one would replace every library inside it."""
+    p = Path(library_dir)
+    parts = p.parts
+    i = max((k for k, x in enumerate(parts) if x == "library"), default=None)
+    if i is None or len(parts) - i != 4:
+        return (f"{library_dir}: a library version goes in library/<family>/<genus_species>/<version> "
+                "(e.g. library/fabaceae/glycine_max/v1)")
+    for k in range(i + 1, len(parts)):
+        if (_rel(str(Path(*parts[:k]))) / "manifest.yaml").exists():
+            return f"{library_dir} is inside the library {Path(*parts[:k])}: build each version in its own folder"
+    return None
+
+
 def build(link_dir: str, library_dir: str, variant: str, n: int = 50, seed: int = 1, age: float | None = None,
           built_by: str = "agent", render: bool = True, jobs: Path | None = None) -> dict:
     """Start building a crop library version (append-only: an existing LIBRARY_DIR is refused by the builder)."""
     if _rel(library_dir).exists():
         return {"ok": False, "error": f"{library_dir} exists; versions are append-only, use a new version directory"}
+    if err := _library_dir_error(library_dir):
+        return {"ok": False, "error": err}
     if err := _link_card_error(link_dir):
         return {"ok": False, "error": err}
     argv = _build_argv(link_dir, library_dir, variant, n, seed, age, built_by, render, _renders_for(library_dir))
