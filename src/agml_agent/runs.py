@@ -7,7 +7,7 @@
       library/      the run's crop libraries (<family>/<genus_species>/<variant>/)
       traces/       mcp.jsonl: every tool call through the MCP server (arguments, full result, error, time)
       compare/      `agml-agent-run compare`: the run against the shared reference (cards/, library/)
-      docs/         the brief (scripts/mcp_run/brief): TASK.md, CARD_FORMAT.md, FOUNDATION.md; read-only to the agent
+      docs/         the brief (scripts/mcp_run/brief/BRIEF.md, also the prompt); read-only to the agent
       try/          trial plants of the Helios tools (jobs stay global in sim/out/jobs: one GPU job at a time)
 
     agml-agent-run new RUN_ID --start seed|shared --crops "Triticum aestivum" ... [--agent ...] [--notes ...]

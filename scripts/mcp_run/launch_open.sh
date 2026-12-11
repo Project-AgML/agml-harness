@@ -74,11 +74,11 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt; judges the crop's
 n=0
 for crop in "${CROPS[@]}"; do
   n=$((n + 1)); slug=$(echo "$crop" | tr 'A-Z ' 'a-z_')
-  base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/TASK.md)
+  base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/BRIEF.md)
   for phase in card library; do
     case $phase in
-      card) say="This session: $crop, step 1 only (the card and the vocabulary it needs). Stop when the card validates." ;;
-      library) say="This session: $crop, step 2 (the library: Helios as it is if Helios has a model of the crop, else the plant in Python) and step 3 (notes). The card is done: read it and memory/ first. Stop when the library is checked and the notes are written." ;;
+      card) say="This session: $crop, step 1 only (the card; terms the vocabulary lacks go in its new_terms). Stop when the card validates." ;;
+      library) say="This session: $crop, step 2 (the build file and the library: Helios as it is if Helios has a model of the crop, else the crop's shoots defined with Helios's shoot model) and step 3 (notes). The card is done: read it and memory/ first. Stop when the final library is checked, you have looked at it with library_view, and the notes are written." ;;
     esac
     run_session "$phase" "$say" "$MAX_TURNS"
     if [ "$phase" = card ]; then

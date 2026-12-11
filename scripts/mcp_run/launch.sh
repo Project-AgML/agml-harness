@@ -52,12 +52,12 @@ for crop in "${CROPS[@]}"; do
     echo "   exit $? ($(date -Is))"
     continue
   fi
-  base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/TASK.md)
+  base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/BRIEF.md)
   for phase in card library; do
     if [ "$phase" = card ]; then
-      say="This session: $crop, step 1 only (the card and the vocabulary it needs). Stop when the card validates."
+      say="This session: $crop, step 1 only (the card; terms the vocabulary lacks go in its new_terms). Stop when the card validates."
     else
-      say="This session: $crop, steps 2 and 3 (link, foundation, trial plants, the 50-plant library, its checks, the report and notes). The card is done: read it and memory/ first."
+      say="This session: $crop, steps 2 and 3 (the build file, trial plants, the 50-plant library, its checks, library_view of the final version, the report and notes). The card is done: read it and memory/ first."
     fi
     prompt="$base"$'\n\n'"$say (crop $n of ${#CROPS[@]}; earlier crops' cards, memory and notes are in the run.)"
     o="${out}_$phase"

@@ -21,7 +21,7 @@ import yaml
 ROOT = Path("cards")
 SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "traits", "relations", "conditions", "notes"}
 # architecture: where each organ sits and which way it points, in words a check can test on built plants.
-# direction is the organ's axis from its base to its tip, against the vertical (CARD_FORMAT.md gives the angles).
+# direction is the organ's axis from its base to its tip, against the vertical (the brief, BRIEF.md, gives the angles).
 POSITIONS = {"base", "along", "top", "tip", "axil"}
 DIRECTIONS = {"erect", "ascending", "horizontal", "descending", "pendulous"}
 ARRANGEMENTS = {"single", "spiral", "alternate", "opposite", "whorled", "distichous", "tiers"}
