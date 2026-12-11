@@ -295,20 +295,21 @@ def library_check(library_dir: str) -> dict:
 
 
 @tool
-def library_build(link_dir: str, library_dir: str, variant: str, n: int = 50, seed: int = 1,
-                  age: float | None = None, built_by: str = "agent", render: bool = True) -> dict:
-    """Start building a crop library version from a simulation link (cards/.../sim/<species>/: link.yaml +
-    foundation.py) into a NEW version directory (versions are append-only). Runs as a background job, minutes to
-    an hour; returns a job_id for job_status. One job at a time. Same as `sim/library/build.py build`."""
+def library_build(link_dir: str, library_dir: str, n: int = 50, seed: int = 1, age: float | None = None,
+                  built_by: str = "agent", render: bool = True, variant: str | None = None) -> dict:
+    """Start building a crop library version from a build folder (.../sim/<species>/: foundation.py with its LINK
+    table) into a NEW version folder library/<family>/<genus_species>/v<n>[letter] (append-only: a changed build
+    is the next version, v1b, v2). Background job, minutes to an hour; returns a job_id for job_status. One job at a
+    time. `variant` only for old link.yaml folders. Same as `sim/library/build.py build`."""
     from agml_agent import helios_tools as ht
     return ht.build(link_dir, library_dir, variant, n, seed, age, built_by, render)
 
 
 @tool
 def library_refresh(library_dir: str) -> dict:
-    """Refresh a library whose inputs changed without changing its plants (e.g. foundation.py gained a v2 branch
-    after v1 was built, so v1 no longer checks): rebuild it with its recorded variant, n, seed and age from the
-    current code. It replaces the old library only if all plants come out the same; otherwise the old library stays
+    """Refresh a library whose inputs changed without changing its plants (e.g. a comment or a helper in
+    foundation.py changed after v1 was built, so v1 no longer checks): rebuild it with its recorded n, seed and age
+    from the current code. It replaces the old library only if all plants come out the same; otherwise the old library stays
     and the differing plants are listed (then the change did alter v1: fix the code or build a new version).
     Background job; see job_status. Same as `sim/library/refresh.py`."""
     from agml_agent import helios_tools as ht
@@ -325,8 +326,8 @@ def library_rebuild(library_dir: str, plants: list[int] | None = None) -> dict:
 
 
 @tool
-def plant_try(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float | None = None,
-              render: bool = True) -> dict:
+def plant_try(link_dir: str, n: int = 1, seed: int = 1, age: float | None = None, render: bool = True,
+              variant: str | None = None) -> dict:
     """Build a few trial plants with the same builder into sim/out/try/ (never into library/), to compare one
     plant with its targets before building 50. Background job; job_status returns targets against measured
     values when done, and plant_render shows the images."""

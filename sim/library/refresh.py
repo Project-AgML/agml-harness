@@ -55,7 +55,8 @@ def refresh(lib: Path, build_cmd=None, differences=None) -> tuple[bool, str]:
         def build_cmd(argv):
             r = subprocess.run([sys.executable, str(LIB / "build.py"), *argv], capture_output=True, text=True, cwd=ROOT)
             return r.returncode, r.stdout + r.stderr
-    link_dir = (ROOT / man["inputs"]["link"]["path"]).parent
+    import library_core as core
+    link_dir = core.link_dir_of(man)
     cache = man.get("renders", {}).get("cache")
     cache = ROOT / cache if cache else None
     old_lib = lib.parent / f".{lib.name}.old"

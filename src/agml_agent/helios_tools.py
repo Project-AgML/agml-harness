@@ -120,10 +120,18 @@ def status(job_id: str, tail: int = 30, jobs: Path | None = None, wait: float = 
 
 # ---------------------------------------------------------------------------------------------- library commands
 
-def _build_argv(link_dir: str, out: str, variant: str, n: int, seed: int, age: float | None, built_by: str,
+def _core():
+    """sim/library/library_core.py (needs numpy and yaml only, so the main environment can import it)."""
+    if str(LIB) not in sys.path:
+        sys.path.insert(0, str(LIB))
+    import library_core
+    return library_core
+
+
+def _build_argv(link_dir: str, out: str, variant: str | None, n: int, seed: int, age: float | None, built_by: str,
                 render: bool, renders: str | None = None) -> list[str]:
-    argv = [str(HELIOS_PY), str(LIB / "build.py"), "build", link_dir, out, "--variant", variant, "--n", str(n),
-            "--seed", str(seed), "--built-by", built_by]
+    argv = [str(HELIOS_PY), str(LIB / "build.py"), "build", link_dir, out, *(["--variant", variant] if variant else []),
+            "--n", str(n), "--seed", str(seed), "--built-by", built_by]
     if age is not None:
         argv += ["--age", str(age)]
     if not render:
@@ -143,13 +151,14 @@ def _link_card_error(link_dir: str) -> str | None:
     """Inside a run, the card a link names (repo-relative) must be the run's own, not the shared reference."""
     from agml_agent import runs
     run = runs.active()
-    f = _rel(link_dir) / "link.yaml"
-    if run is None or not f.exists():
+    if run is None:
         return None
-    import yaml
-    card = (yaml.safe_load(f.read_text()) or {}).get("card")
+    try:
+        card = (_core().read_link(_rel(link_dir)) or {}).get("card")
+    except (FileNotFoundError, ValueError) as e:
+        return str(e)
     if not card or not _inside(ROOT / card, run):
-        return (f"link.yaml card: {card!r} is outside this run; give it repo-relative, inside the run "
+        return (f"LINK card: {card!r} is outside this run; give it repo-relative, inside the run "
                 f"({run.relative_to(ROOT).as_posix()}/cards/crops/<family>/<genus_species>.yaml)")
     return None
 
@@ -163,13 +172,15 @@ def _library_dir_error(library_dir: str) -> str | None:
     if i is None or len(parts) - i != 4:
         return (f"{library_dir}: a library version goes in library/<family>/<genus_species>/<version> "
                 "(e.g. library/fabaceae/glycine_max/v1)")
+    if not _core().VERSION.match(parts[-1]):
+        return f"{library_dir}: the version folder is v<number>[letter] (v1, v2, v1b), got {parts[-1]!r}"
     for k in range(i + 1, len(parts)):
         if (_rel(str(Path(*parts[:k]))) / "manifest.yaml").exists():
             return f"{library_dir} is inside the library {Path(*parts[:k])}: build each version in its own folder"
     return None
 
 
-def build(link_dir: str, library_dir: str, variant: str, n: int = 50, seed: int = 1, age: float | None = None,
+def build(link_dir: str, library_dir: str, variant: str | None = None, n: int = 50, seed: int = 1, age: float | None = None,
           built_by: str = "agent", render: bool = True, jobs: Path | None = None) -> dict:
     """Start building a crop library version (append-only: an existing LIBRARY_DIR is refused by the builder)."""
     if _rel(library_dir).exists():
@@ -196,7 +207,7 @@ def refresh(library_dir: str, jobs: Path | None = None) -> dict:
     return start("refresh", [str(HELIOS_PY), str(LIB / "refresh.py"), library_dir], library_dir, jobs)
 
 
-def try_plants(link_dir: str, variant: str, n: int = 1, seed: int = 1, age: float | None = None,
+def try_plants(link_dir: str, variant: str | None = None, n: int = 1, seed: int = 1, age: float | None = None,
                render: bool = True, jobs: Path | None = None) -> dict:
     """Start building a few trial plants (same builder) into sim/out/try/ (inside a run: its try/), not library/."""
     from agml_agent import runs

@@ -1,10 +1,12 @@
 """Build a crop library from a simulation link, or rebuild one to check it is reproducible (Helios environment).
 
-    sim/.venv-helios/bin/python sim/library/build.py build LINK_DIR LIBRARY_DIR --variant v2 [--n 50] [--seed 1]
+    sim/.venv-helios/bin/python sim/library/build.py build LINK_DIR LIBRARY_DIR [--variant v2] [--n 50] [--seed 1]
         [--age DAYS] [--built-by WHO] [--renders DIR | --no-render] [--timelapse]
     sim/.venv-helios/bin/python sim/library/build.py rebuild LIBRARY_DIR [--plants 0,1,2]
 
-build: LINK_DIR is cards/<set>/sim/<species>/ (link.yaml + foundation.py). Trait targets are sampled from the card
+build: LINK_DIR is cards/<set>/sim/<species>/: foundation.py with its LINK table (or, before 11 Dec 2026, link.yaml
++ foundation.py with variants, chosen by --variant). LIBRARY_DIR's last folder is the version (v1, v2, v1b, ...).
+Trait targets are sampled from the card
 the link names, each plant is built with the foundation code, its height calibrated, its traits measured and
 (optionally) rendered. LIBRARY_DIR (e.g. library/poaceae/triticum_aestivum/v2) gets:
   manifest.yaml  every input with its sha256, software versions, git commit, sampling design, seed, plants' hash
@@ -107,9 +109,19 @@ def cmd_build(a) -> None:
     link_dir, lib = a.link_dir.resolve(), a.library.resolve()
     if (lib / "manifest.yaml").exists():
         sys.exit(f"{lib} already has a manifest: library versions are append-only, build a new version instead")
-    link = yaml.safe_load((link_dir / "link.yaml").read_text())
-    if a.variant not in (link.get("variants") or {}):
-        sys.exit(f"variant {a.variant} not in {link_dir / 'link.yaml'}: {list(link.get('variants') or {})}")
+    if "library" in lib.parts and not core.VERSION.match(lib.name):   # trials (sim/out/try/<time>) are not versions
+        sys.exit(f"{lib.name}: a library version folder is named v<number>[letter], e.g. v1, v2, v1b")
+    try:
+        link = core.read_link(link_dir)
+    except (FileNotFoundError, ValueError) as e:
+        sys.exit(str(e))
+    if (link_dir / "link.yaml").exists():
+        if a.variant not in (link.get("variants") or {}):
+            sys.exit(f"variant {a.variant} not in {link_dir / 'link.yaml'}: {list(link.get('variants') or {})}")
+    elif a.variant not in (None, lib.name):
+        sys.exit(f"--variant {a.variant}: a LINK foundation has no variants (one library per crop); leave it out")
+    else:
+        a.variant = lib.name   # recorded as the variant, so code written for variants still gets a name
     fd = core.load_foundation(link_dir)
     files = core.link_files(link_dir)
     files["builder"] = Path(__file__).resolve().relative_to(ROOT).as_posix()
@@ -172,6 +184,7 @@ def cmd_build(a) -> None:
         "software": {"pyhelios": pyhelios, "helios_core": link.get("helios", {}).get("core"),
                      "python": platform.python_version(), "numpy": np.__version__, "platform": platform.platform()},
         "git": git_state(),
+        **({"provenance": core.provenance(ROOT / files["card"])} if "link" not in files else {}),
         "sampling": manifest["sampling"], "build": manifest["build"],
         "plants": {"file": "plants.jsonl", "count": a.n, "sha256": core.sha256(lib / "plants.jsonl")},
         "renders": {"stored": False, "cache": renders.relative_to(ROOT).as_posix() if renders else None,
@@ -208,9 +221,9 @@ def cmd_rebuild(a) -> None:
         sys.exit("plants.jsonl does not match the hash in its manifest")
     if version("pyhelios3d") != man["software"]["pyhelios"]:
         print(f"note: built with pyhelios {man['software']['pyhelios']}, installed {version('pyhelios3d')}", file=sys.stderr)
-    link_dir = (ROOT / man["inputs"]["link"]["path"]).parent
+    link_dir = core.link_dir_of(man)
     fd = core.load_foundation(link_dir)
-    link = yaml.safe_load((link_dir / "link.yaml").read_text())
+    link = core.read_link(link_dir)
     card = yaml.safe_load((ROOT / man["inputs"]["card"]["path"]).read_text())
     stored = [json.loads(x) for x in (lib / "plants.jsonl").read_text().splitlines() if x.strip()]
     plants = plants_from(man, fd, card)
@@ -231,7 +244,7 @@ def main() -> None:
     b = sub.add_parser("build")
     b.add_argument("link_dir", type=Path)
     b.add_argument("library", type=Path)
-    b.add_argument("--variant", required=True)
+    b.add_argument("--variant", help="only for a link.yaml foundation (before 11 Dec 2026); a LINK foundation has none")
     b.add_argument("--n", type=int, default=50)
     b.add_argument("--seed", type=int, default=1)
     b.add_argument("--age", type=float)

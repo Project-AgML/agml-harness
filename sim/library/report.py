@@ -301,7 +301,7 @@ def main() -> None:
     for i, r in enumerate(runs, 1):     # colours and markers by position, so any variant names work
         r["v"] = i
     card = yaml.safe_load((ROOT / runs[0]["manifest"]["inputs"]["card"]["path"]).read_text())
-    link = yaml.safe_load((ROOT / runs[0]["manifest"]["inputs"]["link"]["path"]).read_text())
+    link = core.read_link(core.link_dir_of(runs[0]["manifest"]))
     set_traits(card, link)
     VARIANTS.update(link.get("variants") or {})
     _, table = coverage_fig(a.out, runs, card)

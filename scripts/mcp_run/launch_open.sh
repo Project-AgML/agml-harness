@@ -8,7 +8,8 @@
 #
 # Sessions per crop: card, then library and notes (one library: Helios as it is, or Python if Helios has no model
 # of the crop). After the card and the library
-# session the launcher runs check.py itself on every library of the crop (the agent's own summary is not trusted);
+# session the launcher runs check.py itself on the crop's latest library version (the agent's own summary is not
+# trusted; earlier versions are listed as superseded);
 # on a failure it gives the agent one repair session (REPAIR_TURNS, default 150) and checks again; the card too. Verdicts: traces/check_*.txt.
 # HOURS sets a deadline for the whole launcher (default 7, the $10 ceiling on an A100 at $1.39/h); sessions stop
 # cleanly before it. MAX_TURNS (default 300) and CONTEXT_CAP (default 100000 tokens) are per session.
@@ -55,14 +56,16 @@ check_card() {   # writes traces/check_<n>_<crop>_<label>.txt: the crop's card m
   echo "   check $1: $(tail -1 "$f")"
   return $rc
 }
-check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt; fails if a library fails or the expected one is missing
-  local f="$RUN/traces/check_${n}_${slug}_$1.txt" libs rc=0
-  libs=$(find -L "$RUN/library" -name manifest.yaml -path "*${slug}*" -not -path "*/.*.old/*" -printf '%h\n' 2>/dev/null | sort)
+check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt; judges the crop's latest version; fails if it fails or is missing
+  local f="$RUN/traces/check_${n}_${slug}_$1.txt" dirs rc=0
+  dirs=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | sort)
   { echo "independent check after $1 ($(date -Is))"
-    if [ -z "$libs" ]; then echo "no library of $crop yet"; rc=1; fi
-    for l in $libs; do   # rebuilds 3 plants of each library: hashes alone can be rewritten
-      out=$(sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 "$l" 2>&1) || rc=1
-      echo "$out" | tr '\r' '\n' | grep -v "^  warning\|^plant \|^writing\|^note:\|Advancing time\|^ *$"; done
+    if [ -z "$dirs" ] || ! find -L $dirs -name manifest.yaml -not -path "*/.*.old/*" | grep -q .; then
+      echo "no library of $crop yet"; rc=1
+    else   # rebuilds 3 plants: hashes alone can be rewritten
+      out=$(sim/.venv-helios/bin/python sim/library/check.py --latest --rebuild 3 $dirs 2>&1) || rc=1
+      echo "$out" | tr '\r' '\n' | grep -v "^plant \|^writing\|^note:\|Advancing time\|^ *$"
+    fi
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
   echo "   check $1: $(tail -1 "$f")"
   return $rc
@@ -91,7 +94,7 @@ Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete 
     if ! check_crop "$phase"; then
       run_session "${phase}_repair" "This session: repair only. The run's independent check after the $phase session found:
 $(cat "$RUN/traces/check_${n}_${slug}_$phase.txt")
-Make every library of $crop pass library_check (library_refresh when the plants did not change, else a new version directory), and say in notes/ which library is final for each variant. Do not start other work." $REPAIR_TURNS
+Make $crop's latest library version pass library_check (library_refresh when the plants did not change, else build the next version, e.g. v1b), look at its renders, and say in notes/ which version is final. Do not start other work." $REPAIR_TURNS
       check_crop "${phase}_after_repair"
     fi
     python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break 2; }

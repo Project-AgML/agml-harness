@@ -9,8 +9,11 @@ cards/<set>/sim/<species>/{link.yaml,foundation.py} and cards/<set>/sim/prototyp
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib.util
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -27,12 +30,79 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def link_files(link_dir: Path) -> dict:
-    """The files a library is built from, for a link directory cards/<set>/sim/<species>/: the link, the card it
-    names, the foundation code, the prototypes it uses, and this module. Paths relative to the repo root."""
+VERSION = re.compile(r"^v\d+[a-z]?$")   # library version folders: v1, v2, v1b, ...
+
+
+def version_key(name: str) -> tuple:
+    """Order of version folder names: v1 < v1b < v1c < v2 < v10."""
+    m = re.match(r"^v(\d+)([a-z]?)$", name)
+    return (int(m.group(1)), m.group(2)) if m else (-1, name)
+
+
+def read_link(link_dir: Path) -> dict:
+    """A crop's simulation link: link.yaml if the folder has one (libraries built before 11 Dec 2026), else the LINK
+    dict at the top of its foundation.py. LINK must be a literal (read without importing the code, so no Helios is
+    needed): the same keys as link.yaml (card, foundation, helios, build_age_days, prototypes, traits, ...), no
+    variants (one library per crop)."""
     link_dir = Path(link_dir).resolve()
-    link = yaml.safe_load((link_dir / "link.yaml").read_text())
-    files = {"link": link_dir / "link.yaml", "card": ROOT / link["card"], "foundation": link_dir / link["code"]}
+    if (link_dir / "link.yaml").exists():
+        return yaml.safe_load((link_dir / "link.yaml").read_text())
+    f = link_dir / "foundation.py"
+    if not f.exists():
+        raise FileNotFoundError(f"{link_dir}: no foundation.py (and no link.yaml)")
+    for node in ast.parse(f.read_text()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "LINK" for t in node.targets):
+            try:
+                link = ast.literal_eval(node.value)
+            except ValueError as e:
+                raise ValueError(f"{f}: LINK must be a plain literal (strings, numbers, lists, dicts): {e}") from None
+            if not isinstance(link, dict):
+                raise ValueError(f"{f}: LINK must be a dict")
+            if link.get("variants"):
+                raise ValueError(f"{f}: LINK has variants; one library per crop (a changed build is a new version)")
+            return {"code": "foundation.py", **link}
+    raise ValueError(f"{f}: no LINK = {{...}} at the top level (and no link.yaml)")
+
+
+def link_dir_of(manifest: dict, root: Path | None = None) -> Path:
+    """The link folder a library was built from, from its manifest (link.yaml's folder, else foundation.py's)."""
+    inp = manifest["inputs"]
+    return (Path(root or ROOT) / (inp["link"] if "link" in inp else inp["foundation"])["path"]).parent
+
+
+def vocab_hash(vocab_dir: Path) -> str:
+    """Content hash of a vocabulary folder; the same as agml_agent.cards.vocab_hash (kept here so the Helios
+    environment needs no agml_agent)."""
+    h = hashlib.sha256()
+    for name in ("organs", "traits", "forms", "stages"):
+        h.update(name.encode() + b"\0" + (Path(vocab_dir) / f"{name}.yaml").read_bytes() + b"\0")
+    return h.hexdigest()[:16]
+
+
+def provenance(card_path: Path) -> dict:
+    """The frozen layers a library's card was written against (slide 24): inside a run, the run's vocabulary snapshot
+    and KB build as run.yaml records them; otherwise cards/vocab and kb/manifest.json as they are now."""
+    card_path = Path(card_path).resolve()
+    for d in card_path.parents:
+        if (d / "run.yaml").exists() and d.parent.name == "runs":
+            run = yaml.safe_load((d / "run.yaml").read_text()) or {}
+            vocab = run.get("vocab") or ({"hash": vocab_hash(d / "memory/vocab")} if (d / "memory/vocab/organs.yaml").exists() else None)
+            return {"run": d.relative_to(ROOT).as_posix(), "vocab": vocab, "kb": run.get("kb")}
+    kb = ROOT / "kb/manifest.json"
+    return {"run": None,
+            "vocab": {"from": "cards/vocab", "hash": vocab_hash(ROOT / "cards/vocab")} if (ROOT / "cards/vocab/organs.yaml").exists() else None,
+            "kb": {"built": json.loads(kb.read_text()).get("built"), "manifest_sha256": sha256(kb)[:16]} if kb.exists() else None}
+
+
+def link_files(link_dir: Path) -> dict:
+    """The files a library is built from, for a link directory cards/<set>/sim/<species>/: the link (link.yaml, or
+    none when LINK is in foundation.py), the card it names, the foundation code, the prototypes it uses, and this
+    module. Paths relative to the repo root."""
+    link_dir = Path(link_dir).resolve()
+    link = read_link(link_dir)
+    files = {"card": ROOT / link["card"], "foundation": link_dir / link["code"]}
+    if (link_dir / "link.yaml").exists():
+        files = {"link": link_dir / "link.yaml", **files}
     for name in link.get("prototypes") or []:
         files[f"prototype:{name}"] = link_dir.parent / "prototypes" / f"{name}.py"
     files["library_core"] = Path(__file__).resolve()
@@ -45,7 +115,7 @@ def load_foundation(link_dir: Path):
     for d in (Path(__file__).resolve().parent, link_dir.parent / "prototypes"):
         if str(d) not in sys.path:
             sys.path.insert(0, str(d))
-    link = yaml.safe_load((link_dir / "link.yaml").read_text())
+    link = read_link(link_dir)
     name = f"foundation_{link_dir.name}"
     spec = importlib.util.spec_from_file_location(name, link_dir / link["code"])
     mod = importlib.util.module_from_spec(spec)

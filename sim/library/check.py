@@ -2,6 +2,7 @@
 
     uv run python sim/library/check.py library/            # every manifest.yaml below
     uv run python sim/library/check.py library/poaceae/triticum_aestivum/v2
+    uv run python sim/library/check.py --latest runs/<id>/library/   # only each crop's latest version is judged
 
 Errors (exit 1):
 - an input file (card, link, foundation, prototypes, shared code, builder) no longer hashes as recorded
@@ -63,9 +64,9 @@ def rebuild_errors(man: dict, stored: list[dict], which: list[int], bld=None) ->
     """Rebuild the plants `which` from the manifest's inputs and compare them with their stored records."""
     if bld is None:
         import build as bld  # Helios: only imported when a rebuild is asked for
-    link_dir = (ROOT / man["inputs"]["link"]["path"]).parent
+    link_dir = core.link_dir_of(man, ROOT)
     fd = core.load_foundation(link_dir)
-    link = yaml.safe_load((link_dir / "link.yaml").read_text())
+    link = core.read_link(link_dir)
     card = yaml.safe_load((ROOT / man["inputs"]["card"]["path"]).read_text())
     plants = bld.plants_from(man, fd, card)
     err = []
@@ -99,7 +100,7 @@ def check(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         return err, warn
 
     card = yaml.safe_load((ROOT / man["inputs"]["card"]["path"]).read_text())
-    link = yaml.safe_load((ROOT / man["inputs"]["link"]["path"]).read_text())
+    link = core.read_link(core.link_dir_of(man, ROOT))
     smp = man["sampling"]
     again = core.card_targets(card, smp["n"], smp["seed"], smp["sampled"], smp["groups"])
     for p, q in zip(plants, again):
@@ -130,16 +131,34 @@ def check(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
     return err, warn
 
 
+def latest_only(libs: list[Path]) -> tuple[list[Path], list[Path]]:
+    """Each crop's latest version (v1 < v1b < v2), and the earlier versions it supersedes."""
+    by: dict = {}
+    for lib in libs:
+        by.setdefault(lib.parent, []).append(lib)
+    keep, old = [], []
+    for vs in by.values():
+        vs = sorted(vs, key=lambda p: core.version_key(p.name))
+        keep.append(vs[-1]); old += vs[:-1]
+    return sorted(keep), sorted(old)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("paths", type=Path, nargs="+")
     ap.add_argument("--rebuild", type=int, default=0, metavar="K",
                     help="also rebuild K plants spread over each library and compare them (needs Helios)")
+    ap.add_argument("--latest", action="store_true",
+                    help="judge only each crop's latest version; earlier versions are listed as superseded")
     a = ap.parse_args()
     libs = sorted({m.parent for p in a.paths for m in ([p / "manifest.yaml"] if (p / "manifest.yaml").exists()
                                                        else p.rglob("manifest.yaml"))})
     if not libs:
         sys.exit("no manifest.yaml found")
+    if a.latest:
+        libs, old = latest_only(libs)
+        for lib in old:
+            print(f"{lib}: superseded (not judged)")
     bad = 0
     for lib in libs:
         err, warn = check(lib, a.rebuild)
