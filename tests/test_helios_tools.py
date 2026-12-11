@@ -124,11 +124,26 @@ def test_source_needs_helios_src(monkeypatch):
     assert not ht.source_search("x")["ok"]
 
 
+def test_view_sheet_of_a_trial(tmp_path):
+    from PIL import Image
+    trial = fake_library(tmp_path / "try")
+    d = trial / "renders" / "plants"; d.mkdir(parents=True)
+    for i in range(2):
+        Image.new("RGB", (360, 640), (0, 120, 0)).save(d / f"plant_{i:03d}.png")
+    Image.new("RGB", (480, 480), (200, 0, 0)).save(d / "close_000.png")
+    out = ht.view_sheet(str(trial))
+    im = Image.open(out)
+    assert out.parent == d and im.size == (600, 22 + 420 + 300)          # 2 plants, a close-up row
+    assert im.getpixel((150, 22 + 420 + 150)) == (200, 0, 0) and im.getpixel((450, 22 + 420 + 150)) == (255, 255, 255)
+    assert ht.view_sheet(str(trial), [5]) is None                          # no render for plant 5
+    assert Image.open(ht.view_sheet(str(trial), [1], close=False)).size == (300, 22 + 420)
+
+
 def test_mcp_helios_tools_registered():
     from agml_agent import mcp_server as m
     names = {t.name for t in asyncio.run(m.mcp.list_tools())}
     assert {"library_check", "library_build", "library_rebuild", "plant_try", "job_status", "library_plants",
-            "plant_render", "library_report", "helios_source_search", "helios_source_read"} <= names
+            "plant_render", "library_view", "library_report", "helios_source_search", "helios_source_read"} <= names
 
 
 def test_status_waits_for_the_job(tmp_path):

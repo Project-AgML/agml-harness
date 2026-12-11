@@ -275,6 +275,38 @@ def render_path(library_dir: str, plant: int, close: bool = False) -> Path | Non
     return None
 
 
+def view_sheet(library_dir: str, ids: list[int] | None = None, close: bool = True, out: Path | None = None) -> Path | None:
+    """One image of a library's (or a trial's) plants for the agent to look at: up to 6 side views in a row, labelled
+    with plant id, group and measured height, and their close-ups below when they exist. Written next to the renders
+    (view_<ids>.png); None if no plant has a render."""
+    from PIL import Image as PImage, ImageDraw
+    rows = {p["i"]: p for p in plants(library_dir)}
+    if ids is None:   # close-ups exist for the first 8 plants only; otherwise spread over the library
+        ids = sorted(rows)[:6] if close else sorted(rows)[:: max(1, len(rows) // 6)][:6]
+    ids = list(ids or [0])[:6]
+    side = [(i, render_path(library_dir, i)) for i in ids]
+    side = [(i, p) for i, p in side if p]
+    if not side:
+        return None
+    W, H, LAB = 300, 420, 22
+    near = [render_path(library_dir, i, True) if close else None for i, _ in side]
+    has_close = any(near)
+    sheet = PImage.new("RGB", (W * len(side), LAB + H + (W if has_close else 0)), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, ((i, p), c) in enumerate(zip(side, near)):
+        im = PImage.open(p).convert("RGB"); im.thumbnail((W, H))
+        sheet.paste(im, (k * W + (W - im.width) // 2, LAB))
+        r = rows.get(i, {})
+        h = next((v["measured"] for t, v in r.get("traits", {}).items() if t.endswith("height") and v.get("measured")), None)
+        d.text((k * W + 4, 4), f"plant {i} {r.get('group') or ''}" + (f" h {h:.2f} m" if h else ""), fill=(20, 20, 20))
+        if c:
+            ci = PImage.open(c).convert("RGB"); ci.thumbnail((W, W))
+            sheet.paste(ci, (k * W + (W - ci.width) // 2, LAB + H))
+    out = out or side[0][1].parent / f"view_{'_'.join(str(i) for i, _ in side)}{'_close' if has_close else ''}.png"
+    sheet.save(out)
+    return out
+
+
 # --------------------------------------------------------------------------------------------- the Helios source
 
 def helios_src() -> Path | None:

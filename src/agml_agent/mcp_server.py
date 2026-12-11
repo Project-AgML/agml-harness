@@ -354,6 +354,18 @@ def library_plants(library_dir: str, plants: list[int] | None = None, traits: li
 
 
 @tool
+def library_view(library_dir: str, plants: list[int] | None = None, close: bool = True):
+    """One image of up to 6 plants of a library or a trial, side views (labelled: plant id, group, measured height)
+    with their close-ups below: look at it after every trial and before calling a library final, and compare what you
+    see with the card's architecture rows (where each organ sits, which way it points, what hangs). Default plants:
+    spread over the library."""
+    from mcp.server.mcpserver import Image
+    from agml_agent import helios_tools as ht
+    p = ht.view_sheet(library_dir, plants, close)
+    return Image(path=p) if p else {"ok": False, "error": "no renders for those plants (built with render=False?)"}
+
+
+@tool
 def plant_render(library_dir: str, plant: int, close: bool = False):
     """The render of one plant (side view, or with close=True the close-up of its main organ) from a library or a
     trial, as an image to look at."""
