@@ -214,3 +214,19 @@ def test_file_tools_cannot_write_a_library(tmp_path):
     assert not w["ok"] and not e["ok"] and "library tools" in w["error"]
     assert (lib / "plants.jsonl").read_text() == '{"i": 0}\n'
     assert _r.file_write("notes/sp.md", "ok", run=run)["ok"]   # the rest of the run stays writable
+
+
+def test_fixed_vocab_run_is_read_only(tmp_path):
+    from pathlib import Path
+    import shutil
+    from agml_agent import runs
+    root = tmp_path
+    for d in ("cards/vocab", "cards/seed"):
+        shutil.copytree(Path(__file__).parent / "fixtures" / "cards_vocab", root / d)
+    run = runs.new("r1", "fixed", ["Triticum aestivum"], root=root, kb_dir=tmp_path / "nokb")
+    info = yaml.safe_load((run / "run.yaml").read_text())
+    assert info["vocab"]["fixed"] and len(info["vocab"]["hash"]) == 16
+    assert (run / "memory/vocab/traits.yaml").exists()
+    r = runs.file_write("memory/vocab/traits.yaml", "traits: {}\n", run=run)
+    assert not r["ok"] and "new_terms" in r["error"]
+    assert runs.file_write("cards/crops/x.yaml", "a: 1\n", run=run)["ok"]

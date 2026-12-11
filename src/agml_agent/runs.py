@@ -14,7 +14,8 @@
     agml-agent-run compare runs/RUN_ID            # writes runs/RUN_ID/compare/{summary.yaml,compare.md}
     AGML_RUN_DIR=runs/RUN_ID agml-agent-mcp        # the MCP server inside a run: paths confined, calls traced
 
-Starting points. `seed`: memory/vocab is a copy of cards/seed (BBCH stages, organ `plant`, empty traits and forms)
+Starting points. `fixed`: memory/vocab is a copy of the shared cards/vocab that the agent cannot write (its hash is in
+run.yaml); a card adds terms it needs in its own new_terms section. `seed`: memory/vocab is a copy of cards/seed (BBCH stages, organ `plant`, empty traits and forms)
 and memory/sim is empty. `shared`: memory/vocab is a copy of cards/vocab and memory/sim holds the shared growth-form
 prototypes (cards/sim/prototypes), but no crop's own foundation (those are answers for a reference crop).
 
@@ -92,8 +93,8 @@ def _files(d: Path) -> dict:
 def new(run_id: str, start: str, crops: list[str], agent: str = "", notes: str = "", kb_writes: bool = False,
         root: Path = ROOT, kb_dir: Path | None = None) -> Path:
     """Create runs/<run_id>/ with its memory copied from the seed or the shared memory."""
-    if start not in ("seed", "shared"):
-        raise ValueError("start must be seed or shared")
+    if start not in ("seed", "shared", "fixed"):
+        raise ValueError("start must be seed, shared or fixed")
     d = root / "runs" / run_id
     if d.exists():
         raise FileExistsError(f"{d} exists; a run is never reused")
@@ -102,6 +103,9 @@ def new(run_id: str, start: str, crops: list[str], agent: str = "", notes: str =
     mem = d / "memory"
     if start == "seed":
         shutil.copytree(root / "cards/seed", mem / "vocab", dirs_exist_ok=True)
+    elif start == "fixed":                                          # the shared vocab, read-only in the run
+        shutil.copytree(root / "cards/vocab", mem / "vocab", dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__"))
     else:
         shutil.copytree(root / "cards/vocab", mem / "vocab", dirs_exist_ok=True)
         if (root / "cards/sim/prototypes").is_dir():
@@ -117,6 +121,9 @@ def new(run_id: str, start: str, crops: list[str], agent: str = "", notes: str =
            "crops": crops, "agent": agent, "notes": notes, "kb_writes": kb_writes,
            "git": _git() if root == ROOT else None, "kb": kb_state(Path(kb_dir)), "helios_src": helios_src_state(),
            "memory_at_start": _files(mem)}
+    if start == "fixed":
+        from agml_agent import cards
+        run["vocab"] = {"fixed": True, "from": "cards/vocab", "hash": cards.vocab_hash(mem / "vocab")}
     (d / "run.yaml").write_text(yaml.safe_dump(run, sort_keys=False, allow_unicode=True, width=120))
     return d
 
@@ -217,6 +224,9 @@ def _writable(p: Path, run: Path) -> str | None:
     rel = p.relative_to(run).parts
     if rel and rel[0] in PROTECTED:
         return f"{rel[0]} is written by the harness, not by the agent"
+    if rel[:2] == ("memory", "vocab") and ((info(run) or {}).get("vocab") or {}).get("fixed"):
+        return ("memory/vocab is the shared vocabulary, fixed in this run: use its ids as they are; a term the card "
+                "needs that it lacks goes in the card's own new_terms section (same entry format, sourced)")
     if rel and rel[0] == LIBRARY_ONLY_BY_TOOLS:
         return ("library/ is written only by the library tools (library_build, library_rebuild, library_refresh): "
                 "a library is a record of a build, so to change one, change the code and build a new version "
@@ -473,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     n = sub.add_parser("new")
     n.add_argument("run_id")
-    n.add_argument("--start", choices=["seed", "shared"], required=True)
+    n.add_argument("--start", choices=["seed", "shared", "fixed"], required=True)
     n.add_argument("--crops", nargs="+", required=True)
     n.add_argument("--agent", default="")
     n.add_argument("--notes", default="")

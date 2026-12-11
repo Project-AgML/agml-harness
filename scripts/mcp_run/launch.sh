@@ -28,7 +28,7 @@ if [ -d "$RUN" ]; then
   [ "$START_AT" -gt 1 ] || [ -n "$RESUME" ] || { echo "$RUN exists; set START_AT/RESUME to continue it"; exit 1; }
   echo "continuing $RUN at crop $START_AT${RESUME:+ (resuming session $RESUME)} ($(date -Is))" | tee -a "$RUN/traces/resumes.log"
 else
-  uv run agml-agent-run new "$RUN_ID" --start seed --crops "${CROPS[@]}" \
+  uv run agml-agent-run new "$RUN_ID" --start "${START:-fixed}" --crops "${CROPS[@]}" \
     --agent "$MODEL via claude -p; MCP tools only (no built-in tools)" \
     --notes "MCP-only rerun of the reference set; answer key: tag reference-manual-v1" || exit 1
 fi

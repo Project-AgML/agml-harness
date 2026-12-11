@@ -22,7 +22,7 @@ DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
 export HELIOS_SRC=$PWD/sim/helios-src
 RUN=runs/$RUN_ID
 [ -d "$RUN" ] && { echo "$RUN exists"; exit 1; }
-uv run agml-agent-run new "$RUN_ID" --start seed --crops "${CROPS[@]}" \
+uv run agml-agent-run new "$RUN_ID" --start "${START:-fixed}" --crops "${CROPS[@]}" \
   --agent "$OPEN_MODEL via agml_agent.agent_loop ($OPEN_BASE_URL); MCP tools only" \
   --notes "open-model MCP-only run; compare with runs/mcp-2026-12-10 (Claude) and tag reference-manual-v1" || exit 1
 CFG=$RUN/traces/mcp_config.json

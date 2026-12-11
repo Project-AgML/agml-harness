@@ -163,3 +163,42 @@ def test_architecture_rows():
     assert any("not on:" in x for x in errs(c))
     c["architecture"] = {"inflorescence": "top"}
     assert "architecture: must be a list of rows" in errs(c)
+
+
+NEW_TRAIT = {"organ": "inflorescence", "category": "size", "units": ["m"], "measure": "base to tip of the awn",
+             "definition": "length of an awn", "sources": SRC, "added_by": "agent", "added": "2026-12-11"}
+
+
+def test_new_terms_extend_the_fixed_vocab():
+    c = copy.deepcopy(CARD)
+    c["new_terms"] = {"traits": {"awn_length_x": NEW_TRAIT}}
+    c["traits"].append({"trait": "awn_length_x", "min": 0.03, "max": 0.1, "unit": "m", "sources": SRC})
+    assert errs(c) == []
+    bad = copy.deepcopy(c)
+    bad["new_terms"]["traits"]["awn_length_x"] = {**NEW_TRAIT, "measure": "", "organ": "no_such_organ"}
+    bad["new_terms"]["organs"] = {"stem": {"part_of": None, "sources": SRC, "added_by": "a", "added": "2026-12-11"}}
+    e = errs(bad)
+    assert any("new_terms.traits.awn_length_x: measure missing" in x for x in e)
+    assert any("new_terms.traits.awn_length_x: organ 'no_such_organ'" in x for x in e)
+    assert any("new_terms.organs.stem: already in the vocabulary" in x for x in e)
+    c2 = copy.deepcopy(CARD)
+    c2["traits"].append({"trait": "awn_length_x", "min": 0.03, "max": 0.1, "unit": "m", "sources": SRC})
+    assert any("not in traits vocab" in x for x in errs(c2))          # without new_terms the id is unknown
+    assert any("new_terms: a mapping" in x for x in errs({**CARD, "new_terms": {"stages": {}}}))
+
+
+def test_promote_terms(tmp_path):
+    import importlib.util, shutil, yaml
+    spec = importlib.util.spec_from_file_location("promote", Path(__file__).parents[1] / "cards/promote_terms.py")
+    pr = importlib.util.module_from_spec(spec); spec.loader.exec_module(pr)
+    vdir = tmp_path / "vocab"; shutil.copytree(Path(__file__).parent / "fixtures" / "cards_vocab", vdir)
+    c = copy.deepcopy(CARD)
+    c["new_terms"] = {"traits": {"awn_length_x": NEW_TRAIT}}
+    c["traits"].append({"trait": "awn_length_x", "min": 0.03, "max": 0.1, "unit": "m", "sources": SRC})
+    cf = tmp_path / "card.yaml"; cf.write_text(yaml.safe_dump(c, sort_keys=False))
+    before = cards.vocab_hash(vdir)
+    assert pr.promote(cf, vdir, "reviewer", today="2026-12-11") == ["traits.awn_length_x"]
+    v = cards.load_vocab(vdir)
+    assert v.traits["awn_length_x"]["promoted_by"] == "reviewer" and cards.vocab_hash(vdir) != before
+    assert cards.validate_card(yaml.safe_load(cf.read_text()), v) == []   # the card stays valid as it is
+    assert pr.promote(cf, vdir, "reviewer") == []                          # nothing left to promote

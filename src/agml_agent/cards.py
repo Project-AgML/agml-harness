@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path("cards")
-SECTIONS = {"identity", "organs", "architecture", "development", "traits", "relations", "conditions", "notes"}
+SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "traits", "relations", "conditions", "notes"}
 # architecture: where each organ sits and which way it points, in words a check can test on built plants.
 # direction is the organ's axis from its base to its tip, against the vertical (CARD_FORMAT.md gives the angles).
 POSITIONS = {"base", "along", "top", "tip", "axil"}
@@ -47,6 +47,29 @@ def load_vocab(vocab_dir: Path = ROOT / "vocab") -> Vocab:
 TRAIT_CATEGORIES = {"size", "count", "angle", "development", "optics", "field"}
 
 
+def _entry_errs(kind: str, key: str, e, organs: dict, w: str) -> list[str]:
+    """One vocab entry (stage, organ, trait or form): sourced, dated, its organ references resolve."""
+    if not isinstance(e, dict):
+        return [f"{w}: must be a mapping"]
+    errs = _sources(e.get("sources"), w)
+    if not e.get("added_by"):
+        errs.append(f"{w}: added_by missing")
+    if not _is_date(e.get("added")):
+        errs.append(f"{w}: added must be YYYY-MM-DD")
+    if kind == "organs" and e.get("part_of") is not None and e["part_of"] not in organs:
+        errs.append(f"{w}: part_of {e['part_of']!r} is not an organ")
+    if kind == "traits":
+        if e.get("organ") not in organs:
+            errs.append(f"{w}: organ {e.get('organ')!r} is not an organ")
+        if e.get("category") not in TRAIT_CATEGORIES:
+            errs.append(f"{w}: category must be one of {sorted(TRAIT_CATEGORIES)}")
+        if not e.get("units"):
+            errs.append(f"{w}: units missing")
+        if not str(e.get("measure", "")).strip():
+            errs.append(f"{w}: measure missing")
+    return errs
+
+
 def validate_vocab(vocab: Vocab) -> list[str]:
     """Every vocab entry is sourced and dated; organ and trait references resolve."""
     errs = []
@@ -54,30 +77,49 @@ def validate_vocab(vocab: Vocab) -> list[str]:
         errs.append("stages: must be BBCH 0-9")
     for kind in ("stages", "organs", "traits", "forms"):
         for key, e in getattr(vocab, kind).items():
-            w = f"{kind}.{key}"
-            if not isinstance(e, dict):
-                errs.append(f"{w}: must be a mapping")
-                continue
-            errs += _sources(e.get("sources"), w)
-            if not e.get("added_by"):
-                errs.append(f"{w}: added_by missing")
-            if not _is_date(e.get("added")):
-                errs.append(f"{w}: added must be YYYY-MM-DD")
-    for key, o in vocab.organs.items():
-        if isinstance(o, dict) and o.get("part_of") is not None and o["part_of"] not in vocab.organs:
-            errs.append(f"organs.{key}: part_of {o['part_of']!r} is not an organ")
-    for key, t in vocab.traits.items():
-        if not isinstance(t, dict):
-            continue
-        if t.get("organ") not in vocab.organs:
-            errs.append(f"traits.{key}: organ {t.get('organ')!r} is not an organ")
-        if t.get("category") not in TRAIT_CATEGORIES:
-            errs.append(f"traits.{key}: category must be one of {sorted(TRAIT_CATEGORIES)}")
-        if not t.get("units"):
-            errs.append(f"traits.{key}: units missing")
-        if not str(t.get("measure", "")).strip():
-            errs.append(f"traits.{key}: measure missing")
+            errs += _entry_errs(kind, key, e, vocab.organs, f"{kind}.{key}")
     return errs
+
+
+NEW_TERM_KINDS = ("organs", "traits", "forms")
+
+
+def with_new_terms(vocab: Vocab, card: dict) -> tuple[Vocab, list[str]]:
+    """The vocab plus the card's own `new_terms` (organs, traits, forms it needs that the shared vocab lacks), and
+    the problems with those terms. The shared vocab is fixed in a run; a person promotes accepted terms into it."""
+    nt = card.get("new_terms") if isinstance(card, dict) else None
+    if nt is None:
+        return vocab, []
+    if not isinstance(nt, dict) or set(nt) - set(NEW_TERM_KINDS):
+        return vocab, [f"new_terms: a mapping with any of {list(NEW_TERM_KINDS)}"]
+    merged = {k: dict(getattr(vocab, k)) for k in NEW_TERM_KINDS}
+    errs = []
+    for kind in NEW_TERM_KINDS:
+        for key, e in (nt.get(kind) or {}).items():
+            have = getattr(vocab, kind).get(key)
+            if have is not None:
+                promoted = {k: v for k, v in have.items() if k not in ("promoted_from", "promoted_by", "promoted")}
+                if not (isinstance(have, dict) and _norm_entry(promoted) == _norm_entry(e)):
+                    errs.append(f"new_terms.{kind}.{key}: already in the vocabulary; use it as it is")
+                continue                                     # promoted from this card: the vocab's entry stands
+            merged[kind][key] = e
+    for kind in NEW_TERM_KINDS:
+        for key, e in (nt.get(kind) or {}).items():
+            errs += _entry_errs(kind, key, e, merged["organs"], f"new_terms.{kind}.{key}")
+    return Vocab(merged["organs"], vocab.stages, merged["traits"], merged["forms"]), errs
+
+
+def _norm_entry(e) -> str:
+    return yaml.safe_dump(e, sort_keys=True, default_flow_style=True) if isinstance(e, dict) else repr(e)
+
+
+def vocab_hash(vocab_dir: Path) -> str:
+    """Content hash of a vocabulary folder (its four files), so a card check and a library say which vocab they used."""
+    import hashlib
+    h = hashlib.sha256()
+    for name in ("organs", "traits", "forms", "stages"):
+        h.update(name.encode() + b"\0" + (vocab_dir / f"{name}.yaml").read_bytes() + b"\0")
+    return h.hexdigest()[:16]
 
 
 def _is_date(v) -> bool:
@@ -201,6 +243,8 @@ def validate_card(card: dict, vocab: Vocab, path: Path | None = None) -> list[st
     if not isinstance(card, dict):
         return ["card must be a mapping"]
     errs = [f"unknown section {k!r}" for k in card if k not in SECTIONS]
+    vocab, nt_errs = with_new_terms(vocab, card)
+    errs += nt_errs
 
     ident = card.get("identity") or {}
     for k in ("accepted_name", "family", "form"):
@@ -342,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.kb:
         for f in sorted(a.vocab.glob("*.yaml")):
             verrs += [f"{f.name}: {e}" for e in check_quotes(yaml.safe_load(f.read_text()), a.kb)]
-    print(f"{'ok  ' if not verrs else 'FAIL'} {a.vocab}")
+    print(f"{'ok  ' if not verrs else 'FAIL'} {a.vocab} (vocab {vocab_hash(a.vocab)})")
     for e in verrs:
         print(f"     - {e}")
     bad = int(bool(verrs))

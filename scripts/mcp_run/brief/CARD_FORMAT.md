@@ -1,9 +1,11 @@
 # Crop card format (for a run)
 
 A crop card is one sourced YAML record per crop at `cards/crops/<family>/<genus_species>.yaml` (lower case,
-underscores). It uses only ids from the run's vocabularies in `memory/vocab/` (organs, traits, forms, stages); a new
-organ, trait or form is added there first, sourced, with `added_by` and `added`. Each vocabulary file's header gives
-its rules. Check a card with the `validate_card` tool (it also checks every quote against the knowledge base).
+underscores). It uses ids from the shared vocabulary in `memory/vocab/` (organs, traits, forms, stages), which is
+fixed: read it, do not write it. An organ, trait or form the card needs that the vocabulary lacks goes in the card's
+own `new_terms` section, in the vocabulary's entry format (definition, ontology id where the KB has one, sources,
+`added_by`, `added`; a trait also its organ, category, units and `measure`). A person reviews new terms and adds
+accepted ones to the shared vocabulary. Check a card with the `validate_card` tool (it also checks every quote against the knowledge base).
 
 ## A card
 Every number is a range with at least one source. A source is a url (KB page or paper) or `doi:...`, the sentence
@@ -11,6 +13,10 @@ it was taken from, and the date it was read. Ranges describe the crop as the lit
 cultivar; use `group` for types below species and `context` for conditions.
 
 ```yaml
+new_terms:                              # optional: only what memory/vocab lacks; same entry format as the vocab files
+  traits:
+    <new trait id>: {organ: <organ id>, category: size, units: [m], measure: <how, on the plant>, definition: ...,
+                     sources: [...], added_by: <you>, added: <date>}
 identity:
   accepted_name: Genus species          # from kb_name (EPPO / GBIF)
   common_names: [common name]

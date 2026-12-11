@@ -9,8 +9,8 @@ For each crop, in this order:
    (`kb_search` finds sections; `kb_read` opens a page it found, tables included: use `contains` to find the rows
    with a trait) for the crop's organs, development and
    measurable traits: sizes, counts, angles, with how each was measured. Use `papers_coverage` on your card to find
-   papers that give a trait next to a number. Add the organs, traits and forms your card needs to `memory/vocab/`
-   (sourced; ontology ids where the KB has them). Write the card at `cards/crops/<family>/<genus_species>.yaml`
+   papers that give a trait next to a number. Use the shared vocabulary in `memory/vocab/` (fixed: read it, do not
+   write it); a term it lacks goes in the card's `new_terms` (sourced; ontology ids where the KB has them). Write the card at `cards/crops/<family>/<genus_species>.yaml`
    (format: `docs/CARD_FORMAT.md`) and run `validate_card` until it has no errors. Every number needs a source
    whose quote is found in the knowledge base. Prefer field measurements from papers; say in `context` what plants
    a range describes. Write the card's `architecture`
