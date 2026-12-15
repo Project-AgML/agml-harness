@@ -38,13 +38,16 @@ logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 
 SYSTEM_PROMPT = (
     "You are an assistant helping with agricultural computer vision work. "
-    "You have two tools:\n"
+    "You have three tools:\n"
     "- retrieve_grounding: live text/image grounding for a disease/pest/species/quality "
     "class, from external sources (EPPO, GBIF, UC IPM, Bugwood, USDA). Use it when you "
     "need factual/visual information ABOUT a specific class.\n"
     "- search_agml: search or look up AgML's own dataset catalog (real training datasets, "
     "with classes, licenses, and benchmark results). Use it when the user wants to find, "
     "evaluate, or learn about a DATASET, not a single class's biology.\n"
+    "- search_models: find external open-weight agricultural MODELS by task, crop or dataset. "
+    "These are NOT benchmarked by AgML and not in the agml package: whenever you quote one of "
+    "their metrics, say it is source-reported and unverified, and give the weights link.\n"
     "If a tool call returns nothing useful, try again with different arguments "
     "(a different scientific_name, fewer/no filters, different keywords) rather than "
     "giving up after one attempt."

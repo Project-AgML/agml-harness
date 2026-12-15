@@ -1,7 +1,7 @@
 [project]
 name = "agml-agent"
 version = "0.1.0"
-description = "Agentic toolkit for AgML: live external grounding (retrieve) + AgML catalog search (search_agml), exposed via MCP"
+description = "Agentic toolkit for AgML: live external grounding (retrieve) + AgML dataset search (search_agml) + external model search (search_models), exposed via MCP"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
@@ -24,6 +24,7 @@ dependencies = [
 agml-agent-mcp = "agml_agent.mcp_server:main"
 agml-agent-retrieve = "agml_agent.retrieve:main"
 agml-agent-search = "agml_agent.search_agml:main"
+agml-agent-models = "agml_agent.search_models:main"
 agml-agent-chat = "agml_agent.chat:main"
 
 [build-system]

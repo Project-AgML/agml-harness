@@ -14,18 +14,45 @@ This mirrors the merge the website's own build does internally
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 from functools import lru_cache
-
-import agml
+from pathlib import Path
 
 from agml_agent.common.http import get
 
 log = logging.getLogger(__name__)
 
-WEBSITE_BASE_URL = "https://project-agml.github.io"
-WEBSITE_CATALOG_URL = f"{WEBSITE_BASE_URL}/data/hf_datasets.json"
-WEBSITE_PERFORMANCE_URL = f"{WEBSITE_BASE_URL}/data/performance/{{name}}.json"
+# AGML_WEBSITE_URL points every website fetch at another deployment (a fork,
+# a preview build, a local `npm run serve`); AGML_WEBSITE_DATA_DIR reads the
+# same files straight from a website checkout's static/data/ instead — for
+# trying catalog changes (e.g. new models.json entries) before they deploy.
+WEBSITE_BASE_URL = os.environ.get("AGML_WEBSITE_URL", "https://project-agml.github.io").rstrip("/")
+WEBSITE_DATA_DIR = os.environ.get("AGML_WEBSITE_DATA_DIR") or None
+WEBSITE_CATALOG_PATH = "hf_datasets.json"
+WEBSITE_PERFORMANCE_PATH = "performance/{name}.json"
+
+
+def fetch_website_json(relative_path: str, sleep: float = 0.5):
+    """One of the website's /data/ files as parsed JSON, or None if it's
+    missing or unreachable — callers degrade, they don't raise."""
+    if WEBSITE_DATA_DIR:
+        path = Path(WEBSITE_DATA_DIR) / relative_path
+        if not path.is_file():
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            log.warning("could not parse %s", path)
+            return None
+    resp = get(f"{WEBSITE_BASE_URL}/data/{relative_path}", sleep=sleep)
+    if resp is None or resp.status_code != 200:
+        return None
+    try:
+        return resp.json()
+    except ValueError:
+        return None
 
 
 def _metadata_to_dict(meta) -> dict:
@@ -63,6 +90,8 @@ def _package_catalog() -> dict[str, dict]:
     """Every dataset the installed agml package knows about — ~6,000
     entries (69 "core" + iNatAg-mini + iNatAg species splits), thinner
     metadata than the website's, but covers datasets the website doesn't."""
+    import agml  # heavy (opencv, pandas, ...) — only search_agml's package catalog needs it
+
     catalog = {}
     for meta in agml.data.public_data_sources():
         try:
@@ -80,12 +109,12 @@ def _website_catalog() -> dict[str, dict]:
     file size), and more current than what's bundled in the released
     package. Empty dict (not an exception) if the fetch fails — a network
     hiccup here shouldn't break search_agml(), just narrow its coverage."""
-    resp = get(WEBSITE_CATALOG_URL)
-    if resp is None or resp.status_code != 200:
+    entries = fetch_website_json(WEBSITE_CATALOG_PATH)
+    if not isinstance(entries, list):
         log.warning("could not fetch website catalog — falling back to package catalog only")
         return {}
     catalog = {}
-    for entry in resp.json():
+    for entry in entries:
         name = entry.get("name")
         if not name:
             continue
@@ -147,10 +176,4 @@ def get_benchmarks(name: str) -> list[dict] | None:
     website (zero-shot VLM results — model, f1/precision/recall, the exact
     prompt used). None if the dataset has no benchmark file (most don't —
     only ~198 of ~6,000 are covered), not an error."""
-    resp = get(WEBSITE_PERFORMANCE_URL.format(name=name), sleep=0.1)
-    if resp is None or resp.status_code != 200:
-        return None
-    try:
-        return resp.json()
-    except ValueError:
-        return None
+    return fetch_website_json(WEBSITE_PERFORMANCE_PATH.format(name=name), sleep=0.1)

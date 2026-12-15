@@ -33,43 +33,16 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import re
 from functools import lru_cache
 
 from agml_agent.agml_catalog import get_benchmarks, merged_catalog
+from agml_agent.common.text import flatten_to_text as _flatten_to_text, tokenize as _tokenize
+from agml_agent.search_models import models_for_dataset
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 log = logging.getLogger(__name__)
 
 DEFAULT_LIMIT = 10
-
-
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
-
-
-def _tokenize(text: str) -> set[str]:
-    """Splits on any non-alphanumeric run — critically including `_`, which
-    regex \\b does NOT treat as a word boundary (underscore is a \\w char),
-    so dataset names like "citrus_fruit_leaf_disease_classification" never
-    matched a \\bcitrus\\b-style check even though "citrus" is clearly one
-    of its real words. This is why an earlier version of this function
-    matched nothing for "citrus disease" despite real matches existing."""
-    return set(_TOKEN_RE.findall(text.lower()))
-
-
-def _flatten_to_text(value) -> str:
-    """Recursively stringifies any JSON-like value into one text blob —
-    covers every metadata field a dataset has (name, classes, crop_types,
-    tasks, location, sensor_modality, citation/bibtex, everything), not a
-    hand-picked subset that has to be extended every time a new kind of
-    query reveals a field we forgot to include."""
-    if value is None:
-        return ""
-    if isinstance(value, dict):
-        return " ".join(_flatten_to_text(v) for v in value.values())
-    if isinstance(value, list):
-        return " ".join(_flatten_to_text(v) for v in value)
-    return str(value)
 
 
 @lru_cache(maxsize=1)
@@ -122,12 +95,18 @@ def search_agml(
     exact_name: str | None = None,
     ml_task: str | None = None,
     ag_task: str | None = None,
+    crop: str | None = None,
     limit: int = DEFAULT_LIMIT,
 ) -> dict:
     """Returns {"results": [...]} for a keyword search, or
     {"results": [<full detail incl. benchmarks>]} (one entry) for an exact
     lookup. exact_name is the only way to reach a dataset regardless of
-    whether it matches `query` — the eval-set opt-in path."""
+    whether it matches `query` — the eval-set opt-in path.
+
+    An exact lookup also lists `external_models`: open-weight models from
+    the AgML model catalog trained/evaluated on this dataset. Those are NOT
+    AgML benchmarks (each carries agml_benchmarked=False and a
+    verification_note) — unlike `benchmarks`, which AgML ran itself."""
     catalog = merged_catalog()
 
     if exact_name:
@@ -137,6 +116,7 @@ def search_agml(
             return {"results": []}
         full = dict(entry)
         full["benchmarks"] = get_benchmarks(exact_name)
+        full["external_models"] = models_for_dataset(exact_name)
         return {"results": [full]}
 
     candidates = list(catalog.values())
@@ -144,6 +124,10 @@ def search_agml(
         candidates = [c for c in candidates if c.get("ml_task") == ml_task]
     if ag_task:
         candidates = [c for c in candidates if c.get("ag_task") == ag_task]
+    if crop:
+        wanted = _tokenize(crop)
+        candidates = [c for c in candidates
+                      if any(wanted <= _tokenize(str(t)) for t in (c.get("crop_types") or []))]
     if query:
         candidates = [c for c in candidates if _matches(query, c)]
 
@@ -157,6 +141,7 @@ def _run(args: argparse.Namespace) -> None:
         exact_name=args.exact_name,
         ml_task=args.ml_task,
         ag_task=args.ag_task,
+        crop=args.crop,
         limit=args.limit,
     )
 
@@ -168,7 +153,7 @@ def _run(args: argparse.Namespace) -> None:
         d = result["results"][0]
         print(f"=== {d['name']} ===")
         for k, v in d.items():
-            if k == "benchmarks":
+            if k in ("benchmarks", "external_models"):
                 continue
             print(f"  {k}: {v}")
         bm = d.get("benchmarks")
@@ -176,6 +161,10 @@ def _run(args: argparse.Namespace) -> None:
         if bm:
             for b in bm[:3]:
                 print(f"    - {b.get('model')}: f1={b.get('metrics', {}).get('f1')}")
+        ext = d.get("external_models") or []
+        print(f"  external models (NOT benchmarked by AgML): {len(ext)}")
+        for m in ext:
+            print(f"    - {m['id']} ({', '.join(m['roles'])}, {m['match']}) — {m['weights_url']}")
     else:
         print(f"{result['total_matched']} matched, showing {len(result['results'])}:\n")
         for d in result["results"]:
@@ -196,6 +185,7 @@ def main() -> None:
     parser.add_argument("--exact-name", default=None, help="look up one dataset by its exact name (bypasses query matching) — the eval-set opt-in path")
     parser.add_argument("--ml-task", default=None, help='e.g. image_classification, object_detection, semantic_segmentation')
     parser.add_argument("--ag-task", default=None, help='e.g. disease_classification, weed_detection, quality_classification')
+    parser.add_argument("--crop", default=None, help="crop name, e.g. tomato (matches 'winter wheat' for wheat)")
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     parser.add_argument("--json", action="store_true")
     _run(parser.parse_args())

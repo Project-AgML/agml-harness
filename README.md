@@ -4,6 +4,7 @@ Agentic toolkit for agricultural ML grounding and dataset discovery, exposed via
 
 - **`retrieve`** — live grounding text/images for a disease, pest, species, or quality class, from external sources (EPPO, GBIF, UC IPM/APS, Bugwood, USDA).
 - **`search_agml`** — search or look up datasets in the AgML catalog, including class labels, licenses, and model benchmark results.
+- **`search_models`** — find external open-weight agricultural models (the AgML website's [Models](https://project-agml.github.io/models) page) by task, crop, or dataset. **These are not benchmarked by AgML**: every result is flagged `agml_benchmarked: false` with source-reported, unverified metrics.
 
 ## Install
 
@@ -55,6 +56,8 @@ uvx --from git+https://github.com/Project-AgML/agml-agent agml-agent-chat --host
 ```bash
 uvx --from git+https://github.com/Project-AgML/agml-agent agml-agent-retrieve "Coffee leaf rust" --crop coffee --sci "Hemileia vastatrix"
 uvx --from git+https://github.com/Project-AgML/agml-agent agml-agent-search "citrus disease" --ml-task image_classification
+uvx --from git+https://github.com/Project-AgML/agml-agent agml-agent-models "weed" --ml-task object_detection
+uvx --from git+https://github.com/Project-AgML/agml-agent agml-agent-models --crop cassava
 ```
 
 ### Python
@@ -65,6 +68,9 @@ from agml_agent.search_agml import search_agml
 
 retrieve("Coffee leaf rust", crop="coffee", scientific_name="Hemileia vastatrix")
 search_agml("citrus disease", ml_task="image_classification")
+
+from agml_agent.search_models import search_models
+search_models(crop="tomato", ag_task="disease_classification")
 ```
 
 ## Tools
@@ -89,12 +95,34 @@ Returns `{source_name: [chunk, ...]}`. Each chunk:
 
 **Sources**: EPPO, UC IPM/APS, Bugwood, GBIF, USDA NALT, USDA PLANTS, USDA AMS Grade Standards. Configured in `src/agml_agent/config/sources.yaml`.
 
-### `search_agml(query="", exact_name=None, ml_task=None, ag_task=None, limit=10)`
+### `search_agml(query="", exact_name=None, ml_task=None, ag_task=None, crop=None, limit=10)`
 
-Returns `{"results": [...], "total_matched": N}`. Keyword search returns trimmed summaries; `exact_name` returns full metadata plus benchmark results.
+Returns `{"results": [...], "total_matched": N}`. Keyword search returns trimmed summaries; `exact_name` returns full metadata plus benchmark results, plus `external_models`: catalogued open-weight models trained or evaluated on that dataset (flagged as not benchmarked by AgML).
 
 `ml_task`: `image_classification` \| `object_detection` \| `semantic_segmentation`.
 `ag_task`: e.g. `disease_classification`, `weed_detection`, `quality_classification`.
+
+### `search_models(query="", exact_id=None, ml_task=None, ag_task=None, crop=None, dataset=None, agml_data_only=False, publisher_type=None, limit=10)`
+
+Searches the website's `data/models.json`: open-weight models hosted by their authors. They are not in the `agml` package and AgML does not download them. Returns `{"results": [...], "total_matched": N, "notice": ...}`.
+
+Every result carries `agml_benchmarked` (always `False` for now), `verification` (`source_reported`, `metrics_not_transcribed`, or `no_metrics_reported`), and a `verification_note` to pass on to users. Metrics are copied from the model's own source and are **not comparable** to `search_agml`'s AgML-run `benchmarks`.
+
+| field | meaning |
+|---|---|
+| `weights_url`, `model_page` | where to get the model / its AgML website page |
+| `headline_result` | best source-reported metric, plus the dataset it was measured on and that dataset's description |
+| `datasets[].agml_status` | `in_agml` / `related_in_agml` / `not_in_agml` / `not_public` / `not_applicable` |
+| `datasets[].agml_names` | AgML dataset names, which you can pass to `search_agml(exact_name=...)` |
+
+`exact_id` returns the full record: every reported result with its split, setting, and source URL; dataset descriptions; reproduction steps; use cases; and limitations.
+
+### Pointing at a different website build
+
+| variable | effect |
+|---|---|
+| `AGML_WEBSITE_URL` | fetch `/data/*.json` from another deployment (a fork, a preview, a local `npm run serve`) |
+| `AGML_WEBSITE_DATA_DIR` | read the same files from a website checkout's `static/data/`, e.g. to try new `models.json` entries before they deploy |
 
 ## Updating / removing
 
@@ -126,6 +154,7 @@ git clone https://github.com/Project-AgML/agml-agent
 cd agml-agent
 uv sync
 uv run agml-agent-mcp
+uv run python -m unittest discover -s tests
 ```
 
 ## License
