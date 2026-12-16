@@ -1,5 +1,11 @@
 # Task: a crop card and a crop library for {crops}
 
+The loop has three agents, each with one job: the **reader agent** reads the knowledge base and writes the crop's
+card (the real range of every trait, with its source); the **builder agent** writes the build file and grows the
+library in batches (grow, measure, compare: a plant is kept only if every measured trait is inside its real range);
+the **reviewer agent**, a vision model that is not you, inspects the kept plants at every scale. What the reviewer
+finds goes back to the builder to fix. The prompt says which agent you are in this session.
+
 You work inside run `{run_id}` through the agml-agent MCP tools only. Paths are relative to the run folder
 (`run_info`). Your tool calls are recorded.
 
@@ -13,10 +19,12 @@ Each layer is built only from the layers before it, which are frozen while you w
 | Helios source (`helios_source_search`, `helios_source_read`; pinned v1.3.100) | nobody | read only |
 | **card** `cards/crops/<family>/<genus_species>.yaml` | you (step 1) | write, `validate_card` |
 | **build file** `memory/sim/<genus_species>/foundation.py` | you (step 2) | write, try, build |
-| library `library/<family>/<genus_species>/v1` (plants, manifest, renders) | the library tools only | append-only versions |
-| independent check | the launcher, after your session | rebuilds plants, tests the card's rows on them |
+| library `library/<family>/<genus_species>/` (batches, kept plants, coverage, manifest) | `library_batch` only | batches append-only |
+| independent check | the launcher, after your session | kept plants inside their ranges, rebuilds 3 of them, the card's rows on every plant |
+| reviewer agent | the launcher, after the check | views of each plant (side, above, in a row, close-up), hidden test plants, blind: what plant is it?, what is missing |
 
-The run has two sessions per crop; the prompt says which: step 1 (card), or steps 2 and 3 (library, notes).
+Sessions per crop; the prompt says which: read (step 1, the card), grow (steps 2 and 3, library and notes), and fix
+sessions when the check or the reviewer finds faults.
 
 ## Step 1: the card
 Find the accepted name with `kb_name`. Find each organ, trait and form id with `vocab_search` ("fruit length",
@@ -27,30 +35,53 @@ finds the rows of a table; `papers_coverage` finds papers that give a trait next
 source whose quote is in the knowledge base (url or `doi:`, the sentence, the date read). Run `validate_card`
 until it has no errors.
 
+**Build sizes first.** A plant is built from a few sizes and counts that set its shape; for each growth form
+`validate_card` names them (a giant herb: plant height, pseudostem diameter, adult leaf number, leaf blade length
+and width, petiole length, bunch length, hands, fingers per hand, finger length). Find these before anything else.
+
+**Plant types.** A crop is grown as a few structurally different plants, as a vine is trained in different systems:
+determinate and indeterminate soybean, tall and semi-dwarf wheat, dwarf and tall banana cultivars. Each type is
+built and grown as its own part of the library, with its own ranges where the sources give them. Give the types the
+knowledge base names (`identity.plant_types`: an id, what sets the type apart in the plant's structure, and a
+source); rows that hold for one type only say so with `plant_type`. Sowing season, region or a single cultivar is
+`context`, not a type. A crop grown as one type has one entry.
+
+**Many traits.** A plant is kept only if every measured trait with a range on the card is inside it, and the library
+is judged by how much of each real range its kept plants cover; so give every trait you can source a range (sizes,
+counts, angles, ratios; 20 or more is good), not only the build sizes.
+Each needs a range from the crop as grown, from two sources (one stressed or one-cultivar trial can be far off:
+a banana built from a stressed trial's 3-4 leaves has a third of its crown). If the knowledge base truly has only
+one source, say why in `single_source`; if it has none, say why in `build_gaps`; the builder then uses a named
+constant, and the plant may look wrong.
+
 ```yaml
 new_terms: {traits: {<id>: {organ: <organ>, category: size, units: [m], measure: <how, on the plant>, definition: ...,
                             sources: [...], added_by: <you>, added: <date>}}}   # only what memory/vocab lacks
 identity: {accepted_name: Genus species, common_names: [...], synonyms: [], family: Familyaceae, eppo_code: XXXXX,
-           gbif_id: null, form: <forms id>, groups: {<group_id>: what sets it apart}}
+           gbif_id: null, form: <forms id>,
+           plant_types: {<type_id>: {description: what sets it apart in the plant's structure, sources: [...]}}}
 organs: {<organ>: plant, <organ>: <parent organ>}                 # vocab organ ids
 architecture:                                                     # how the plant is put together (below)
   - {organ: <organ>, attached_to: <organ or plant>, position: top, direction: pendulous, posture: nodding,
-     arrangement: tiers, ends_in: <organ or dormant>, group: <group_id>, context: ..., sources: [...]}
+     arrangement: tiers, ends_in: <organ or dormant>, shape: <one sentence>, plant_type: <type_id>, context: ...,
+     sources: [...]}
   - {organ: <vocab organ the crop lacks>, absent: true, sources: [...]}
 development: {scale: <the crop's scale>, stages: [{bbch: <0-9>, local: <stage>, days_after_sowing: {min: , max: }, sources: [...]}]}
 traits:
-  - {trait: <vocab trait>, min: , typical: , max: , unit: m, stage: <bbch>, group: <group_id>, context: <which plants, where>,
+  - {trait: <vocab trait>, min: , typical: , max: , unit: m, stage: <bbch>, plant_type: <type_id>, context: <which plants, where>,
      sources: [{ref: https://..., quote: "the sentence", accessed: <date>}]}
 relations:                                                        # optional, sourced
   - {kind: ratio, trait: <a>, of: [<b>, <c>], sources: [...]}     # a = b / c, bounded by a's own row
   - {kind: correlation, traits: [<b>, <c>], r: , context: , sources: [...]}   # all pairs from one table
+build_gaps: {<trait>: why the knowledge base has no value for it}   # only build sizes truly missing
+single_source: {<trait>: why the knowledge base has no second source}   # only build sizes with one source
 conditions: [{id: , kind: nutrient | water | temperature | disease | pest | mechanical | weed, visible: ,
               effects: [{trait: , change: increase | decrease, by: }], sources: [...]}]
 notes: what the knowledge base lacks
 ```
 
-**Which plants.** A card describes the cultivated crop. Values from wild plants, subspecies or other species go only
-in a `group` named for them, never in the crop's own rows; a hybrid has its own card. A maximum ("up to 2.7 m") is
+**Which plants.** A card describes the cultivated crop. Values from wild plants, subspecies or other species never go
+in the crop's rows (leave them out and say so in `notes`); a hybrid has its own card. A maximum ("up to 2.7 m") is
 only a `max`, never `min` or `typical`; with no source for the low end, leave the trait out and say so in `notes`.
 Ranges describe the crop as the literature reports it (not one cultivar); say in `context` what plants they describe.
 
@@ -64,24 +95,59 @@ what they do not say. The library is checked against these rows on every built p
   hangs, beside its parent).
 - `ends_in`, for a stem or branch: what its tip becomes (an organ of the card, e.g. the inflorescence, or `dormant`).
 - `arrangement` of several: single, spiral, alternate, opposite, whorled, distichous, tiers.
-- `absent: true`: an organ of the vocabulary the crop (or a `group`) does not have, e.g. no awns.
+- `absent: true`: an organ of the vocabulary the crop (or a `plant_type`) does not have, e.g. no awns.
+- `shape`: one sentence (3-40 words) on what the organ looks like, from the row's sources, for every organ that
+  makes the crop recognisable (its fruit, ear or head, its leaves): outline, curvature, how its parts sit, e.g.
+  "fingers curved, turning upward, in two rows per hand". The rows above say where an organ is and which way it
+  points; only `shape` says what it is. The reviewer compares the close-ups with it.
 
 ## Step 2: the library
-Write `memory/sim/<genus_species>/foundation.py`. It builds one plant from trait targets and measures it; the
-builder samples 50 plants from the card, solves each plant's height, measures it, renders it, and records which
-organ sits where. **Every plant is built with Helios's plant structure**: a stem is a chain of phytomers (internode,
-node with leaf and axillary bud), and each shoot tip keeps growing, ends in an inflorescence or goes dormant.
+Write `memory/sim/<genus_species>/foundation.py`, the build file. It builds one plant of a plant type from trait
+targets and measures it. `library_batch` grows a batch of plants of one type: it draws each plant's targets from the
+card (the first batch widely, past both ends of each range; later batches aimed at the parts of each range no kept
+plant reaches yet), builds each with your file, solves its height, measures it, compares it (kept only if every
+measured trait is inside its real range and no architecture row is broken), renders the kept plants and records
+which organ sits where. The plants must look like the crop: the reviewer sees them from the side, from above, in a
+row and close up, and is first asked, without the crop's name, what plant they are.
 
-- **Helios has a model of the crop** (`PlantArchitecture.loadPlantModelFromLibrary`, e.g. wheat, soybean): use it as
-  it is. Read its source for every parameter that varies a card trait (organ sizes, e.g. a per-shoot scale for an
-  ear or fruit mesh; leaf size and shape; counts the model allows) and set each from the targets. Traits the model
-  cannot vary are `fixed` in LINK, with the reason from the source.
-- **Helios has no model of the crop**: define the crop's shoots with Helios's own shoot model, following the card's
-  architecture rows: `getCurrentShootParameters` of a model with a similar habit, change it, `defineShootType`,
-  then `addPlantInstance`, `addBaseStemShoot` (and `addChildShoot`), `advanceTime`. For example, a stem that ends in
-  a hanging inflorescence: `max_terminal_floral_buds` 1, the peduncle's `length`, `pitch` and negative `curvature`
-  (it bends over and hangs beside the stem). Write Python geometry only for an organ shape Helios lacks (a fruit
-  prototype), and tag each part: primitive data `part` = the card's organ id, `instance` = an int per instance.
+- **Helios has a model of the crop** (`PlantArchitecture.loadPlantModelFromLibrary`, e.g. wheat, soybean): start
+  from it. Read its source for every parameter that varies a card trait (organ sizes, e.g. a per-shoot scale for an
+  ear or fruit mesh; leaf size and shape; counts) and set each from the targets. Where the model cannot reach a
+  card value, go further, in this order:
+  1. **Helios's own shoot system** (always allowed): change any shoot or phytomer parameter, add shoot types and
+     child shoots. For example, the wheat model caps `tiller_count` at 4; tillers on tillers reach the card's
+     count: copy the `tiller` parameters (`getCurrentShootParameters`) to a new type, `defineShootType`, set the
+     tiller's `child_shoot_types` to it, and solve the bud-break probability so the plant's shoots hit the target.
+  2. **One organ in Python geometry** (only when the Helios organ cannot vary a card trait, e.g. the ear mesh has
+     no spikelet count or awn length): build that organ's parts yourself, tag them (primitive data `part` = the
+     card's organ id, `instance` = an int per instance), keep everything else Helios's, and say in LINK which card
+     traits the Helios organ could not vary.
+  A trait still out of reach after that is `fixed` in LINK, with the reason from the source.
+- **Helios has no model of the crop**: choose what builds the crop's form best, and say why in the notes.
+  - **Helios's shoot model**, when the crop is built like one of Helios's (stems of phytomers with leaves on
+    petioles): `getCurrentShootParameters` of a model with a similar habit, change it, `defineShootType`, then
+    `addPlantInstance`, `addBaseStemShoot` (and `addChildShoot`), `advanceTime`; Python geometry for organ shapes
+    Helios lacks.
+  - **The whole plant in Python geometry** in a Helios `Context`, when the crop's form is not Helios's (a
+    pseudostem of rolled leaf sheaths with a crown of huge leaves, a rosette, a palm): write each organ as a
+    triangle mesh from the build sizes (numpy: vertices and faces), put it in with
+    `ctx.addTrianglesFromArrays(verts, faces, colours)` (colours: one RGB row per face, 0-1) and tag it
+    (`ctx.setPrimitiveDataString(uuids, "part", "<card organ>")`, `ctx.setPrimitiveDataInt(uuids, "instance", i)`).
+    `build` returns `(ctx, None, None)`; `height` and `measure` read the tagged parts. LINK `foundation`:
+    `"python: <what you built>"`.
+  Either way: every organ of the card in its place and size, leaves the size and number the card gives, held as the
+  architecture rows say. **Plant types**: `variant` is the plant type (a card `plant_types` id) the plant is built
+  as; build each type's structure (e.g. a determinate stem ends in a raceme, an indeterminate one keeps growing).
+  **Measure** every card trait you can on the built plant, as the card's source measured it: a plant is compared on
+  every trait you measure. Tag each Python part: primitive data `part` = the card's organ id, `instance` = an int per
+  instance.
+
+**How the plants are checked.** The builder records every organ from both sources: Helios's own organs (stem,
+branch, leaf, petiole, peduncle, flower, fruit, renamed by LINK `organs`) and every primitive tagged `part`; a tag
+wins over a Helios organ of the same card name. Every architecture row is tested on every plant. A row that names an
+organ nobody built or recorded **fails**, unless LINK `not_built` declares that organ with the reason (e.g. the ear
+is one mesh, so its spikelets are not separate); the verdict lists what is not built. A Helios plant that only
+stands in for the real geometry is pointless: its organs are recorded and checked like any other.
 
 ```python
 LINK = {                                   # a plain literal: read by the tools without running your code
@@ -90,14 +156,16 @@ LINK = {                                   # a plain literal: read by the tools 
     "helios": {"core": "v1.3.100", "pyhelios": "0.1.44"},
     "build_age_days": <days>,
     "organs": {"stem": "<card organ>", "peduncle": "<card organ>"},   # Helios's organ names -> the card's, if they differ
+    "axis": "<card organ>",                # the main stem, an organ of the card (default: what "stem" maps to)
+    "not_built": {"<card organ>": "why the model does not build it"},   # only organs truly not built
     "traits": {"<trait>": {"status": "parameter | build | fixed | scene | none",
                            "parameter": "what sets it", "measure": "how it is measured, as the card's source does"}},
 }
-GROUPS = [...]            # card group ids the plants alternate through (one label if none)
-SAMPLED = {"<trait>": None | "group" | "<context phrase>"}   # traits sampled from the card; picks the card row
+GROUPS = [...]            # the card's plant type ids (one label if it has none)
+SAMPLED = {"<trait>": None | "group" | "<context phrase>"}   # traits drawn from the card; a plant type's own row wins
 HEIGHT_KNOB = {"parameter": "<name>", "trials": (k0, k1), "range": (lo, hi)}   # solved so height hits its target
 RENDER_HEIGHT = <m>       # the whole plant must be in the frame; CLOSE_UP_DISTANCE = <m> for the close-up
-def settings(t, variant=None) -> dict          # targets {trait: value} -> settings (JSON-serialisable)
+def settings(t, variant=None) -> dict          # targets {trait: value} of a plant of type `variant` -> settings (JSON)
 def height_target(t, variant=None) -> float
 def prepare(s, age, seed, variant=None) -> dict
 def build(s, knob, age, seed, variant=None)    # -> (ctx, plant_architecture, plant_id); deterministic per seed
@@ -107,20 +175,38 @@ def measure(ctx, pa, pid, s, variant=None)     # -> ({card trait: value}, {"clos
 Model choices that are not card values are named constants at the top, each with a comment. Organ colours: set
 them on anything you add (the default is plain green).
 
-**Work in this order.**
-1. `plant_try` (1-3 plants) → `job_status` → `library_view` on the trial folder → `library_check` on it (it tests
-   every architecture row on the plants) → fix → repeat. Look at every view: the plant must look like the crop and
-   follow every row (each organ on its parent, in its position, pointing its direction; what hangs, hangs beside
-   the stem).
-2. `library_build` into `library/<family>/<genus_species>/v1` (50 plants) → `job_status`.
-3. `library_check` (no errors), `library_rebuild` (50 of 50 the same), `library_view` of the final library: look
-   at it before you call it final. A library folder is never rebuilt: a change is a new version (`v1b`, `v2`); the
-   latest version is the one judged.
-4. `library_report` into `reports/<genus_species>`.
+**Work in this order.** Try a first plant early (within about 30 tool calls of starting step 2): a rough plant you
+look at teaches more than more source reading.
+1. **Try.** `plant_try` (1-3 plants) → `job_status` → `library_view` on the trial folder → `library_check` on it
+   (it tests every architecture row on the plants) → fix → repeat. Look at every view: the plant must look like the
+   crop as a whole (habit, proportions, leaf size and number, how the fruit or ear is held, as a photo of the crop
+   would show it) and follow every row. For each row with a `shape`, `library_view` with `organ: <that organ>`.
+2. **Grow, measure, compare.** `library_batch` into `library/<family>/<genus_species>` for each plant type (the
+   first batch of a type: 60-150 plants, drawn widely) → `job_status` (it waits for the batch) shows how many were
+   kept, why the others were rejected, and the coverage of each real range with its gaps.
+3. **Read the rejections.** Plants drawn past the ends of a range are meant to be rejected. A trait that rejects
+   plants drawn inside its range, a broken architecture row, or a trait that never reaches part of its range is a
+   fault of the build file: fix it (the library restarts from the next batch, since every kept plant must be grown
+   by the recorded code), then grow again.
+4. **Aim.** Grow more batches of each type (they aim at the gaps by themselves) until each type has 20 or more kept
+   plants and `library_coverage` shows no gap you can close; a gap the model cannot reach goes in the notes with
+   the reason.
+5. **Check and look.** `library_check` with `rebuild: 3` (no errors), `library_view` of the library, and
+   `library_view` with `organ` for every row with a `shape`: look at them before you stop. In the notes, for each
+   such organ, write the card's `shape` sentence, then what the close-up shows, part by part (outline, curvature,
+   how the parts sit), then match or mismatch. A mismatch is a fault of the build file: fix it and grow again, or
+   say the model cannot build it and why.
+6. `library_report` into `reports/<genus_species>`.
+
+**Fix sessions.** The reviewer grades each plant's views possible, unusual, doubtful or wrong and says why; a fault
+it names (a part missing, too large, held wrongly) is a fault of the build file, like a rejection. Change how the
+plant is built, add a measurement for it if you can (then the compare step catches it without a reviewer), and grow
+again.
 
 ## Step 3: notes
-`notes/<genus_species>.md`: what you found, what the knowledge base lacked, how each architecture row is built, what
-the model could not do, which version is final, and what you would do next.
+`notes/<genus_species>.md`: what you found, what the knowledge base lacked, how each architecture row is built, the
+shape comparison for each organ with a `shape`, the batches (kept of grown, what you fixed between them), the coverage
+gaps left and why, what the model could not do, and what you would do next.
 
-Read what is already in the run before searching again. One build job runs at a time (`job_status` waits for it).
+Read what is already in the run before searching again. One job runs at a time (`job_status` waits for it).
 Stop when the session's step is done.

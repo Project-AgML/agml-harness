@@ -66,28 +66,9 @@ def _xyz(points) -> np.ndarray:
     return np.array([[p.x, p.y, p.z] if hasattr(p, "x") else list(p)[:3] for p in points], float).reshape(-1, 3)
 
 
-def organ_points(built) -> tuple[dict, np.ndarray | None, np.ndarray | None]:
-    """The organs of a built plant as {name: [points of each instance]}, and the main stem's centreline and radius.
-    A Helios plant: its organ objects (leaf, petiole, peduncle, flower, fruit), its main shoot as `stem` (the rank-0
-    shoot with most nodes, with Helios's own radii) and other shoots as `branch`. Python geometry: primitives grouped by
-    their `part` tag (the card's organ name), one instance per value of the int tags in INSTANCE_TAGS."""
-    ctx, pa, pid = built
-    organs: dict = {}
-    if pid is not None and hasattr(pa, "getAllShootIDs"):
-        shoots = pa.getAllShootIDs(pid)
-        rank0 = [k for k in shoots if pa.getShoot(pid, k)["rank"] == 0]
-        main = max(rank0, key=lambda k: pa.getShootNodeCount(pid, k)) if rank0 else None
-        centre = radius = None
-        for k in shoots:
-            v = _xyz(pa.getShootInternodeVertices(pid, k))
-            organs.setdefault("stem" if k == main else "branch", []).append(v)
-            if k == main:
-                centre, radius = v, np.asarray(pa.getShootInternodeRadii(pid, k), float)
-        for name, getter in HELIOS_ORGANS.items():
-            for obj in getattr(pa, getter)(pid):
-                flat, _ = ctx.getPrimitiveVertices(list(ctx.getObjectPrimitiveUUIDs(obj)))
-                organs.setdefault(name, []).append(np.asarray(flat, float).reshape(-1, 3))
-        return organs, centre, radius
+def tagged_points(ctx) -> dict:
+    """The primitives tagged part=<card organ> as {organ: [points of each instance]}, one instance per value of the
+    int tags in INSTANCE_TAGS."""
     groups: dict = {}
     for u in ctx.getAllUUIDs():
         part = ctx.getPrimitiveData(u, "part", str) if ctx.doesPrimitiveDataExist(u, "part") else None
@@ -95,24 +76,82 @@ def organ_points(built) -> tuple[dict, np.ndarray | None, np.ndarray | None]:
             continue
         key = tuple(ctx.getPrimitiveData(u, t, int) for t in INSTANCE_TAGS if ctx.doesPrimitiveDataExist(u, t))
         groups.setdefault(part, {}).setdefault(key, []).append(u)
+    organs: dict = {}
     for part, inst in groups.items():
         for key in sorted(inst):
             flat, _ = ctx.getPrimitiveVertices(inst[key])
             organs.setdefault(part, []).append(np.asarray(flat, float).reshape(-1, 3))
-    return organs, None, None
+    return organs
+
+
+def organ_points(built) -> tuple[dict, dict, np.ndarray | None, np.ndarray | None]:
+    """The organs of a built plant from both sources: (Helios organs, tagged organs, main-stem centreline, radius).
+    Helios organs: a Helios plant's organ objects (leaf, petiole, peduncle, flower, fruit), its main shoot as `stem`
+    (the rank-0 shoot with most nodes, with Helios's own radii) and other shoots as `branch`. Tagged organs: every
+    primitive tagged part=<card organ>, Python geometry or tags added to a Helios plant. Both are always read (before
+    12 Dec a Helios plant hid every tag, so an empty Helios plant hid the real geometry from the check)."""
+    ctx, pa, pid = built
+    helios: dict = {}
+    centre = radius = None
+    if pid is not None and hasattr(pa, "getAllShootIDs"):
+        shoots = pa.getAllShootIDs(pid)
+        rank0 = [k for k in shoots if pa.getShoot(pid, k)["rank"] == 0]
+        main = max(rank0, key=lambda k: pa.getShootNodeCount(pid, k)) if rank0 else None
+        for k in shoots:
+            v = _xyz(pa.getShootInternodeVertices(pid, k))
+            helios.setdefault("stem" if k == main else "branch", []).append(v)
+            if k == main:
+                centre, radius = v, np.asarray(pa.getShootInternodeRadii(pid, k), float)
+        for name, getter in HELIOS_ORGANS.items():
+            for obj in getattr(pa, getter)(pid):
+                flat, _ = ctx.getPrimitiveVertices(list(ctx.getObjectPrimitiveUUIDs(obj)))
+                helios.setdefault(name, []).append(np.asarray(flat, float).reshape(-1, 3))
+    return helios, tagged_points(ctx), centre, radius
+
+
+def named_organs(helios: dict, tagged: dict, link: dict) -> dict:
+    """Card-named organs: Helios's names mapped by LINK `organs`, then each tagged organ in place of whatever Helios
+    organs map to the same name (the tag is the agent's own statement of what the geometry is)."""
+    names = link.get("organs") or {}
+    named: dict = {}
+    for k, v in helios.items():
+        named.setdefault(names.get(k, k), []).extend(v)
+    for k, v in tagged.items():
+        named[k] = list(v)
+    return named
+
+
+def main_axis(link: dict) -> str:
+    """The card organ that is the main stem: LINK `axis`, else the card name LINK `organs` gives Helios's stem."""
+    return link.get("axis") or (link.get("organs") or {}).get("stem", "stem")
 
 
 def structure(built, link: dict) -> dict:
-    """Organ positions for the record (LINK foundations): Helios's names mapped to the card's by LINK `organs`
-    (e.g. {"stem": "pseudostem", "peduncle": "inflorescence"}), the main stem being LINK `axis` (default stem)."""
-    organs, centre, radius = organ_points(built)
-    names = link.get("organs") or {}
-    named: dict = {}
-    for k, v in organs.items():
-        named.setdefault(names.get(k, k), []).extend(v)
-    axis = link.get("axis") or names.get("stem", "stem")
-    return core.structure_record(named, axis, centre if axis == names.get("stem", "stem") else None,
-                                 radius if axis == names.get("stem", "stem") else None)
+    """Organ positions for the record (LINK foundations), named as the card names them (named_organs): Helios's
+    organs mapped by LINK `organs`, tagged organs as tagged. The main stem is main_axis(link); Helios's own
+    centreline and radii are used only when that organ is Helios's stem, otherwise they are estimated from its points."""
+    helios, tagged, centre, radius = organ_points(built)
+    named = named_organs(helios, tagged, link)
+    axis = main_axis(link)
+    from_helios_stem = axis not in tagged and "stem" in helios and (link.get("organs") or {}).get("stem", "stem") == axis
+    rec = core.structure_record(named, axis, centre if from_helios_stem else None, radius if from_helios_stem else None)
+    rec["tagged"] = sorted(tagged)
+    return rec
+
+
+def organ_cloud(built, link: dict, organ: str) -> np.ndarray | None:
+    """Every point of one card organ on a built plant, as the check names it (named_organs: tags first, then the
+    Helios organs LINK `organs` maps to it). None if the plant has none."""
+    helios, tagged, _, _ = organ_points(built)
+    pts = named_organs(helios, tagged, link).get(organ)
+    return np.vstack(pts) if pts else None
+
+
+def organ_close_up(points: np.ndarray) -> tuple[list, float]:
+    """Camera target and distance that frame an organ's points: the centre of their bounding box, far enough that
+    the box's largest side fills about three quarters of the 30-degree close-up view."""
+    lo, hi = points.min(0), points.max(0)
+    return ((lo + hi) / 2).tolist(), max(0.12, 2.4 * float((hi - lo).max()))
 
 
 def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: float) -> tuple[dict, object]:
@@ -299,6 +338,32 @@ def cmd_rebuild(a) -> None:
     sys.exit(1 if bad else 0)
 
 
+def cmd_view(a) -> None:
+    """Rebuild plants of a library (or trial) exactly as recorded and render a close-up framed on one card organ."""
+    lib = a.library.resolve()
+    man = yaml.safe_load((lib / "manifest.yaml").read_text())
+    changed = [v["path"] for v in man["inputs"].values() if core.sha256(ROOT / v["path"]) != v["sha256"]]
+    if changed:
+        sys.exit("inputs changed since these plants were built, so the view would show other plants: "
+                 + ", ".join(changed) + " (try or build again, then view)")
+    link_dir = core.link_dir_of(man)
+    fd, link = core.load_foundation(link_dir), core.read_link(link_dir)
+    card = yaml.safe_load((ROOT / man["inputs"]["card"]["path"]).read_text())
+    plants = plants_from(man, fd, card)
+    a.out.mkdir(parents=True, exist_ok=True)
+    for i in [int(x) for x in a.plants.split(",")]:
+        _, built = plant_record(fd, link, plants[i], i, man["sampling"]["seed"] * 1000 + i, man["variant"],
+                                man["build"]["age_days"])
+        pts = organ_cloud(built, link, a.organ)
+        if pts is None or not len(pts):
+            print(f"plant {i}: no {a.organ} (no primitive tagged part={a.organ}, and no Helios organ mapped to it)")
+            continue
+        look, dist = organ_close_up(pts)
+        f = a.out / f"organ_{a.organ}_{i:03d}.png"
+        render(built, f, look=look, distance=dist)
+        print(f"plant {i}: {f} ({len(pts)} points, box {np.round(pts.max(0) - pts.min(0), 3).tolist()} m)")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -316,8 +381,13 @@ def main() -> None:
     r = sub.add_parser("rebuild")
     r.add_argument("library", type=Path)
     r.add_argument("--plants", help="comma-separated plant indices (default: all)")
+    v = sub.add_parser("view", help="close-ups framed on one card organ (rebuilds the plants as recorded)")
+    v.add_argument("library", type=Path)
+    v.add_argument("--organ", required=True, help="a card organ id, e.g. berry_fruit")
+    v.add_argument("--plants", default="0,1,2", help="comma-separated plant indices")
+    v.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
-    cmd_build(a) if a.cmd == "build" else cmd_rebuild(a)
+    {"build": cmd_build, "rebuild": cmd_rebuild, "view": cmd_view}[a.cmd](a)
 
 
 if __name__ == "__main__":

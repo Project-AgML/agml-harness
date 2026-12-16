@@ -6,65 +6,139 @@
 #   OPEN_BASE_URL=https://<pod>-8000.proxy.runpod.net/v1 OPEN_AGENT_KEY=... OPEN_MODEL=Qwen/Qwen3.6-35B-A3B \
 #   HOURS=7 scripts/mcp_run/launch_open.sh RUN_ID "Musa acuminata" ["Glycine max" ...]
 #
-# Sessions per crop: card, then library and notes (one library: Helios as it is, or Python if Helios has no model
-# of the crop). After the card and the library
-# session the launcher runs check.py itself on the crop's latest library version (the agent's own summary is not
-# trusted; earlier versions are listed as superseded);
-# on a failure it gives the agent one repair session (REPAIR_TURNS, default 150) and checks again; the card too. Verdicts: traces/check_*.txt.
+# The loop per crop, with the PI's names (Earles & Bailey, grapevines, Dec 2026): the reader agent writes the crop
+# card (session "read"; checked, one "read_fix" session if it fails); the builder agent writes the build file and grows
+# the library in batches: grow, measure, compare (session "grow": library_batch, library_coverage); then the launcher
+# checks it (check.py: kept plants inside their ranges, rebuilds 3) and the reviewer agent reviews it (views at every
+# scale, hidden test plants, blind naming, what is missing); a failed check or review goes back to the builder as a
+# "fix" session, up to FIX_ROUNDS (default 2) times, each checked and reviewed again. Verdicts: traces/check_*.txt,
+# reviews: traces/review_*.json.
 # HOURS sets a deadline for the whole launcher (default 7, the $10 ceiling on an A100 at $1.39/h); sessions stop
-# cleanly before it. MAX_TURNS (default 300) and CONTEXT_CAP (default 100000 tokens) are per session.
+# cleanly before it. MAX_TURNS (default 400), FIX_TURNS (default 150) and CONTEXT_CAP (default 100000 tokens) are
+# per session.
+# Reminders: every REMIND_EVERY turns (default 50; 0 turns them off) a grow session that has not yet called
+# plant_try, library_batch, library_coverage and library_view (a fix: library_batch, library_check, library_view) is
+# told which are missing and how many turns are left (agent_loop --milestones).
 # The pod itself is stopped separately (its own timer); this script never creates or stops pods.
+#
+# A per-token API instead of a pod (DeepSeek):
+#   OPEN_BASE_URL=https://api.deepseek.com OPEN_MODEL=deepseek-flash OPEN_AGENT_KEY=... \
+#   PRICES=0.006,0.3,1.2 BUDGET=8 OPEN_ARGS="--reasoning-back --max-tokens 32768" scripts/mcp_run/launch_open.sh ...
+# PRICES (USD per million tokens: cached input, uncached input, output) and BUDGET (USD for the whole run): each
+# session gets what is left of the budget (from the earlier sessions' traces) and stops cleanly when it is spent.
+# OPEN_ARGS go to agent_loop as they are (--reasoning-back, --no-images for a text-only model, --max-tokens).
+# The reviewer (agml_agent.reviewer): a vision model that is not the builder. REVIEWER_API_KEY (and REVIEWER_BASE_URL,
+# REVIEWER_MODEL; default DeepSeek Flash; the older JUDGE_* names work too); REVIEW=0 skips it. The key stays in this
+# script: the agent's MCP server and its builds get an environment without keys. Its cost is not in BUDGET.
+# BALANCE_FLOOR (DeepSeek only): the account balance (api.deepseek.com/user/balance) must stay above it: each session's
+# budget is cut to what the balance allows, the reviewer is skipped when less than REVIEW_RESERVE ($0.2) is left, and a
+# crop is not started when the balance is less than one crop's cost (CROP_EST, default: the dearest crop done so far)
+# above the floor. RESUME=1 continues an existing run: sessions with a result and checks already written are kept.
 set -uo pipefail
 cd /home/earl/Documents/agml-harness
 RUN_ID=${1:?run id}; shift; CROPS=("$@"); [ ${#CROPS[@]} -gt 0 ] || { echo "name at least one crop"; exit 1; }
 : "${OPEN_BASE_URL:?}" "${OPEN_MODEL:?}"
-HOURS=${HOURS:-7}; MAX_TURNS=${MAX_TURNS:-300}; REPAIR_TURNS=${REPAIR_TURNS:-150}; CONTEXT_CAP=${CONTEXT_CAP:-100000}
+HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS:-}; MAX_TURNS=${MAX_TURNS:-400}; REMIND_EVERY=${REMIND_EVERY:-50}; FIX_TURNS=${FIX_TURNS:-150}; FIX_ROUNDS=${FIX_ROUNDS:-2}; CONTEXT_CAP=${CONTEXT_CAP:-100000}
 DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
+[ -n "$BUDGET" ] && [ -z "$PRICES" ] && { echo "BUDGET needs PRICES"; exit 1; }
+REVIEW=${REVIEW:-${JUDGE:-1}}; export REVIEWER_API_KEY=${REVIEWER_API_KEY:-${JUDGE_API_KEY:-}}
+[ "$REVIEW" = 1 ] && : "${REVIEWER_API_KEY:?REVIEWER_API_KEY (or REVIEW=0)}"
+spent() {   # USD spent so far in this run: the sum of the sessions' result events
+  python3 -c "
+import json, glob, sys
+t = 0.0
+for f in glob.glob(sys.argv[1] + '/traces/agent_*.jsonl'):
+    for l in open(f):
+        e = json.loads(l)
+        if e.get('type') == 'result': t += (e.get('usage') or {}).get('cost_usd', 0)
+print(round(t, 4))" "$RUN"
+}
 export HELIOS_SRC=$PWD/sim/helios-src
 RUN=runs/$RUN_ID
-[ -d "$RUN" ] && { echo "$RUN exists"; exit 1; }
-uv run agml-agent-run new "$RUN_ID" --start "${START:-fixed}" --crops "${CROPS[@]}" \
-  --agent "$OPEN_MODEL via agml_agent.agent_loop ($OPEN_BASE_URL); MCP tools only" \
-  --notes "open-model MCP-only run; compare with runs/mcp-2026-12-10 (Claude) and tag reference-manual-v1" || exit 1
+RESUME=${RESUME:-0}; BALANCE_FLOOR=${BALANCE_FLOOR:-}; REVIEW_RESERVE=${REVIEW_RESERVE:-0.2}; CROP_EST=${CROP_EST:-}
+balance() {   # the DeepSeek account balance in USD (the key is read from the environment, never printed)
+  OPEN_AGENT_KEY="${OPEN_AGENT_KEY:-}" python3 -c "
+import json, os, urllib.request
+r = urllib.request.Request('https://api.deepseek.com/user/balance', headers={'Authorization': 'Bearer ' + os.environ['OPEN_AGENT_KEY']})
+d = json.load(urllib.request.urlopen(r, timeout=30))
+print(sum(float(b['total_balance']) for b in d['balance_infos'] if b['currency'] == 'USD'))"
+}
+above_floor() {   # USD the balance is above BALANCE_FLOOR (a large number when there is no floor)
+  if [ -z "$BALANCE_FLOOR" ]; then echo 1000000; return; fi
+  local b; b=$(balance) || { echo 0; return; }   # no balance read: spend nothing
+  python3 -c "print(round($b - $BALANCE_FLOOR, 4))"
+}
+done_session() { [ "$RESUME" = 1 ] && grep -q '"type": "result"' "$1.jsonl" 2>/dev/null; }
+if [ "$RESUME" = 1 ]; then
+  [ -d "$RUN" ] || { echo "$RUN does not exist (RESUME=1)"; exit 1; }
+else
+  [ -d "$RUN" ] && { echo "$RUN exists"; exit 1; }
+  uv run agml-agent-run new "$RUN_ID" --start "${START:-fixed}" --crops "${CROPS[@]}" \
+    --agent "$OPEN_MODEL via agml_agent.agent_loop ($OPEN_BASE_URL); MCP tools only" \
+    --notes "open-model MCP-only run" || exit 1
+fi
 CFG=$RUN/traces/mcp_config.json
-cat > "$CFG" <<JSON
+[ "$RESUME" = 1 ] || cat > "$CFG" <<JSON
 {"mcpServers": {"agml": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.mcp_server"],
   "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}}}}
 JSON
-echo "$OPEN_MODEL at $OPEN_BASE_URL; deadline $(date -d @${DEADLINE%.*} -Is); max turns $MAX_TURNS; context cap $CONTEXT_CAP" \
-  | tee "$RUN/traces/open_model.txt"
+echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
+  | tee -a "$RUN/traces/open_model.txt"
+[ -n "$BALANCE_FLOOR" ] && echo "balance floor \$$BALANCE_FLOOR; balance now \$$(balance)${RESUME:+; resume=$RESUME}" | tee -a "$RUN/traces/open_model.txt"
 
-run_session() {   # phase, the session's own instruction, max turns
+run_session() {   # phase, the session's own instruction, max turns, [milestones: tool calls the session must reach]
   local o="$RUN/traces/agent_${n}_${slug}_$1"
+  if done_session "$o"; then echo "== $crop: $1 done earlier: $(grep '"type": "result"' "$o.jsonl" | tail -1 | cut -c1-160)"; return 0; fi
   printf '%s\n\n%s (crop %s of %s; earlier crops'"'"' cards, memory and notes are in the run.)\n' "$base" "$2" "$n" "${#CROPS[@]}" > "$o.prompt.txt"
-  echo "== $crop: $1 ($(date -Is))"
+  local money=()
+  if [ -n "$PRICES" ]; then
+    money=(--prices "$PRICES")
+    if [ -n "$BUDGET" ]; then
+      local left; left=$(python3 -c "print(round($BUDGET - $(spent), 4))")
+      python3 -c "import sys; sys.exit(not $left > 0)" || { echo "== BUDGET spent (\$$(spent) of \$$BUDGET): $1 skipped"; return 1; }
+      local room; room=$(python3 -c "print(round($(above_floor) - $REVIEW_RESERVE, 4))")
+      python3 -c "import sys; sys.exit(not $room > 0)" || { echo "== BALANCE at the floor (\$$BALANCE_FLOOR): $1 skipped"; return 1; }
+      left=$(python3 -c "print(min($left, $room))")
+      money+=(--budget "$left")
+    fi
+  fi
+  echo "== $crop: $1 ($(date -Is))${BUDGET:+; \$$(spent) of \$$BUDGET spent}"
+  # shellcheck disable=SC2086
   uv run python -m agml_agent.agent_loop --base-url "$OPEN_BASE_URL" --model "$OPEN_MODEL" --mcp-config "$CFG" \
     --prompt-file "$o.prompt.txt" --out "$o.jsonl" --max-turns "$3" --context-cap "$CONTEXT_CAP" \
-    --deadline "$DEADLINE" 2> "$o.err"
+    --deadline "$DEADLINE" "${money[@]}" ${4:+--milestones "$4" --remind-every "$REMIND_EVERY"} $OPEN_ARGS 2> "$o.err"
   echo "   exit $? ($(date -Is)): $(tail -1 "$o.err")"
 }
 check_card() {   # writes traces/check_<n>_<crop>_<label>.txt: the crop's card must exist and validate
   local f="$RUN/traces/check_${n}_${slug}_$1.txt" cards rc=0
+  if [ "$RESUME" = 1 ] && [ -f "$f" ]; then echo "   check $1 (earlier): $(tail -1 "$f")"; tail -1 "$f" | grep -q PASS; return; fi
   cards=$(grep -rlE "accepted_name: *[\"']?$crop" "$RUN/cards/crops" --include='*.yaml' 2>/dev/null | sort)
   { echo "independent check after $1 ($(date -Is))"
     if [ -z "$cards" ]; then echo "no card of $crop in cards/crops"; rc=1; fi
     for c in $cards; do
-      uv run python -m agml_agent.cards validate "$c" --vocab "$RUN/memory/vocab" --kb kb/kb.sqlite 2>&1 | tail -15
-      uv run python -m agml_agent.cards validate "$c" --vocab "$RUN/memory/vocab" --kb kb/kb.sqlite > /dev/null 2>&1 || rc=1
+      uv run python -m agml_agent.cards validate "$c" --vocab "$RUN/memory/vocab" --kb kb/kb.sqlite --build 2>&1 | tail -15
+      uv run python -m agml_agent.cards validate "$c" --vocab "$RUN/memory/vocab" --kb kb/kb.sqlite --build > /dev/null 2>&1 || rc=1
     done
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
   echo "   check $1: $(tail -1 "$f")"
   return $rc
 }
-check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt; judges the crop's latest version; fails if it fails or is missing
-  local f="$RUN/traces/check_${n}_${slug}_$1.txt" dirs rc=0
-  dirs=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | sort)
+check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the crop's library, then the reviewer
+  local f="$RUN/traces/check_${n}_${slug}_$1.txt" lib rc=0
+  if [ "$RESUME" = 1 ] && [ -f "$f" ]; then echo "   check $1 (earlier): $(tail -1 "$f")"; tail -1 "$f" | grep -q PASS; return; fi
+  lib=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | head -1)
   { echo "independent check after $1 ($(date -Is))"
-    if [ -z "$dirs" ] || ! find -L $dirs -name manifest.yaml -not -path "*/.*.old/*" | grep -q .; then
-      echo "no library of $crop yet"; rc=1
-    else   # rebuilds 3 plants: hashes alone can be rewritten
-      out=$(sim/.venv-helios/bin/python sim/library/check.py --latest --rebuild 3 $dirs 2>&1) || rc=1
-      echo "$out" | tr '\r' '\n' | grep -v "^plant \|^writing\|^note:\|Advancing time\|^ *$"
+    if [ -z "$lib" ] || [ ! -f "$lib/manifest.yaml" ]; then
+      echo "no library of $crop yet (library/<family>/$slug, grown with library_batch)"; rc=1
+    else   # rebuilds 3 kept plants: hashes alone can be rewritten
+      out=$(sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 "$lib" 2>&1) || rc=1
+      echo "$out" | tr '\r' '\n' | grep -v "^plant \|^writing\|^note:\|^\[measure\]\|Advancing time\|^ *$"
+      if [ "$REVIEW" = 1 ] && [ $rc = 0 ] && ! python3 -c "import sys; sys.exit(not $(above_floor) > $REVIEW_RESERVE)"; then
+        echo "reviewer skipped: the balance is within \$$REVIEW_RESERVE of the floor"; rc=1
+      elif [ "$REVIEW" = 1 ] && [ $rc = 0 ]; then   # the reviewer looks only at a library that checks
+        echo "reviewer of $lib:"
+        .venv/bin/python -m agml_agent.reviewer "$lib" --out "$RUN/traces/review_${n}_${slug}_$1.json" 2>&1 || rc=1
+      fi
     fi
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
   echo "   check $1: $(tail -1 "$f")"
@@ -74,30 +148,43 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt; judges the crop's
 n=0
 for crop in "${CROPS[@]}"; do
   n=$((n + 1)); slug=$(echo "$crop" | tr 'A-Z ' 'a-z_')
+  if [ -n "$BALANCE_FLOOR" ] && ! ls "$RUN/traces/agent_${n}_${slug}_"*.jsonl > /dev/null 2>&1; then   # a crop not started yet
+    est=${CROP_EST:-$(python3 -c "
+import json, glob, collections
+c = collections.Counter()
+for f in glob.glob('$RUN/traces/agent_*.jsonl'):
+    for l in open(f):
+        e = json.loads(l)
+        if e.get('type') == 'result': c[f.split('/')[-1].split('_')[1]] += (e.get('usage') or {}).get('cost_usd', 0)
+print(round(max(c.values(), default=2.5) + 0.2, 4))")}
+    room=$(above_floor)
+    if ! python3 -c "import sys; sys.exit(not $room >= $est)"; then
+      echo "== BALANCE: \$$room above the floor, less than one crop (about \$$est): stopping before $crop"; break
+    fi
+    echo "== $crop: balance \$$room above the floor; a crop costs about \$$est"
+  fi
   base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/BRIEF.md)
-  for phase in card library; do
-    case $phase in
-      card) say="This session: $crop, step 1 only (the card; terms the vocabulary lacks go in its new_terms). Stop when the card validates." ;;
-      library) say="This session: $crop, step 2 (the build file and the library: Helios as it is if Helios has a model of the crop, else the crop's shoots defined with Helios's shoot model) and step 3 (notes). The card is done: read it and memory/ first. Stop when the final library is checked, you have looked at it with library_view, and the notes are written." ;;
-    esac
-    run_session "$phase" "$say" "$MAX_TURNS"
-    if [ "$phase" = card ]; then
-      if ! check_card card; then
-        run_session card_repair "This session: repair only. The run's independent check of the card found:
-$(cat "$RUN/traces/check_${n}_${slug}_card.txt")
-Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete any test or placeholder files you made under cards/. Do not start other work." $REPAIR_TURNS
-        check_card card_after_repair
-      fi
-      continue
-    fi
-    # independent check of every library of this crop, after the agent's last edit
-    if ! check_crop "$phase"; then
-      run_session "${phase}_repair" "This session: repair only. The run's independent check after the $phase session found:
-$(cat "$RUN/traces/check_${n}_${slug}_$phase.txt")
-Make $crop's latest library version pass library_check (library_refresh when the plants did not change, else build the next version, e.g. v1b), look at its renders, and say in notes/ which version is final. Do not start other work." $REPAIR_TURNS
-      check_crop "${phase}_after_repair"
-    fi
+  run_session read "This session: $crop, step 1 only, the reader agent's (the card; terms the vocabulary lacks go in its new_terms). Stop when the card validates." "$MAX_TURNS"
+  if ! check_card read; then
+    run_session read_fix "This session: fix only. The run's independent check of the card found:
+$(cat "$RUN/traces/check_${n}_${slug}_read.txt")
+Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete any test or placeholder files you made under cards/. Do not start other work." "$FIX_TURNS"
+    check_card read_after_fix
+  fi
+  run_session grow "This session: $crop, steps 2 and 3, the builder agent's (the build file, then the library grown in batches: grow, measure, compare; then the notes). The card is done: read it and memory/ first. Stop when every plant type has enough kept plants, the coverage gaps you can close are closed, library_check passes, you have looked at the library with library_view, and the notes are written." "$MAX_TURNS" \
+    "plant_try,library_batch,library_coverage,library_view"
+  label=grow
+  [ "$FIX_ROUNDS" = 0 ] && check_crop grow
+  for k in $(seq 1 "$FIX_ROUNDS"); do
+    check_crop "$label" && break
     python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break 2; }
+    run_session "fix$k" "This session: fix only, the builder agent's (round $k of $FIX_ROUNDS). The run's independent check and the reviewer agent's review of $crop's library found:
+$(cat "$RUN/traces/check_${n}_${slug}_$label.txt")
+Fix what they name in the build file (a fault the reviewer names is a fault of the model: change how the plant is built, and measure it if you can), then grow batches again (the library restarts from the changed build file) until library_check passes, look at it with library_view, and say in notes/ what you changed and why. Do not start other work." "$FIX_TURNS" \
+      "library_batch,library_check,library_view"
+    label="fix$k"
+    [ "$k" = "$FIX_ROUNDS" ] && check_crop "$label"
   done
+  python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break; }
 done
 uv run agml-agent-run compare "$RUN" > /dev/null && echo "compare: $RUN/compare/compare.md"

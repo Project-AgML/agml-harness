@@ -117,3 +117,55 @@ def test_unrecorded_axis_is_an_error_and_old_libraries_are_skipped():
     st = core.structure_record({"leaf": [line([0, 0, 0], [1, 0, 1])]}, "stem")
     assert ck.architecture_check({"architecture": ROWS}, [{"i": 0, "group": "g", "structure": st}])[0][0].startswith("plant 0: no stem")
     assert ck.architecture_check({"architecture": ROWS}, [{"i": 0, "group": "g"}]) == ([], [])
+
+
+def test_unchecked_rows_fail_unless_declared_not_built():
+    """11 Dec: both Qwen libraries passed with most rows unchecked. A row naming an organ that is not recorded is an
+    error; LINK not_built declares it with a reason (listed in the verdict); a declared organ that is built fails."""
+    card = {"organs": {"pseudostem": "plant", "inflorescence": "pseudostem", "leaf": "pseudostem", "corm": "plant"},
+            "architecture": [{"organ": "corm", "attached_to": "plant", "position": "base"},
+                             {"organ": "leaf", "attached_to": "pseudostem", "position": "top"}]}
+    st = core.structure_record(plant(), "pseudostem")
+    plants = [{"i": i, "structure": st} for i in range(4)]
+    err, warn = ck.architecture_check(card, plants, {})
+    assert any("row corm" in e and "not checked, no corm recorded" in e for e in err)
+    err, warn = ck.architecture_check(card, plants, {"not_built": {"corm": "underground; the renders show no soil"}})
+    assert err == [] and any("not built (LINK not_built): corm: underground" in w for w in warn)
+    err, _ = ck.architecture_check(card, plants, {"not_built": {"leaf": "x"}})
+    assert any("leaf is declared not built but is recorded" in e for e in err)
+    err, _ = ck.architecture_check(card, plants, {"not_built": {"corm": ""}})
+    assert any("LINK not_built: a mapping" in e for e in err)
+
+
+def test_main_stem_must_be_a_card_organ():
+    """A dummy Helios stem as the axis (banana 11 Dec): the axis is not an organ of the card."""
+    card = {"organs": {"pseudostem": "plant", "leaf": "pseudostem"}, "architecture": []}
+    org = plant(); org["stem"] = org.pop("pseudostem")
+    plants = [{"i": 0, "structure": core.structure_record(org, "stem")}]
+    err, _ = ck.architecture_check(card, plants, {})
+    assert any("main stem 'stem' is not an organ of the card" in e for e in err)
+
+
+def test_build_sizes_are_set_and_hit():
+    """The library check: a build size the card gives must be set and measured (LINK parameter or build) and hit
+    on most plants."""
+    from agml_agent.cards import BUILD_TRAITS
+    card = {"identity": {"form": "tillering_grass"},
+            "traits": [{"trait": "plant_height"}, {"trait": "flag_leaf_length"}]}
+    plants = [{"i": i, "targets": {"plant_height": 1.0, "flag_leaf_length": 0.2},
+               "measured": {"plant_height": 1.0, "flag_leaf_length": 0.2 if i < 7 else 0.4}} for i in range(10)]
+    status = {"plant_height": {"status": "build"}, "flag_leaf_length": {"status": "parameter"}}
+    assert "flag_leaf_length" in BUILD_TRAITS["tillering_grass"]
+    errs = ck.build_size_errors(card, plants, status)
+    assert errs == ["build size flag_leaf_length: 3 of 10 plants miss their target by more than 25% "
+                    "(e.g. plants [7, 8, 9])"]
+    status["flag_leaf_length"] = {"status": "fixed"}
+    assert "LINK does not set and measure it" in ck.build_size_errors(card, plants, status)[0]
+
+
+def test_a_place_pooled_over_many_parents_is_unchecked():
+    st = record()
+    st["organs"]["spikelet"] = {"count": 180, "top_z": 0.64, "bottom_z": 0.37}
+    st["organs"]["glume"] = {"count": 360, "top_z": 0.63, "bottom_z": 0.37, "base_z_med": 0.51}
+    qs = ck.row_problems({"organ": "glume", "attached_to": "spikelet", "position": "base"}, st)
+    assert qs and all(q.startswith("unchecked") for q in qs)

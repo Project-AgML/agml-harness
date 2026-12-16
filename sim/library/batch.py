@@ -1,0 +1,725 @@
+"""The batch loop: grow, measure, compare. A crop library grown in batches, each plant kept only if every
+measured trait is inside its real range (Helios environment for grow, review-set and rebuild; the rest needs only
+numpy and yaml).
+
+    sim/.venv-helios/bin/python sim/library/batch.py grow LINK_DIR LIBRARY_DIR --type PLANT_TYPE [--n 150]
+        [--seed S] [--wide | --aim] [--no-render]
+    sim/.venv-helios/bin/python sim/library/batch.py review-set LIBRARY_DIR OUT_DIR [--n 6] [--tests 3] [--seed 1]
+    python sim/library/batch.py coverage LIBRARY_DIR
+
+grow: one batch of N plants of one plant type (the card's identity.plant_types; a card without types: any label).
+  Targets: every sampled trait (the foundation's SAMPLED) by Latin hypercube, uniform over its real range widened
+  by MARGIN on each side, so the outer bounds are reached and the compare step trims what goes past them; with
+  --aim (the default once the type has kept plants), each plant aims one trait at a part of its range no kept plant
+  reaches yet (the coverage gaps). Each plant is built (build.plant_record, the plant type passed as the variant),
+  measured, and compared: kept when every measured trait with a real range is inside it and it has no fault (an
+  architecture row of the card broken, an organ below ground or inside the main stem, a main stem that turns
+  sharper than TURN_MAX between two segments). Kept plants are rendered from the side, from above and close up;
+  the rejected plants farthest out from the side.
+LIBRARY_DIR is library/<family>/<genus_species>/ (no version folders). It holds
+  batches/bNN.yaml   each batch: plant type, n, seed, design (margin and aimed gaps), input hashes, software, counts
+  batches/bNN.jsonl  every plant grown, kept or not: its build record, kept, outside (trait, value, range), faults
+  plants.jsonl       the library: the kept plants of every batch grown from the current inputs, numbered i
+  coverage.yaml      per plant type and trait: real range, the part the kept plants span, the gaps
+  manifest.yaml      kind: batches; the current inputs, the batches in the library and the ones superseded
+Batches are append-only. When the inputs change (a fix to the build file or the card), the earlier batches stay on
+disk, listed as superseded, and the library restarts from the next batch: every kept plant was grown by the code
+recorded with it, so `check.py --rebuild` can rebuild any of them.
+
+review-set: the plants the reviewer sees. N library plants spread over the plant types, each rebuilt as recorded,
+  plus hidden test plants: one from the middle of the library (should pass) and copies of it with one build size
+  pushed far out of its real range (should fail). Shuffled under neutral labels; set.json keeps the key.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import platform
+import re
+import shutil
+import sys
+import time
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+sys.path.insert(0, str(Path(__file__).parent))
+import library_core as core  # noqa: E402
+
+ROOT = core.ROOT
+MARGIN = 0.15        # wide batches sample each trait over its real range widened by this share on each side
+BINS = 10            # coverage: a range is cut into this many equal parts; a part no kept plant reaches is a gap
+TURN_MAX = 100.0     # degrees: a main stem turning sharper than this between two segments is a fault (a fold)
+WORST_RENDERED = 4   # rejected plants rendered per batch (farthest out first)
+MIN_KEPT = 20        # check: fewer kept plants of a plant type that has batches is an error
+LOW_COVERAGE = 0.5   # check: a trait whose kept plants span less of its real range is a warning
+
+
+def _cards():
+    if str(ROOT / "src") not in sys.path:
+        sys.path.insert(0, str(ROOT / "src"))
+    from agml_agent import cards
+    return cards
+
+
+def load_card(path: Path) -> dict:
+    """The card, plant_type rows read as the library code reads them (cards.normalise)."""
+    return _cards().normalise(yaml.safe_load(Path(path).read_text()))
+
+
+# ---- real ranges -------------------------------------------------------------------------------------------------
+
+def type_rows(card: dict, trait: str, ptype: str | None) -> list[dict]:
+    """The card rows that give a trait's real range for a plant type: the type's own rows, else the rows that name
+    no type, else every row of the trait."""
+    rows = core.trait_rows(card, trait)
+    own = [r for r in rows if ptype is not None and r.get("group") == ptype]
+    if own:
+        return own
+    untyped = [r for r in rows if not r.get("group")]
+    return untyped or rows
+
+
+def real_range(card: dict, trait: str, ptype: str | None) -> tuple[float, float] | None:
+    rows = [r for r in type_rows(card, trait, ptype) if r.get("min") is not None and r.get("max") is not None]
+    if not rows:
+        return None
+    return float(min(r["min"] for r in rows)), float(max(r["max"] for r in rows))
+
+
+def ranged_traits(card: dict, link: dict, measured: dict) -> list[str]:
+    """Measured traits that have a real range on the card; a LINK trait measured_as something else (not the card's
+    quantity, e.g. an ear length with awns) is not compared."""
+    skip = {t for t, e in (link.get("traits") or {}).items() if isinstance(e, dict) and e.get("measured_as")}
+    return sorted(t for t, v in measured.items()
+                  if t not in skip and isinstance(v, (int, float)) and not isinstance(v, bool) and core.trait_rows(card, t))
+
+
+# ---- sampling ----------------------------------------------------------------------------------------------------
+
+def sample_row(card: dict, trait: str, how, ptype: str | None) -> dict:
+    rows = core.trait_rows(card, trait)
+    own = [r for r in rows if ptype is not None and r.get("group") == ptype]
+    if own:
+        return own[0]
+    return core.pick_row(card, trait, group=ptype if how == "group" else None,
+                         context=how if how not in (None, "group") else None)
+
+
+def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: int, margin: float = MARGIN,
+                   aim: dict | None = None) -> list[dict]:
+    """n plants of one plant type. Each sampled trait by Latin hypercube, uniform over its card row widened by
+    `margin` of its width on each side (not below 0 when the row is not). `aim` {trait: [[lo, hi], ...]}: plant j
+    aims the j-th aimed trait (in turn) at one of its gaps, a point drawn uniformly in a gap chosen in turn, and the
+    other traits inside their rows. Pure and seeded: a batch's targets are regenerated from its record."""
+    rng = np.random.default_rng(seed)
+    traits = list(sampled)
+    u = core.lhs(n, len(traits), rng)
+    aimed = [t for t in traits if (aim or {}).get(t)]
+    plants = []
+    for i in range(n):
+        t, rows, target = {}, {}, None
+        if aimed:
+            target = aimed[i % len(aimed)]
+        for j, trait in enumerate(traits):
+            row = sample_row(card, trait, sampled[trait], ptype)
+            lo, hi = float(row["min"]), float(row["max"])
+            if target == trait:
+                gaps = aim[trait]
+                g = gaps[(i // len(aimed)) % len(gaps)]
+                v = g[0] + u[i, j] * (g[1] - g[0])
+            else:
+                m = 0.0 if aimed else margin
+                w = hi - lo
+                a, b = lo - m * w, hi + m * w
+                if lo >= 0:
+                    a = max(a, 0.0 if lo == 0 else lo * 0.5)
+                v = a + u[i, j] * (b - a)
+            t[trait] = float(v)
+            rows[trait] = {k: row.get(k) for k in ("group", "context", "min", "typical", "max")}
+        core.limit(card, t, rows, ptype)
+        plants.append({"group": ptype, "targets": t, "card_rows": rows, "aimed": target})
+    return plants
+
+
+# ---- compare -----------------------------------------------------------------------------------------------------
+
+def turn_angles(centre: np.ndarray) -> np.ndarray:
+    """The angle (degrees) between each two successive segments of a polyline."""
+    c = np.asarray(centre, float).reshape(-1, 3)
+    seg = np.diff(c, axis=0)
+    seg = seg[np.linalg.norm(seg, axis=1) > 1e-6]
+    if len(seg) < 2:
+        return np.zeros(0)
+    a, b = seg[:-1], seg[1:]
+    cos = (a * b).sum(1) / np.linalg.norm(a, axis=1) / np.linalg.norm(b, axis=1)
+    return np.degrees(np.arccos(np.clip(cos, -1, 1)))
+
+
+def sharpest_turn(built, link: dict) -> float | None:
+    """The sharpest turn of the main stem's centreline between two segments (Helios's own centreline, or one
+    estimated from the main stem's points)."""
+    import build as bld
+    helios, tagged, centre, _ = bld.organ_points(built)
+    axis = bld.main_axis(link)
+    if centre is None or axis in tagged:
+        pts = bld.named_organs(helios, tagged, link).get(axis)
+        if not pts:
+            return None
+        centre, _ = core.axis_from_points(np.vstack([np.asarray(v, float).reshape(-1, 3) for v in pts]))
+    a = turn_angles(centre)
+    return round(float(a.max()), 2) if len(a) else 0.0
+
+
+def compare(card: dict, rec: dict, link: dict, ptype: str | None, turn: float | None = None) -> dict:
+    """Is one plant inside the real ranges? outside: each measured trait outside its range, farthest first (how far
+    as a share of the range's width); faults: broken architecture rows (of all plants or this type), the general
+    rules (below ground, inside the main stem), a sharp turn of the main stem."""
+    import check
+    outside = []
+    for t in ranged_traits(card, link, rec.get("measured") or {}):
+        lo, hi = real_range(card, t, ptype)
+        v = float(rec["measured"][t])
+        if not lo <= v <= hi:
+            far = (lo - v if v < lo else v - hi) / max(hi - lo, 1e-12)
+            outside.append({"trait": t, "value": round(v, 6), "range": [lo, hi], "far": round(far, 3)})
+    outside.sort(key=lambda o: -o["far"])
+    faults = []
+    st = rec.get("structure")
+    if st and st.get("error"):
+        faults.append(st["error"])
+    elif st:
+        for r in card.get("architecture") or []:
+            if isinstance(r, dict) and (not r.get("group") or r.get("group") == ptype):
+                faults += [q for q in check.row_problems(r, st) if not q.startswith("unchecked")]
+        faults += check.general_problems(st)
+    if turn is not None and turn > TURN_MAX:
+        faults.append(f"main stem turns {turn:.0f} deg between two segments (more than {TURN_MAX:.0f}: a fold)")
+    return {"kept": not outside and not faults, "outside": outside, "faults": faults}
+
+
+# ---- coverage ----------------------------------------------------------------------------------------------------
+
+def gaps_of(lo: float, hi: float, values: list[float], bins: int = BINS) -> tuple[int, list[list[float]]]:
+    """How many of `bins` equal parts of [lo, hi] hold a value, and the parts that hold none, merged."""
+    if hi <= lo:
+        return bins, []
+    x = np.asarray([v for v in values if lo <= v <= hi], float)
+    edges = np.linspace(lo, hi, bins + 1)
+    full = np.zeros(bins, bool)
+    if len(x):
+        full[np.clip(((x - lo) / (hi - lo) * bins).astype(int), 0, bins - 1)] = True
+    gaps, k = [], 0
+    while k < bins:
+        if not full[k]:
+            j = k
+            while j + 1 < bins and not full[j + 1]:
+                j += 1
+            gaps.append([round(float(edges[k]), 6), round(float(edges[j + 1]), 6)])
+            k = j + 1
+        else:
+            k += 1
+    return int(full.sum()), gaps
+
+
+def coverage(card: dict, link: dict, plants: list[dict]) -> dict:
+    """Per plant type and measured trait with a real range: the range, how much of it the kept plants span (from
+    their lowest to their highest value), how many of BINS parts they reach, and the gaps."""
+    out: dict = {}
+    for ptype in sorted({p["group"] for p in plants}, key=str):
+        mine = [p for p in plants if p["group"] == ptype]
+        traits = sorted({t for p in mine for t in ranged_traits(card, link, p["measured"])})
+        rows = {}
+        for t in traits:
+            lo, hi = real_range(card, t, ptype)
+            vals = [float(p["measured"][t]) for p in mine if isinstance(p["measured"].get(t), (int, float))]
+            c = core.coverage(lo, hi, vals)
+            if hi <= lo:   # a single value (e.g. one bunch per plant): covered when a kept plant has it
+                c["spanned"] = 1.0 if any(abs(v - lo) <= 1e-9 * max(1.0, abs(lo)) for v in vals) else 0.0
+            filled, gaps = gaps_of(lo, hi, vals)
+            unit = next((r.get("unit") for r in type_rows(card, t, ptype) if r.get("unit")), "")
+            rows[t] = {"range": [lo, hi], "unit": unit, "spanned": c["spanned"], "parts": f"{filled} of {BINS}",
+                       "kept_min": c["min"], "kept_max": c["max"], "gaps": gaps}
+        out[str(ptype)] = {"kept": len(mine), "traits": rows,
+                           "mean_spanned": round(float(np.mean([r["spanned"] for r in rows.values()])), 3) if rows else 0.0}
+    return out
+
+
+def aim_from(cov: dict, ptype: str, sampled: dict, card: dict) -> dict:
+    """The gaps of the sampled traits of one plant type, in the units of their card rows (what a batch can aim)."""
+    rows = (cov.get(str(ptype)) or {}).get("traits") or {}
+    return {t: rows[t]["gaps"] for t in sampled if t in rows and rows[t]["gaps"]}
+
+
+# ---- the library folder ------------------------------------------------------------------------------------------
+
+def batch_files(lib: Path) -> list[Path]:
+    return sorted((lib / "batches").glob("b*.yaml"))
+
+
+def read_batch(f: Path) -> tuple[dict, list[dict]]:
+    head = yaml.safe_load(f.read_text())
+    plants = [json.loads(x) for x in f.with_suffix(".jsonl").read_text().splitlines() if x.strip()]
+    return head, plants
+
+
+def same_inputs(a: dict, b: dict) -> bool:
+    return {k: v["sha256"] for k, v in a.items()} == {k: v["sha256"] for k, v in b.items()}
+
+
+def renders_dir(lib: Path) -> Path:
+    """The render cache of a library (outside the record: renders can differ by GPU): sim/out/<library path>."""
+    lib = lib.resolve()
+    return ROOT / "sim/out" / (lib.relative_to(ROOT) if lib.is_relative_to(ROOT) else Path(lib.name))
+
+
+def assemble(lib: Path) -> dict:
+    """Write plants.jsonl, coverage.yaml and manifest.yaml from the batches: the library is the kept plants of the
+    batches grown from the latest batch's inputs. Kept plants' renders are copied to plants/plant_<i>.png (and
+    top_, close_) in the render cache, where the viewing tools look."""
+    lib = lib.resolve()
+    heads = [read_batch(f) for f in batch_files(lib)]
+    if not heads:
+        raise SystemExit(f"{lib}: no batches")
+    current = heads[-1][0]["inputs"]
+    use = [(h, ps) for h, ps in heads if same_inputs(h["inputs"], current)]
+    old = [h for h, _ in heads if not same_inputs(h["inputs"], current)]
+    kept = []
+    for h, ps in use:
+        for p in ps:
+            if p["kept"]:
+                q = {k: v for k, v in p.items() if k not in ("kept", "outside", "faults", "j")}
+                kept.append({"i": len(kept), "batch": h["id"], "batch_plant": p["j"], **q})
+    with open(lib / "plants.jsonl", "w") as f:
+        for p in kept:
+            f.write(json.dumps(p) + "\n")
+    link = core.read_link((ROOT / current["foundation"]["path"]).parent)
+    card = load_card(ROOT / current["card"]["path"])
+    cov = coverage(card, link, kept)
+    (lib / "coverage.yaml").write_text("# real range of each measured trait, and the part the kept plants reach\n"
+                                       + yaml.safe_dump(cov, sort_keys=False, width=120))
+    rd = renders_dir(lib)
+    (rd / "plants").mkdir(parents=True, exist_ok=True)
+    for old_png in (rd / "plants").glob("*.png"):
+        old_png.unlink()
+    for p in kept:
+        for kind, name in (("side", "plant"), ("top", "top"), ("close", "close")):
+            src = rd / "batches" / p["batch"] / f"{kind}_{p['batch_plant']:03d}.png"
+            if src.exists():
+                shutil.copyfile(src, rd / "plants" / f"{name}_{p['i']:03d}.png")
+    first = use[0][0]
+    man = {"library": lib.relative_to(ROOT).as_posix() if lib.is_relative_to(ROOT) else str(lib), "kind": "batches",
+           "built_by": first.get("built_by"),
+           "inputs": current,
+           "batches": [{"id": h["id"], "plant_type": h["plant_type"], "n": h["n"], "seed": h["seed"],
+                        "aimed": bool(h["design"].get("aim")), "kept": h["kept"], "finished": h["finished"],
+                        "sha256": core.sha256(lib / "batches" / f"{h['id']}.jsonl")} for h, _ in use],
+           "superseded": [{"id": h["id"], "kept": h["kept"], "why": "grown from other inputs"} for h in old],
+           "plants": {"file": "plants.jsonl", "count": len(kept), "sha256": core.sha256(lib / "plants.jsonl")},
+           "coverage": {t: {"kept": c["kept"], "mean_spanned": c["mean_spanned"]} for t, c in cov.items()},
+           "renders": {"stored": False, "cache": rd.relative_to(ROOT).as_posix() if rd.is_relative_to(ROOT) else str(rd)}}
+    (lib / "manifest.yaml").write_text(
+        "# Crop library grown in batches by sim/library/batch.py; every kept plant rebuilds from its batch:\n"
+        f"#   sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 {man['library']}\n"
+        + yaml.safe_dump(man, sort_keys=False, width=120))
+    return man
+
+
+def library_dir_error(lib: Path) -> str | None:
+    parts = lib.parts
+    i = max((k for k, x in enumerate(parts) if x == "library"), default=None)
+    if i is None or len(parts) - i != 3:
+        return f"{lib}: a library is library/<family>/<genus_species> (e.g. library/poaceae/triticum_aestivum)"
+    return None
+
+
+def _software() -> dict:
+    try:
+        ph = version("pyhelios3d")
+    except PackageNotFoundError:
+        ph = None
+    return {"pyhelios": ph, "python": platform.python_version(), "numpy": np.__version__, "platform": platform.platform()}
+
+
+# ---- grow --------------------------------------------------------------------------------------------------------
+
+def cmd_grow(a) -> None:
+    import build as bld
+    link_dir, lib = a.link_dir.resolve(), a.library.resolve()
+    if err := library_dir_error(lib):
+        sys.exit(err)
+    if (lib / "manifest.yaml").exists() and yaml.safe_load((lib / "manifest.yaml").read_text()).get("kind") != "batches":
+        sys.exit(f"{lib} holds a library built by build.py; grow batches in a library folder of their own")
+    link = core.read_link(link_dir)
+    fd = core.load_foundation(link_dir)
+    files = core.link_files(link_dir)
+    files["builder"] = Path(__file__).resolve().relative_to(ROOT).as_posix()
+    files["plant_builder"] = Path(bld.__file__).resolve().relative_to(ROOT).as_posix()
+    card = load_card(ROOT / files["card"])
+    types = list(_cards().plant_types(card))
+    if types and a.type not in types:
+        sys.exit(f"plant type {a.type!r} is not one of the card's plant types {types}")
+    if not types and a.type is None:
+        a.type = list(getattr(fd, "GROUPS", ["all"]))[0]
+    inputs = {k: {"path": p, "sha256": core.sha256(ROOT / p)} for k, p in files.items()}
+    (lib / "batches").mkdir(parents=True, exist_ok=True)
+    prev = [read_batch(f) for f in batch_files(lib)]
+    bid = f"b{len(prev) + 1:02d}"
+    seed = a.seed if a.seed is not None else len(prev) + 1
+    # aim at the gaps of this type's kept plants grown from the same inputs, unless --wide
+    kept_now = [dict(p, group=h["plant_type"]) for h, ps in prev if same_inputs(h["inputs"], inputs)
+                and h["plant_type"] == a.type for p in ps if p["kept"]]
+    aim = {}
+    if not a.wide and kept_now:
+        aim = aim_from(coverage(card, link, kept_now), a.type, fd.SAMPLED, card)
+    age = a.age if a.age is not None else link["build_age_days"]
+    design = {"targets": "Latin hypercube, uniform; wide: each card row widened by margin on each side; aimed: "
+                         "plant j aims trait j (in turn) at one of its gaps, the others inside their rows",
+              "margin": MARGIN, "aim": aim, "sampled": dict(fd.SAMPLED), "age_days": age,
+              "plant_seed": "seed * 1000 + j", "height_knob": fd.HEIGHT_KNOB}
+    rd = renders_dir(lib) / "batches" / bid
+    if not a.no_render:
+        rd.mkdir(parents=True, exist_ok=True)
+    started = time.strftime("%Y-%m-%d %H:%M:%S")
+    recs, t0 = [], time.perf_counter()
+    targets = sample_targets(card, fd.SAMPLED, a.type, a.n, seed, MARGIN, aim)
+    for j, p in enumerate(targets):
+        try:
+            rec, built = bld.plant_record(fd, link, p, j, seed * 1000 + j, a.type, age)
+            turn = sharpest_turn(built, link)
+        except Exception as e:  # a plant the code cannot build is a rejected plant, with the reason
+            rec, built, turn = {"i": j, "seed": seed * 1000 + j, "group": a.type, "targets": p["targets"],
+                                "card_rows": p["card_rows"], "measured": {}, "extra": {}}, None, None
+            res = {"kept": False, "outside": [], "faults": [f"build failed: {type(e).__name__}: {str(e)[:200]}"]}
+        else:
+            res = compare(card, rec, link, a.type, turn)
+        rec = {"j": j, **{k: v for k, v in rec.items() if k != "i"}, "aimed": p["aimed"], "sharpest_turn": turn, **res}
+        recs.append(rec)
+        why = "kept" if res["kept"] else (
+            f"{res['outside'][0]['trait']} {res['outside'][0]['value']:.3g} outside {res['outside'][0]['range']}"
+            if res["outside"] else res["faults"][0][:90])
+        print(f"plant {j:3d} {a.type}: {why}", flush=True)
+        if built is not None and not a.no_render and res["kept"]:
+            frame = side_frame(fd, top_of(built))
+            bld.render(built, rd / f"side_{j:03d}.png", height_m=frame)
+            render_top(built, rd / f"top_{j:03d}.png", frame)
+            if rec["extra"].get("close_up"):
+                bld.render(built, rd / f"close_{j:03d}.png", look=rec["extra"]["close_up"],
+                           distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45))
+    if not a.no_render:   # the rejected plants farthest out, from the side
+        worst = sorted([r for r in recs if not r["kept"] and r["outside"]], key=lambda r: -r["outside"][0]["far"])
+        for r in worst[:WORST_RENDERED]:
+            p = targets[r["j"]]
+            _, built = bld.plant_record(fd, link, p, r["j"], r["seed"], a.type, age)
+            bld.render(built, rd / f"side_{r['j']:03d}.png", height_m=side_frame(fd, top_of(built)))
+    changed = [v["path"] for v in inputs.values() if core.sha256(ROOT / v["path"]) != v["sha256"]]
+    if changed:
+        sys.exit(f"inputs changed during the batch ({', '.join(changed)}): batch not recorded; grow again")
+    with open(lib / "batches" / f"{bid}.jsonl", "w") as f:
+        for r in recs:
+            f.write(json.dumps(r) + "\n")
+    head = {"id": bid, "plant_type": a.type, "n": a.n, "seed": seed, "built_by": a.built_by, "design": design,
+            "inputs": inputs, "software": _software(), "git": bld.git_state(),
+            "started": started, "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "seconds": round(time.perf_counter() - t0, 1), "kept": sum(r["kept"] for r in recs),
+            "plants_sha256": core.sha256(lib / "batches" / f"{bid}.jsonl")}
+    (lib / "batches" / f"{bid}.yaml").write_text(yaml.safe_dump(head, sort_keys=False, width=120))
+    man = assemble(lib)
+    print("SUMMARY " + json.dumps(summary(lib, bid)))
+    print(lib / "manifest.yaml", f"({man['plants']['count']} plants in the library)")
+
+
+def top_of(built) -> float:
+    """The highest point of a built plant (m)."""
+    ctx = built[0]
+    flat, _ = ctx.getPrimitiveVertices(list(ctx.getAllUUIDs()))
+    v = np.asarray(flat, float).reshape(-1, 3)
+    return float(v[:, 2].max()) if len(v) else 0.0
+
+
+def side_frame(fd, top: float) -> float:
+    """The side view's frame height: the build file's RENDER_HEIGHT, or more so a taller plant is not cut off."""
+    return max(float(getattr(fd, "RENDER_HEIGHT", 1.9)), 1.05 * top)
+
+
+def render_top(built, path: Path, height_m: float = 1.9) -> None:
+    """The plant from above, framed on its spread (the side view, at one scale, compares sizes)."""
+    from pyhelios import Visualizer
+    from pyhelios.types import RGBcolor, vec3
+    ctx = built[0]
+    flat, _ = ctx.getPrimitiveVertices(list(ctx.getAllUUIDs()))
+    v = np.asarray(flat, float).reshape(-1, 3)
+    half = float(np.abs(v[:, :2]).max()) if len(v) else 0.5 * height_m   # framed on the plant's spread
+    top = float(v[:, 2].max()) if len(v) else height_m
+    vis = Visualizer(480, 480, antialiasing_samples=4, headless=True)
+    vis.buildContextGeometry(ctx)
+    vis.setBackgroundColor(RGBcolor(1, 1, 1))
+    vis.setLightingModel("phong")
+    vis.setLightDirection(vec3(0.3, -0.3, 1.0))
+    vis.hideWatermark()
+    vis.setCameraFieldOfView(40)
+    d = 1.15 * half / np.tan(np.radians(20)) + top        # the spread fills about 85 % of the 40-degree view
+    vis.setCameraPosition(vec3(0.0, -0.02 * d, d), vec3(0, 0, 0))
+    vis.printWindow(str(path))
+    vis.closeWindow()
+
+
+# ---- what the builder agent sees ---------------------------------------------------------------------------------
+
+def summary(lib: Path, bid: str | None = None) -> dict:
+    """One batch (default: the last) and the library after it: kept of grown, the rejected plants' commonest and
+    farthest reasons, coverage per trait with its gaps, and the batches so far."""
+    lib = lib.resolve()
+    files = batch_files(lib)
+    if not files:
+        return {"ok": False, "error": f"{lib}: no batches yet"}
+    f = next((x for x in files if x.stem == bid), files[-1]) if bid else files[-1]
+    head, plants = read_batch(f)
+    reasons: dict = {}
+    for p in plants:
+        if p["kept"]:
+            continue
+        for o in p["outside"]:
+            reasons.setdefault(f"{o['trait']} outside its range", []).append(p["j"])
+        for q in p["faults"]:   # the same fault on many plants, whatever its numbers
+            key = re.sub(r"-?\d+(\.\d+)?", "#", q.split(" (")[0].split(":")[0])[:80]
+            reasons.setdefault(key, []).append(p["j"])
+    worst = sorted([p for p in plants if p["outside"]], key=lambda p: -p["outside"][0]["far"])[:WORST_RENDERED]
+    man = yaml.safe_load((lib / "manifest.yaml").read_text()) if (lib / "manifest.yaml").exists() else {}
+    cov = yaml.safe_load((lib / "coverage.yaml").read_text()) if (lib / "coverage.yaml").exists() else {}
+    return {"ok": True, "batch": head["id"], "plant_type": head["plant_type"], "aimed_at": head["design"]["aim"] or None,
+            "kept": f"{head['kept']} of {head['n']}", "seconds": head.get("seconds"),
+            "rejected_because": {k: {"plants": len(v), "e.g.": v[:5]} for k, v in
+                                 sorted(reasons.items(), key=lambda kv: -len(kv[1]))[:12]},
+            "farthest_out": [{"plant": p["j"], **p["outside"][0]} for p in worst],
+            "library": {"plants": (man.get("plants") or {}).get("count"),
+                        "batches": [f"{b['id']} {b['plant_type']}: {b['kept']} of {b['n']} kept"
+                                    + (" (aimed)" if b["aimed"] else "") for b in man.get("batches") or []],
+                        "superseded": [b["id"] for b in man.get("superseded") or []]},
+            "coverage": {t: {"kept": c["kept"], "mean_spanned": c["mean_spanned"],
+                             "traits": {k: {"range": v["range"], "spanned": v["spanned"], "parts": v["parts"],
+                                            "gaps": v["gaps"]} for k, v in c["traits"].items()}}
+                         for t, c in cov.items()}}
+
+
+# ---- check -------------------------------------------------------------------------------------------------------
+
+def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
+    """check.py for a batch library: input and file hashes, every batch's targets regenerate from its record, every
+    kept plant inside its ranges and without faults, MIN_KEPT kept plants of each plant type, the card's rows
+    checkable on them (architecture_check), the build sizes hit; with rebuild, K kept plants rebuilt and compared."""
+    import check
+    err, warn = [], []
+    man = yaml.safe_load((lib / "manifest.yaml").read_text())
+    for k, v in man["inputs"].items():
+        f = ROOT / v["path"]
+        if not f.exists():
+            err.append(f"input {k} missing: {v['path']}")
+        elif core.sha256(f) != v["sha256"]:
+            err.append(f"input {k} changed since the last batch: {v['path']} (grow a batch: the library restarts "
+                       "from the new code)")
+    if core.sha256(lib / "plants.jsonl") != man["plants"]["sha256"]:
+        err.append("plants.jsonl does not match its recorded hash")
+    heads = {h["id"]: (h, ps) for h, ps in (read_batch(f) for f in batch_files(lib))}
+    for b in man["batches"]:
+        if b["id"] not in heads:
+            err.append(f"batch {b['id']} missing")
+        elif core.sha256(lib / "batches" / f"{b['id']}.jsonl") != b["sha256"]:
+            err.append(f"batch {b['id']} does not match its recorded hash")
+    if err:
+        return err, warn
+    card = load_card(ROOT / man["inputs"]["card"]["path"])
+    link_dir = (ROOT / man["inputs"]["foundation"]["path"]).parent
+    link = core.read_link(link_dir)
+    plants = [json.loads(x) for x in (lib / "plants.jsonl").read_text().splitlines() if x.strip()]
+    for b in man["batches"]:
+        h, ps = heads[b["id"]]
+        again = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"],
+                               h["design"]["margin"], h["design"]["aim"])
+        bad = [p["j"] for p, q in zip(ps, again)
+               if any(abs(p["targets"][t] - q["targets"][t]) > 1e-12 for t in q["targets"])]
+        if bad or len(ps) != h["n"]:
+            err.append(f"batch {b['id']}: targets of plants {bad[:10]} do not regenerate from its seed and design")
+    for p in plants:
+        r = compare(card, p, link, p["group"], p.get("sharpest_turn"))
+        if not r["kept"]:
+            err.append(f"plant {p['i']} is in the library but fails the compare: "
+                       + "; ".join([f"{o['trait']} {o['value']:.3g} outside {o['range']}" for o in r["outside"]] + r["faults"])[:200])
+    types = list(_cards().plant_types(card))
+    grown = {b["plant_type"] for b in man["batches"]}
+    for t in types:
+        if t not in grown:
+            err.append(f"plant type {t}: no batch grown (grow every plant type of the card)")
+    for t in sorted(grown, key=str):
+        n = sum(p["group"] == t for p in plants)
+        if n < MIN_KEPT:
+            err.append(f"plant type {t}: {n} kept plants, fewer than {MIN_KEPT} (grow more batches, or fix what "
+                       "rejects them)")
+    cov = coverage(card, link, plants)
+    for t, c in cov.items():
+        low = [f"{k} {v['spanned']:.0%}" for k, v in c["traits"].items() if v["spanned"] < LOW_COVERAGE]
+        if low:
+            warn.append(f"plant type {t}: kept plants span less than {LOW_COVERAGE:.0%} of the real range of "
+                        + ", ".join(low))
+    a_err, a_warn = check.architecture_check(card, plants, link)
+    err += [e for e in a_err if "not checked" in e or "LINK" in e or "main stem" in e]
+    warn += a_warn
+    err += check.build_size_errors(card, plants, check.link_status(link, None))
+    if man.get("superseded"):
+        warn.append(f"batches {', '.join(b['id'] for b in man['superseded'])} were grown from earlier inputs and are "
+                    "not in the library")
+    if rebuild and not err:
+        err += rebuild_errors(lib, plants, check.spread(len(plants), rebuild), heads, card, link)
+    return err, warn
+
+
+def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict, card: dict, link: dict) -> list[str]:
+    import build as bld
+    man = yaml.safe_load((lib / "manifest.yaml").read_text())
+    fd = core.load_foundation((ROOT / man["inputs"]["foundation"]["path"]).parent)
+    err = []
+    for i in which:
+        p = plants[i]
+        h, ps = heads[p["batch"]]
+        q = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"], h["design"]["margin"],
+                           h["design"]["aim"])[p["batch_plant"]]
+        rec, built = bld.plant_record(fd, link, q, p["batch_plant"], p["seed"], h["plant_type"], h["design"]["age_days"])
+        stored = {k: v for k, v in ps[p["batch_plant"]].items() if k in rec and k != "i"}
+        d = bld.differences(stored, {k: v for k, v in rec.items() if k in stored})
+        turn = sharpest_turn(built, link)
+        if p.get("sharpest_turn") is not None and turn is not None and abs(turn - p["sharpest_turn"]) > 1e-6:
+            d.append(f"sharpest_turn {p['sharpest_turn']} vs {turn}")
+        if d:
+            err.append(f"plant {i} (batch {p['batch']} plant {p['batch_plant']}) does not rebuild to its record "
+                       f"({len(d)} differences, first: {'; '.join(d[:3])})")
+    return err
+
+
+# ---- the reviewer's plants ---------------------------------------------------------------------------------------
+
+def middle_plant(card: dict, plants: list[dict], sampled: dict) -> dict:
+    """The kept plant nearest the middle of its type's ranges over the sampled traits."""
+    def score(p):
+        s = 0.0
+        for t in sampled:
+            r = real_range(card, t, p["group"])
+            if r and t in p["targets"] and r[1] > r[0]:
+                s += ((p["targets"][t] - (r[0] + r[1]) / 2) / (r[1] - r[0])) ** 2
+        return s
+    return min(plants, key=score)
+
+
+def push_traits(card: dict, sampled: dict) -> list[str]:
+    """The sampled traits a hidden test pushes out of range: the build sizes of the card's growth form first."""
+    form = (card.get("identity") or {}).get("form")
+    build = [t for t in _cards().BUILD_TRAITS.get(form, []) if t in sampled]
+    return build + [t for t in sampled if t not in build]
+
+
+def cmd_review_set(a) -> None:
+    import build as bld
+    lib, out = a.library.resolve(), a.out.resolve()
+    man = yaml.safe_load((lib / "manifest.yaml").read_text())
+    batches = man.get("kind") == "batches"
+    link_dir = (ROOT / man["inputs"]["foundation"]["path"]).parent
+    fd, link = core.load_foundation(link_dir), core.read_link(link_dir)
+    card = load_card(ROOT / man["inputs"]["card"]["path"])
+    changed = [v["path"] for v in man["inputs"].values() if core.sha256(ROOT / v["path"]) != v["sha256"]]
+    if changed:
+        sys.exit("inputs changed since these plants were grown: " + ", ".join(changed))
+    plants = [json.loads(x) for x in (lib / "plants.jsonl").read_text().splitlines() if x.strip()]
+    if not plants:
+        sys.exit("no plants in the library")
+    age = (lambda p: yaml.safe_load((lib / "batches" / f"{p['batch']}.yaml").read_text())["design"]["age_days"]) \
+        if batches else (lambda p: man["build"]["age_days"])
+    variant = (lambda p: p["group"]) if batches else (lambda p: man["variant"])
+    # library plants spread over the types, in turn
+    by_type: dict = {}
+    for p in plants:
+        by_type.setdefault(p["group"], []).append(p)
+    rng = np.random.default_rng(a.seed)
+    pick, k = [], 0
+    while len(pick) < min(a.n, len(plants)):
+        ts = sorted(by_type, key=str)
+        pool = by_type[ts[k % len(ts)]]
+        rest = [p for p in pool if p not in pick]
+        if rest:
+            pick.append(rest[int(rng.integers(len(rest)))])
+        k += 1
+    entries = [{"kind": "library", "plant": p, "expect": None} for p in pick]
+    if a.tests:
+        mid = middle_plant(card, plants, fd.SAMPLED)
+        entries.append({"kind": "test_middle", "plant": mid, "expect": "pass"})
+        for t in push_traits(card, fd.SAMPLED)[:max(0, a.tests - 1)]:
+            r = real_range(card, t, mid["group"])
+            if not r:
+                continue
+            q = json.loads(json.dumps(mid))
+            q["targets"][t] = r[1] * 2.5 if r[1] > 0 else r[1] + 2.5 * (r[1] - r[0])
+            entries.append({"kind": "test_pushed", "plant": q, "expect": "fail", "pushed": t})
+    order = rng.permutation(len(entries))
+    out.mkdir(parents=True, exist_ok=True)
+    rows, made = [], []
+    for e_i in order:   # build every plant first: the side views share one frame, so the row view is at one scale
+        p = entries[e_i]["plant"]
+        made.append(bld.plant_record(fd, link, {"group": p["group"], "targets": p["targets"],
+                                                "card_rows": p["card_rows"]}, p["i"], p["seed"], variant(p), age(p)))
+    frame = side_frame(fd, max(top_of(b) for _, b in made))
+    for lab_i, e_i in enumerate(order):
+        e = entries[e_i]
+        label = chr(ord("A") + lab_i)
+        p = e["plant"]
+        rec, built = made[lab_i]
+        bld.render(built, out / f"{label}_side.png", height_m=frame)
+        render_top(built, out / f"{label}_top.png", frame)
+        if rec["extra"].get("close_up"):
+            bld.render(built, out / f"{label}_close.png", look=rec["extra"]["close_up"],
+                       distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45))
+        res = compare(card, rec, link, p["group"], sharpest_turn(built, link))
+        row = {"label": label, "kind": e["kind"], "expect": e["expect"], "plant": p["i"], "plant_type": p["group"],
+               "measured": rec["measured"], "outside": res["outside"], "faults": res["faults"]}
+        if e.get("pushed"):
+            row["pushed"] = e["pushed"]
+            row["valid"] = any(o["trait"] == e["pushed"] for o in res["outside"])   # the push reached the plant
+        rows.append(row)
+        print(f"{label}: {e['kind']} plant {p['i']}" + (f" ({e['pushed']} pushed)" if e.get("pushed") else ""), flush=True)
+    units = {t: next((r.get("unit") for r in core.trait_rows(card, t) if r.get("unit")), "") for r in rows for t in r["measured"]}
+    (out / "set.json").write_text(json.dumps({"library": man["library"], "units": units, "plants": rows}, indent=1))
+    print(out / "set.json")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("grow")
+    g.add_argument("link_dir", type=Path)
+    g.add_argument("library", type=Path)
+    g.add_argument("--type", help="the plant type (one of the card's plant_types)")
+    g.add_argument("--n", type=int, default=150)
+    g.add_argument("--seed", type=int, help="default: the batch number")
+    g.add_argument("--wide", action="store_true", help="sample wide even when the type has kept plants (no aim)")
+    g.add_argument("--age", type=float)
+    g.add_argument("--built-by", default="builder agent")
+    g.add_argument("--no-render", action="store_true")
+    r = sub.add_parser("review-set")
+    r.add_argument("library", type=Path)
+    r.add_argument("out", type=Path)
+    r.add_argument("--n", type=int, default=6)
+    r.add_argument("--tests", type=int, default=3, help="hidden test plants: 1 from the middle + pushed copies")
+    r.add_argument("--seed", type=int, default=1)
+    c = sub.add_parser("coverage")
+    c.add_argument("library", type=Path)
+    a = ap.parse_args()
+    if a.cmd == "grow":
+        cmd_grow(a)
+    elif a.cmd == "review-set":
+        cmd_review_set(a)
+    else:
+        print(json.dumps(summary(a.library), indent=1))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,3 +1,4 @@
+import pytest
 import asyncio
 import json
 from types import SimpleNamespace as NS
@@ -30,7 +31,7 @@ def test_runs_tools_then_finishes():
     assert res["stop"] == "done" and res["num_turns"] == 2 and res["result"] == "done"
     assert calls == [("kb_search", {"query": "banana"})]
     assert seen[1][0][-1] == {"role": "tool", "tool_call_id": "c0", "content": '{"ok": true}'}
-    assert res["usage"] == {"prompt_tokens": 2000, "completion_tokens": 20, "cached_tokens": 1000}
+    assert res["usage"] == {"prompt_tokens": 2000, "completion_tokens": 20, "cached_tokens": 1000, "cost_usd": 0.0}
 
 
 def test_compacts_at_the_cap():
@@ -153,3 +154,102 @@ def test_result_parts_real_mcp_image():
     from agml_agent.agent_loop import _result_parts
     r = NS(content=[t.TextContent(type="text", text="caption"), t.ImageContent(type="image", data="QUJD", mimeType="image/jpeg")])
     assert _result_parts(r) == ("caption", [("image/jpeg", "QUJD")])
+
+
+def test_reasoning_goes_back_when_asked():
+    """DeepSeek's thinking mode answers 400 unless every assistant message carries its reasoning_content."""
+    r1 = reply(calls=[("kb_search", '{"query": "x"}')]); r1.choices[0].message.reasoning = "THINK"
+    seen, events = [], []
+    it = iter([r1, reply("done")])
+
+    async def complete(messages, tools):
+        seen.append(list(messages)); return next(it)
+
+    async def call_tool(n, a):
+        return "{}"
+    asyncio.run(Session(complete, call_tool, [], Limits(), events.append, reasoning_back=True).run("BRIEF"))
+    assert seen[1][1]["role"] == "assistant" and seen[1][1]["reasoning_content"] == "THINK"
+    _, _, _, plain = run([r1, reply("done")])                     # off by default (vLLM, as before)
+    assert "reasoning_content" not in plain[1][0][1]
+
+
+def test_deepseek_cache_hits_cost_and_budget():
+    """DeepSeek reports cached input as usage.prompt_cache_hit_tokens; each call is priced; the session stops
+    cleanly before a call once the budget is spent."""
+    def ds(calls=(), text=None):
+        r = reply(text, calls); r.usage = NS(prompt_tokens=1_000_000, completion_tokens=100_000,
+                                             prompt_cache_hit_tokens=900_000)
+        return r
+    lim = Limits(context_cap=10**9, budget=0.5, prices=(0.003, 0.15, 0.6))
+    replies = [ds([("kb_search", f'{{"query": "q{i}"}}')]) for i in range(10)]
+    res, events, calls, _ = run(replies, limits=lim)
+    first = next(e for e in events if e["type"] == "assistant")["usage"]
+    assert first["cached_tokens"] == 900_000 and first["cost_usd"] == pytest.approx(0.0027 + 0.015 + 0.06)
+    assert res["stop"] == "budget" and len(calls) == 7 and res["usage"]["cost_usd"] >= 0.5
+
+
+def test_no_images_for_a_text_only_model():
+    tool = lambda n, a: ("{\"ok\": true}", [("image/png", "QUJD")])
+    seen, events = [], []
+    it = iter([reply(calls=[("plant_render", "{}")]), reply("done")])
+
+    async def complete(messages, tools):
+        seen.append(list(messages)); return next(it)
+
+    async def call_tool(n, a):
+        return tool(n, a)
+    asyncio.run(Session(complete, call_tool, [], Limits(), events.append, images=False).run("BRIEF"))
+    msgs = seen[1]
+    assert msgs[-1]["role"] == "tool" and "1 image(s) not shown: this model reads text only" in msgs[-1]["content"]
+    assert not any(isinstance(m["content"], list) for m in msgs)
+    assert next(e for e in events if e["type"] == "tool")["images"]            # the trace still keeps it
+
+
+def _session_reminders(replies, limits, milestones):
+    seen, events = [], []
+    it = iter(replies)
+
+    async def complete(messages, tools):
+        seen.append(list(messages)); return next(it)
+
+    async def call_tool(name, args):
+        return json.dumps({"ok": True})
+
+    res = asyncio.run(Session(complete, call_tool, [], limits, events.append, milestones=milestones).run("BRIEF"))
+    return res, events, seen
+
+
+def test_reminds_every_n_turns_of_milestones_not_reached():
+    replies = [reply(calls=[("helios_source_read", f'{{"i": {i}}}')]) for i in range(4)] + \
+              [reply(calls=[("plant_try", "{}")])] + [reply(calls=[("file_read", f'{{"i": {i}}}')]) for i in range(5)]
+    res, events, seen = _session_reminders(replies, Limits(max_turns=10, remind_every=2),
+                                           ["plant_try", "library_build|library_refresh"])
+    notes = [e for e in events if e["type"] == "reminder"]
+    assert [n["turn"] for n in notes] == [2, 4, 6, 8]            # not at turn 10: the last turn, nothing follows
+    assert notes[0]["missing"] == ["plant_try", "library_build|library_refresh"]
+    assert notes[2]["missing"] == ["library_build|library_refresh"]   # plant_try called at turn 5
+    text = seen[2][-1]["content"]                                 # the reminder is the last message before turn 3
+    assert seen[2][-1]["role"] == "user" and "Turn 2 of 10 (8 left)" in text and "Not called yet: plant_try" in text
+
+
+def test_no_reminder_once_every_milestone_is_called():
+    replies = [reply(calls=[("library_refresh", "{}")]), reply(calls=[("library_check", "{}")]),
+               reply(calls=[("file_read", '{"a": 1}')]), reply(calls=[("file_read", '{"a": 2}')]), reply("done")]
+    res, events, _ = _session_reminders(replies, Limits(remind_every=2), ["library_build|library_refresh", "library_check"])
+    assert res["stop"] == "done" and not [e for e in events if e["type"] == "reminder"]
+
+
+def test_no_reminders_without_milestones_or_interval():
+    replies = [reply(calls=[("a", f'{{"i": {i}}}')]) for i in range(4)] + [reply("done")]
+    for limits, ms in ((Limits(remind_every=1), []), (Limits(), ["plant_try"])):
+        _, events, _ = _session_reminders(replies, limits, ms)
+        assert not [e for e in events if e["type"] == "reminder"]
+
+
+def test_reminder_is_in_the_exact_trace():
+    from agml_agent.trace_export import logged, segments
+    replies = [reply(calls=[("a", '{"i": 1}')]), reply(calls=[("a", '{"i": 2}')]), reply("done")]
+    _, events, _ = _session_reminders(replies, Limits(remind_every=1), ["plant_try"])
+    conv = segments(logged(events))[0]["messages"]                  # rebuilt from the trace, checked against hashes
+    notes = [m["content"] for m in conv if m["role"] == "user" and str(m["content"]).startswith("Turn ")]
+    assert len(notes) == 2 and "Not called yet: plant_try" in notes[0]

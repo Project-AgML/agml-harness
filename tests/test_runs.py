@@ -108,7 +108,7 @@ def test_mcp_calls_traced_and_confined(tmp_path, monkeypatch):
                                                                        "plants": None, "traits": None}
     tools = {t.name: t for t in asyncio.run(m.mcp.list_tools())}       # signatures survive the wrapper
     assert {"run_info", "file_list", "file_read", "file_write", "file_edit"} <= set(tools)
-    assert set(tools["library_build"].input_schema["properties"]) >= {"link_dir", "library_dir", "variant", "n"}
+    assert set(tools["library_batch"].input_schema["properties"]) >= {"link_dir", "library_dir", "plant_type", "n"}
 
 
 def test_papers_add_refused_in_a_run(tmp_path, monkeypatch):

@@ -1,4 +1,4 @@
-"""Crop library tools for the Helios agent, shared by the MCP server and tests.
+"""Crop library tools for the builder agent, shared by the MCP server and tests.
 
 Each tool runs the same command a person runs (sim/library/build.py, check.py, report.py), so an agent and a person get
 the same result. Builds take minutes to an hour, longer than a tool call, so they run as jobs: a tool starts the
@@ -25,6 +25,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HELIOS_PY = ROOT / "sim/.venv-helios/bin/python"   # the Helios environment (pyhelios3d)
+SECRET = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.I)
+
+
+def clean_env() -> dict:
+    """The environment for subprocesses that run the agent's own code (builds, trials, views, checks): without API
+    keys or tokens, which the MCP server's environment may carry but agent code must not see."""
+    return {k: v for k, v in os.environ.items() if not SECRET.search(k)}
 LIB = ROOT / "sim/library"
 JOBS = ROOT / "sim/out/jobs"
 TRY = ROOT / "sim/out/try"
@@ -76,7 +83,7 @@ def start(kind: str, argv: list[str], out: str | None = None, jobs: Path | None 
     cmd = " ".join(shlex.quote(a) for a in argv)
     # the exit code is written by the shell, so a job's end is known even if this process is gone
     p = subprocess.Popen(["bash", "-c", f"{cmd} > {shlex.quote(str(d / 'log.txt'))} 2>&1; echo $? > {shlex.quote(str(d / 'exit'))}"],
-                         cwd=ROOT, start_new_session=True)
+                         cwd=ROOT, start_new_session=True, env=clean_env())
     info = {"job_id": job_id, "kind": kind, "command": cmd, "pid": p.pid, "out": out,
             "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     (d / "job.json").write_text(json.dumps(info, indent=1))
@@ -111,10 +118,14 @@ def status(job_id: str, tail: int = 30, jobs: Path | None = None, wait: float = 
         time.sleep(min(poll, max(0.0, t_end - time.monotonic())))
         s = _state(d)
     log = (d / "log.txt").read_text(errors="replace").splitlines() if (d / "log.txt").exists() else []
+    if s.get("kind") == "batch":   # the build file's own prints are noise next to the plants' verdicts
+        log = [x for x in log if not x.startswith(("[measure]", "SUMMARY ")) and "Advancing" not in x]
     s["log_tail"] = log[-tail:]
     if s["state"] == "done" and s["kind"] in ("build", "try") and s.get("out"):
         rows = plants(s["out"])
         s["plants"] = rows if per_plant else plant_summary(rows)
+    if s["state"] == "done" and s["kind"] == "batch" and s.get("out"):
+        s["batch"] = coverage(s["out"])
     return s
 
 
@@ -221,10 +232,60 @@ def try_plants(link_dir: str, variant: str | None = None, n: int = 1, seed: int 
                  str(out), jobs)
 
 
-def check(library_dir: str) -> dict:
-    r = subprocess.run([str(HELIOS_PY) if HELIOS_PY.exists() else sys.executable, str(LIB / "check.py"), library_dir],
-                       capture_output=True, text=True, cwd=ROOT)
-    return {"ok": r.returncode == 0, "report": r.stdout + r.stderr}
+def check(library_dir: str, rebuild: int = 0) -> dict:
+    argv = [str(HELIOS_PY) if HELIOS_PY.exists() else sys.executable, str(LIB / "check.py"), library_dir]
+    if rebuild:
+        argv += ["--rebuild", str(rebuild)]
+    r = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT, env=clean_env())
+    report = "\n".join(x for x in (r.stdout + r.stderr).splitlines()
+                       if not x.startswith(("[measure]", "plant ")) and "Advancing" not in x)
+    return {"ok": r.returncode == 0, "report": report}
+
+
+# ------------------------------------------------------------------------------------------- the batch loop
+
+def _batch_library_error(library_dir: str) -> str | None:
+    """A batch library is library/<family>/<genus_species> (in a run: under its library/), not a version folder."""
+    parts = Path(library_dir).parts
+    i = max((k for k, x in enumerate(parts) if x == "library"), default=None)
+    if i is None or len(parts) - i != 3:
+        return (f"{library_dir}: the library is library/<family>/<genus_species> (e.g. library/fabaceae/glycine_max); "
+                "batches go inside it")
+    m = _rel(library_dir) / "manifest.yaml"
+    if m.exists() and "kind: batches" not in m.read_text():
+        return f"{library_dir} holds a library built another way; grow batches in a library of their own"
+    return None
+
+
+def grow(link_dir: str, library_dir: str, plant_type: str | None = None, n: int = 150, seed: int | None = None,
+         wide: bool = False, age: float | None = None, built_by: str = "builder agent", render: bool = True,
+         jobs: Path | None = None) -> dict:
+    """Start one batch (sim/library/batch.py grow): grow, measure and compare n plants of one plant type."""
+    if err := _batch_library_error(library_dir):
+        return {"ok": False, "error": err}
+    if err := _link_card_error(link_dir):
+        return {"ok": False, "error": err}
+    argv = [str(HELIOS_PY), str(LIB / "batch.py"), "grow", link_dir, library_dir, "--n", str(n),
+            "--built-by", built_by]
+    for flag, v in (("--type", plant_type), ("--seed", seed), ("--age", age)):
+        if v is not None:
+            argv += [flag, str(v)]
+    if wide:
+        argv += ["--wide"]
+    if not render:
+        argv += ["--no-render"]
+    return start("batch", argv, library_dir, jobs)
+
+
+def coverage(library_dir: str) -> dict:
+    """The last batch and the library after it (batch.summary): kept of grown, why plants were rejected, the
+    farthest out, coverage of each real range and its gaps, the batches so far."""
+    if str(LIB) not in sys.path:
+        sys.path.insert(0, str(LIB))
+    import batch
+    if not (_rel(library_dir) / "batches").exists():
+        return {"ok": False, "error": f"{library_dir}: no batches yet (library_batch)"}
+    return batch.summary(_rel(library_dir))
 
 
 def report(out_dir: str, library_dirs: list[str]) -> dict:
@@ -232,7 +293,7 @@ def report(out_dir: str, library_dirs: list[str]) -> dict:
     if not _inside(_rel(out_dir), ROOT / "sim/out", ROOT / "runs"):
         return {"ok": False, "error": "out_dir must be under sim/out/ or runs/"}
     r = subprocess.run([sys.executable, str(LIB / "report.py"), out_dir, *library_dirs],
-                       capture_output=True, text=True, cwd=ROOT)
+                       capture_output=True, text=True, cwd=ROOT, env=clean_env())
     md = _rel(out_dir) / "coverage.md"
     return {"ok": r.returncode == 0, "log": (r.stdout + r.stderr)[-4000:],
             "coverage_md": md.read_text() if md.exists() else None,
@@ -308,6 +369,37 @@ def view_sheet(library_dir: str, ids: list[int] | None = None, close: bool = Tru
 
 
 # --------------------------------------------------------------------------------------------- the Helios source
+
+VIEWS = ROOT / "sim/out/views"
+
+
+def organ_view(library_dir: str, organ: str, ids: list[int] | None = None, timeout: int = 900) -> dict:
+    """Close-ups framed on one card organ (e.g. berry_fruit, inflorescence), for up to 4 plants of a library or a
+    trial: build.py rebuilds each plant exactly as recorded and aims the camera at the primitives tagged with that
+    organ (or the Helios organs LINK maps to it). Returns the sheet (one labelled close-up per plant) and the log."""
+    ids = list(ids or [0, 1, 2])[:4]
+    lib = _rel(library_dir).resolve()
+    out = VIEWS / (lib.relative_to(ROOT) if _inside(lib, ROOT) else Path(lib.name)) / organ
+    r = subprocess.run([str(HELIOS_PY), str(LIB / "build.py"), "view", str(lib), "--organ", organ,
+                        "--plants", ",".join(map(str, ids)), "--out", str(out)],
+                       capture_output=True, text=True, timeout=timeout, cwd=ROOT, env=clean_env())
+    log = [x for x in (r.stdout + r.stderr).splitlines() if x.startswith(("plant ", "inputs changed", "Traceback", "Error"))
+           or "Error" in x][-12:]
+    shots = [(i, out / f"organ_{organ}_{i:03d}.png") for i in ids if (out / f"organ_{organ}_{i:03d}.png").exists()]
+    if r.returncode != 0 or not shots:
+        return {"ok": False, "error": "; ".join(log) or f"no close-up of {organ}", "sheet": None}
+    from PIL import Image as PImage, ImageDraw
+    W, LAB = 400, 22
+    sheet = PImage.new("RGB", (W * len(shots), LAB + W), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, (i, f) in enumerate(shots):
+        im = PImage.open(f).convert("RGB"); im.thumbnail((W, W))
+        sheet.paste(im, (k * W + (W - im.width) // 2, LAB))
+        d.text((k * W + 4, 4), f"plant {i}: {organ}", fill=(20, 20, 20))
+    path = out / f"view_{organ}_{'_'.join(str(i) for i, _ in shots)}.png"
+    sheet.save(path)
+    return {"ok": True, "sheet": path, "log": log}
+
 
 def helios_src() -> Path | None:
     p = os.environ.get("HELIOS_SRC")

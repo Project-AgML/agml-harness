@@ -16,6 +16,8 @@ Errors (exit 1):
 - (libraries built from a LINK foundation) the card's architecture rows do not hold on the built plants: where each
   organ sits, which way it points, how it bends, what the main stem ends in, absent organs; no organ below ground or
   inside the main stem (more than VIOLATING of the plants wrong, as PlantWeaver's population check)
+- (cards for a library) a build size of the card's growth form (agml_agent.cards.BUILD_TRAITS) that the card gives
+  but the plants do not set and measure, or that more than BUILD_FAR of the plants miss by more than BUILD_MISS
 Warnings: measured values outside the card's range; architecture rows that cannot be checked (organ not recorded); large target-vs-measured misses (listed, so outliers stay
 visible); a build from an uncommitted tree. All plants: build.py rebuild.
 """
@@ -66,6 +68,10 @@ def row_problems(r: dict, st: dict) -> list[str]:
             "bottom_z": min(o["bottom_z"] for o in org.values() if o.get("count"))}
         if not y or not y.get("count"):
             out.append(f"unchecked: no {r.get('attached_to')} recorded")
+        elif y["count"] > 1 and x["count"] > 1:
+            # positions are pooled over all parents (e.g. 180 spikelets up 6 ears): the pooled spans cannot say
+            # whether each glume sits at the base of its own spikelet
+            out.append(f"unchecked: {r['organ']} position, pooled over {y['count']} {r['attached_to']}")
         else:
             span = y["top_z"] - y["bottom_z"]
             if r["position"] == "top" and x["base_z_med"] < y["top_z"] - 0.25 * span:
@@ -118,9 +124,12 @@ def general_problems(st: dict) -> list[str]:
     return out
 
 
-def architecture_check(card: dict, plants: list[dict]) -> tuple[list[str], list[str]]:
+def architecture_check(card: dict, plants: list[dict], link: dict | None = None) -> tuple[list[str], list[str]]:
     """The card's architecture rows (and the general rules) on every plant that records its structure. A row is an
-    error when more than VIOLATING of the plants it applies to (its group, or all) break it."""
+    error when more than VIOLATING of the plants it applies to (its group, or all) break it, and when it cannot be
+    checked because an organ it names is not recorded: every organ is built and recorded (tagged part=<organ>, or a
+    Helios organ named in LINK `organs`), or declared in LINK `not_built` with the reason, which the verdict lists.
+    Before 12 Dec an unchecked row was a warning, and both Qwen libraries passed with most rows untested."""
     plants = [p for p in plants if p.get("structure")]
     if not plants:
         return [], []
@@ -128,6 +137,24 @@ def architecture_check(card: dict, plants: list[dict]) -> tuple[list[str], list[
     for p in plants:
         if p["structure"].get("error"):
             return [f"plant {p['i']}: {p['structure']['error']}"], []
+    link = link or {}
+    not_built = link.get("not_built") or {}
+    card_organs = set(card.get("organs") or {})
+    if not isinstance(not_built, dict) or not all(isinstance(v, str) and v.strip() for v in not_built.values()):
+        err.append("LINK not_built: a mapping {card organ: why the model does not build it}")
+        not_built = {}
+    axis = plants[0]["structure"].get("axis")
+    if card_organs and axis not in card_organs:
+        err.append(f"the main stem {axis!r} is not an organ of the card: set LINK axis to the card organ that is the "
+                   f"main stem (one of {sorted(card_organs)})")
+    for organ in sorted(not_built):
+        if organ not in card_organs:
+            err.append(f"LINK not_built: {organ!r} is not an organ of the card")
+        has = [p["i"] for p in plants if ((p["structure"].get("organs") or {}).get(organ) or {}).get("count")]
+        if has:
+            err.append(f"LINK not_built: {organ} is declared not built but is recorded on plants {has[:10]}")
+    if not_built:
+        warn.append("not built (LINK not_built): " + "; ".join(f"{o}: {why}" for o, why in sorted(not_built.items())))
     checks = [(f"architecture row {r.get('organ')} ({', '.join(f'{k} {r[k]}' for k in ('absent', 'attached_to', 'position', 'direction', 'posture', 'ends_in') if r.get(k))})",
                r) for r in card.get("architecture") or [] if isinstance(r, dict)]
     for label, r in checks:
@@ -135,8 +162,11 @@ def architecture_check(card: dict, plants: list[dict]) -> tuple[list[str], list[
         probs = [(p["i"], row_problems(r, p["structure"])) for p in mine]
         unchecked = sorted({q[11:] for _, qs in probs for q in qs if q.startswith("unchecked")})
         bad = [(i, real[0]) for i, qs in probs if (real := [q for q in qs if not q.startswith("unchecked")])]
-        if unchecked:
-            warn.append(f"{label}: {'; '.join(unchecked)} (name it in LINK organs or tag the part), so partly not checked")
+        missing = sorted({u.split(" ")[1] for u in unchecked if u.startswith("no ")})
+        undeclared = [m for m in missing if m not in not_built]
+        if undeclared:
+            err.append(f"{label}: not checked, no {', '.join(undeclared)} recorded (tag the parts part=<organ>, map a "
+                       f"Helios organ to it in LINK organs, or declare it in LINK not_built with the reason)")
         if mine and len(bad) > VIOLATING * len(mine):
             err.append(f"{label}: wrong on {len(bad)} of {len(mine)} plants, e.g. plant {bad[0][0]}: {bad[0][1]}")
     gen: dict = {}
@@ -197,6 +227,9 @@ def rebuild_errors(man: dict, stored: list[dict], which: list[int], bld=None) ->
 def check(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
     err, warn = [], []
     man = yaml.safe_load((lib / "manifest.yaml").read_text())
+    if man.get("kind") == "batches":   # grown in batches (batch.py): its own checks
+        import batch
+        return batch.check_library(lib, rebuild)
     for k, v in man["inputs"].items():
         f = ROOT / v["path"]
         if not f.exists():
@@ -241,11 +274,40 @@ def check(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
                if p["targets"].get(trait) and abs(value(p, trait, entry) / p["targets"][trait] - 1) > MISS]
         if far:
             warn.append(f"{trait}: {len(far)} plants miss their target by more than {MISS:.0%}: {far[:6]}")
-    a_err, a_warn = architecture_check(card, plants)
+    err += build_size_errors(card, plants, status)
+    a_err, a_warn = architecture_check(card, plants, link)
     err += a_err; warn += a_warn
     if rebuild and not err:
         err += rebuild_errors(man, plants, spread(len(plants), rebuild))
     return err, warn
+
+
+BUILD_MISS, BUILD_FAR = 0.25, 0.2
+
+
+def build_size_errors(card: dict, plants: list[dict], status: dict) -> list[str]:
+    """The sizes the plant is built from (its growth form's BUILD_TRAITS that the card gives) are set and measured
+    on every plant and mostly hit: the plant's shape rests on them."""
+    if str(ROOT / "src") not in sys.path:          # check.py runs in the Helios environment too; cards.py needs yaml only
+        sys.path.insert(0, str(ROOT / "src"))
+    from agml_agent.cards import BUILD_TRAITS
+    err = []
+    given = {v.get("trait") for v in card.get("traits") or []}
+    for trait in BUILD_TRAITS.get((card.get("identity") or {}).get("form"), []):
+        if trait not in given:
+            continue
+        entry = status.get(trait) or {}
+        if entry.get("status") not in SETTABLE:
+            err.append(f"build size {trait}: the card gives it but LINK does not set and measure it "
+                       f"(status {entry.get('status')!r}); the plant's shape is built from it")
+            continue
+        vals = [(p, value(p, trait, entry)) for p in plants]
+        far = [p["i"] for p, v in vals if v is not None and p["targets"].get(trait)
+               and abs(v / p["targets"][trait] - 1) > BUILD_MISS]
+        if len(far) > BUILD_FAR * len(plants):
+            err.append(f"build size {trait}: {len(far)} of {len(plants)} plants miss their target by more than "
+                       f"{BUILD_MISS:.0%} (e.g. plants {far[:6]})")
+    return err
 
 
 def latest_only(libs: list[Path]) -> tuple[list[Path], list[Path]]:

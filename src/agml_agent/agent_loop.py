@@ -11,17 +11,32 @@ Limits, so a stuck model cannot spend GPU hours:
 - --deadline: wall clock (unix seconds); the session stops cleanly before it;
 - --context-cap: when a request's prompt reaches it, the model writes a summary of its progress and the session
   restarts from the brief plus that summary (like Claude Code's autocompact);
-- the same tool call with the same arguments N times in a row, or N malformed replies in a row, ends the session.
+- the same tool call with the same arguments N times in a row, or N malformed replies in a row, ends the session;
+- --prices and --budget (an API priced per token, e.g. DeepSeek): each call's cost from its cached, uncached and
+  output tokens; the session stops cleanly before a call once it has spent the budget.
 
-The trace (--out) is JSON lines: one "assistant" event per model call (usage, text, tool calls), one "tool" event
-per call (name, ms, result size), "compact" events, and a final "result" (turns, minutes, token totals, why it
-stopped). The OPEN_AGENT_KEY env var is sent as the server's API key.
+Reminders (--remind-every N, --milestones): the steps a session must reach, as tool calls (`plant_try,library_build`;
+`a|b` when either will do). Every N turns, while some have not been called yet in this session, the model gets one
+user message naming them and the turns left; once all are called it gets none. A model that reads source for its
+whole session without building (DeepSeek on wheat and soybean, 14 Dec) is reminded instead of stopped.
+
+API differences: --reasoning-back sends each reply's thinking back as reasoning_content (DeepSeek's thinking mode
+answers 400 without it once tools are in use); --no-images keeps tool images out of the context for a model that
+reads text only (the tool result says so; the trace still keeps them).
+
+The trace (--out) is JSON lines: a "start" event (model, limits, the full tool definitions), then per model call a
+"request" event (the messages added since the previous request, or all of them after a reset, and a hash of the
+whole list, so the exact conversation can be rebuilt and checked: agml_agent.trace_export), the "assistant" reply
+(usage, text, reasoning, tool calls with ids, the model version served) or a "compact" summary, one "tool" event per
+call (name, ms, result as the model saw it), and a final "result" (turns, minutes, token totals, why it stopped).
+The OPEN_AGENT_KEY env var is sent as the server's API key.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -38,8 +53,14 @@ TOOL_RESULT_MAX = 20000          # characters of one tool result kept in the con
 TEXT_CALL = ("Your last reply wrote a tool call as text, so it was not run. Call the tool again with the "
              "tool-calling format (no XML or JSON in the reply text).")
 IMAGES_NOTE = "The images returned by the tool calls above, in order:"
+REMINDER = ("Turn {turn} of {max_turns} ({left} left). This session ends with these tool calls: {all}. Not called yet: "
+            "{missing}. Make the next of them now; read source or files only to fix what a call shows.")
 CUT_OFF = ("Your last reply hit the length limit while you were still thinking, so nothing was done. Think less "
            "and act: make the next tool call now, or give your final summary if the task is finished.")
+
+
+def messages_sha(messages: list) -> str:
+    return hashlib.sha256(json.dumps(messages, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 @dataclass
@@ -50,6 +71,9 @@ class Limits:
     repeat_stop: int = 4
     malformed_stop: int = 4
     cutoff_stop: int = 3          # replies cut off at max_tokens with nothing done, in a row
+    budget: float | None = None   # USD per session (needs prices)
+    prices: tuple | None = None   # USD per million tokens: (cached input, uncached input, output)
+    remind_every: int = 0         # turns between reminders of milestones not reached (0: none)
 
 
 @dataclass
@@ -62,7 +86,21 @@ class Session:
     tools: list
     limits: Limits
     log: Callable[[dict], None]
-    totals: dict = field(default_factory=lambda: {"prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0})
+    reasoning_back: bool = False
+    images: bool = True
+    milestones: list = field(default_factory=list)   # tool names a session must call; "a|b": either
+    totals: dict = field(default_factory=lambda: {"prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0,
+                                                  "cost_usd": 0.0})
+    _sent: list = field(default_factory=list)
+
+    async def _request(self, messages: list, tools, kind: str):
+        """Send messages, logging exactly what is sent: the new tail, or everything when the list was rebuilt."""
+        n = len(self._sent)
+        reset = not (len(messages) >= n and messages[:n] == self._sent)
+        self.log({"type": "request", "kind": kind, "reset": reset, "n": len(messages),
+                  "new": list(messages) if reset else messages[n:], "sha": messages_sha(messages)})
+        self._sent = list(messages)
+        return await self.complete(messages, tools)
 
     def _usage(self, resp) -> dict:
         u = getattr(resp, "usage", None)
@@ -70,19 +108,44 @@ class Session:
             return {}
         d = {"prompt_tokens": u.prompt_tokens or 0, "completion_tokens": u.completion_tokens or 0}
         det = getattr(u, "prompt_tokens_details", None)
-        d["cached_tokens"] = (getattr(det, "cached_tokens", 0) or 0) if det else 0
+        extra = getattr(u, "model_extra", None) or {}
+        d["cached_tokens"] = ((getattr(det, "cached_tokens", 0) or 0) if det else 0) or \
+            getattr(u, "prompt_cache_hit_tokens", 0) or extra.get("prompt_cache_hit_tokens", 0) or 0
+        if self.limits.prices:
+            hit, miss, out = self.limits.prices
+            d["cost_usd"] = round((d["cached_tokens"] * hit + (d["prompt_tokens"] - d["cached_tokens"]) * miss
+                                   + d["completion_tokens"] * out) / 1e6, 6)
         for k in self.totals:
             self.totals[k] += d.get(k, 0)
         return d
 
     async def _compact(self, prompt: str, messages: list) -> list:
-        resp = await self.complete(messages + [{"role": "user", "content": SUMMARY_REQUEST}], None)
+        resp = await self._request(messages + [{"role": "user", "content": SUMMARY_REQUEST}], None, "compact")
         summary = resp.choices[0].message.content or ""
-        self.log({"type": "compact", "usage": self._usage(resp), "summary": summary})
+        self.log({"type": "compact", "usage": self._usage(resp), "summary": summary,
+                  "reasoning": getattr(resp.choices[0].message, "reasoning", None),
+                  "model": getattr(resp, "model", None)})
         return [{"role": "user", "content": prompt},
                 {"role": "user", "content": "Summary of your work so far (your context was cleared):\n\n" + summary}]
 
+    def _assistant(self, msg, **kw) -> dict:
+        m = {"role": "assistant", "content": msg.content or "", **kw}
+        if self.reasoning_back:
+            m["reasoning_content"] = getattr(msg, "reasoning", None) or ""
+        return m
+
+    def missing(self, called: set) -> list:
+        return [m for m in self.milestones if not set(m.split("|")) & called]
+
+    def reminder(self, turns: int, called: set) -> str | None:
+        every, missing = self.limits.remind_every, self.missing(called)
+        if not every or not missing or turns % every or turns >= self.limits.max_turns:
+            return None
+        return REMINDER.format(turn=turns, max_turns=self.limits.max_turns, left=self.limits.max_turns - turns,
+                               all=", ".join(self.milestones), missing=", ".join(missing))
+
     async def run(self, prompt: str) -> dict:
+        called = set()                      # tools called in this session (for the reminders)
         t0, turns, last_call, repeats, malformed, cutoffs = time.time(), 0, None, 0, 0, 0
         structured, text_calls = False, 0   # a parsed tool call seen yet; tool calls written as text in a row
         messages = [{"role": "user", "content": prompt}]
@@ -92,8 +155,10 @@ class Session:
                 stop = "max_turns"; break
             if self.limits.deadline and time.time() > self.limits.deadline:
                 stop = "deadline"; break
+            if self.limits.budget is not None and self.totals["cost_usd"] >= self.limits.budget:
+                stop = "budget"; break
             try:
-                resp = await self.complete(messages, self.tools)
+                resp = await self._request(messages, self.tools, "turn")
             except Exception as e:                                   # server down, context overflow, ...
                 self.log({"type": "error", "error": str(e)[:2000]})
                 stop = "model_error"; break
@@ -103,15 +168,16 @@ class Session:
             calls = list(msg.tool_calls or [])
             finish = getattr(resp.choices[0], "finish_reason", None)
             self.log({"type": "assistant", "turn": turns, "usage": usage, "finish": finish, "text": msg.content,
-                      "reasoning": getattr(msg, "reasoning", None),
-                      "tool_calls": [{"name": c.function.name, "arguments": c.function.arguments} for c in calls]})
+                      "reasoning": getattr(msg, "reasoning", None), "model": getattr(resp, "model", None),
+                      "tool_calls": [{"id": c.id, "name": c.function.name, "arguments": c.function.arguments}
+                                     for c in calls]})
             if not calls and (finish == "length" or not (msg.content or "").strip()):
                 # cut off (usually mid-thinking) or empty: not an answer; nudge it to act (thinking is not resent)
                 cutoffs += 1
                 if cutoffs >= self.limits.cutoff_stop:
                     stop = "cut_off"; break
-                if msg.content:
-                    messages.append({"role": "assistant", "content": msg.content})
+                if msg.content or self.reasoning_back:
+                    messages.append(self._assistant(msg))
                 messages.append({"role": "user", "content": CUT_OFF})
                 continue
             cutoffs = 0
@@ -128,15 +194,15 @@ class Session:
                     self.log({"type": "error", "error": "tool call returned as text (malformed); asked again"})
                     if text_calls >= self.limits.malformed_stop:
                         stop = "malformed"; break
-                    messages.append({"role": "assistant", "content": text})
+                    messages.append(self._assistant(msg))
                     messages.append({"role": "user", "content": TEXT_CALL})
                     continue
                 final, stop = text, "done"; break
             structured, text_calls = True, 0
-            messages.append({"role": "assistant", "content": msg.content or "",
-                             "tool_calls": [{"id": c.id, "type": "function",
-                                             "function": {"name": c.function.name,
-                                                          "arguments": c.function.arguments}} for c in calls]})
+            messages.append(self._assistant(msg, tool_calls=[{"id": c.id, "type": "function",
+                                                              "function": {"name": c.function.name,
+                                                                           "arguments": c.function.arguments}}
+                                                             for c in calls]))
             bad, images = 0, []
             for c in calls:
                 key = (c.function.name, c.function.arguments)
@@ -154,12 +220,15 @@ class Session:
                 else:
                     s = time.time()
                     imgs = []
+                    called.add(c.function.name)
                     try:
                         out = await self.call_tool(c.function.name, args)
                         text, imgs = (out, []) if isinstance(out, str) else out
                     except Exception as e:
                         text = json.dumps({"error": str(e)[:2000]})
-                    if imgs:
+                    if imgs and not self.images:
+                        text += f"\n[{len(imgs)} image(s) not shown: this model reads text only]"
+                    elif imgs:
                         n = len(images)
                         text += "".join(f"\n[image {n + i + 1}: shown in the next message]" for i in range(len(imgs)))
                         images += imgs
@@ -181,6 +250,11 @@ class Session:
                 stop = "malformed"; break
             if usage.get("prompt_tokens", 0) >= self.limits.context_cap:
                 messages = await self._compact(prompt, messages)
+            note = self.reminder(turns, called)
+            if note:
+                self.log({"type": "reminder", "turn": turns, "missing": self.missing(called)})
+                messages.append({"role": "user", "content": note})
+        self.totals["cost_usd"] = round(self.totals["cost_usd"], 4)
         result = {"type": "result", "stop": stop, "num_turns": turns, "duration_ms": round((time.time() - t0) * 1000),
                   "usage": dict(self.totals), "result": final}
         self.log(result)
@@ -190,9 +264,10 @@ class Session:
 async def collect(stream):
     """A streamed chat completion, assembled into the shape of a non-streamed one (choices[0].message, usage)."""
     from types import SimpleNamespace as NS
-    text, think, calls, usage, finish = [], [], {}, None, None
+    text, think, calls, usage, finish, model = [], [], {}, None, None, None
     async for chunk in stream:
         usage = getattr(chunk, "usage", None) or usage
+        model = getattr(chunk, "model", None) or model
         for ch in chunk.choices or []:
             d = ch.delta
             finish = getattr(ch, "finish_reason", None) or finish
@@ -212,7 +287,8 @@ async def collect(stream):
     tool_calls = [NS(id=c["id"] or f"call_{i}", function=NS(name=c["name"], arguments=c["arguments"]))
                   for i, c in sorted(calls.items())]
     return NS(choices=[NS(finish_reason=finish, message=NS(content="".join(text) or None, tool_calls=tool_calls or None,
-                                                         reasoning="".join(think) or None))], usage=usage)
+                                                         reasoning="".join(think) or None))], usage=usage,
+              model=model)
 
 
 def _result_parts(result) -> tuple[str, list]:
@@ -233,7 +309,9 @@ async def _main(a: argparse.Namespace) -> int:
     from openai import AsyncOpenAI
 
     srv = json.loads(Path(a.mcp_config).read_text())["mcpServers"]["agml"]
-    params = StdioServerParameters(command=srv["command"], args=srv["args"], env={**os.environ, **srv.get("env", {})})
+    # the MCP server runs the agent's build code: no API keys or tokens in its environment (it needs none)
+    from agml_agent.helios_tools import clean_env
+    params = StdioServerParameters(command=srv["command"], args=srv["args"], env={**clean_env(), **srv.get("env", {})})
     client = AsyncOpenAI(base_url=a.base_url, api_key=os.environ.get("OPEN_AGENT_KEY", "none"), timeout=900)
     out = open(a.out, "a")
 
@@ -258,10 +336,18 @@ async def _main(a: argparse.Namespace) -> int:
         async def call_tool(name, args):
             return _result_parts(await mcp.call_tool(name, args))
 
-        log({"type": "start", "model": a.model, "base_url": a.base_url, "tools": len(tools),
-             "limits": vars(Limits(a.max_turns, a.deadline, a.context_cap))})
-        res = await Session(complete, call_tool, tools, Limits(a.max_turns, a.deadline, a.context_cap), log).run(
-            Path(a.prompt_file).read_text())
+        prices = tuple(float(x) for x in a.prices.split(",")) if a.prices else None
+        if a.budget is not None and not prices:
+            raise SystemExit("--budget needs --prices")
+        limits = Limits(a.max_turns, a.deadline, a.context_cap, budget=a.budget, prices=prices,
+                        remind_every=a.remind_every)
+        milestones = [m.strip() for m in a.milestones.split(",") if m.strip()]
+        log({"type": "start", "model": a.model, "base_url": a.base_url, "tools": len(tools), "limits": vars(limits),
+             "milestones": milestones, "reasoning_back": a.reasoning_back, "images": not a.no_images,
+             "max_tokens": a.max_tokens,
+             "tool_defs": tools, "tools_sha": messages_sha(tools)})
+        res = await Session(complete, call_tool, tools, limits, log, reasoning_back=a.reasoning_back,
+                            images=not a.no_images, milestones=milestones).run(Path(a.prompt_file).read_text())
     out.close()
     return 0 if res["stop"] == "done" else 1
 
@@ -277,6 +363,12 @@ def main() -> None:
     p.add_argument("--max-tokens", type=int, default=16384, help="per reply, thinking included")
     p.add_argument("--context-cap", type=int, default=100000)
     p.add_argument("--deadline", type=float, default=None, help="unix seconds")
+    p.add_argument("--prices", default=None, help="USD per million tokens: cached input,uncached input,output")
+    p.add_argument("--budget", type=float, default=None, help="USD for this session (needs --prices)")
+    p.add_argument("--reasoning-back", action="store_true", help="send thinking back (DeepSeek thinking mode)")
+    p.add_argument("--no-images", action="store_true", help="the model reads text only")
+    p.add_argument("--milestones", default="", help="tool calls the session must reach, comma-separated; a|b: either")
+    p.add_argument("--remind-every", type=int, default=0, help="turns between reminders of milestones not reached")
     sys.exit(asyncio.run(_main(p.parse_args())))
 
 

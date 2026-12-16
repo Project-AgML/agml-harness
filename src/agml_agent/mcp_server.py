@@ -9,10 +9,10 @@ agent and a person get the same results: kb_search, kb_name, kb_release_info
 papers_add (agml-agent-kb papers ...), validate_card (python -m
 agml_agent.cards validate).
 
-Crop-library tools (the Helios agent's), the same commands as sim/library/:
-library_check, library_build, library_rebuild, plant_try, job_status,
-library_plants, plant_render, library_report, helios_source_search and
-helios_source_read (helios_tools.py). Builds run as background jobs, one at a
+Crop-library tools (the builder agent's), the same commands as sim/library/:
+plant_try, library_batch (grow, measure, compare: batch.py), library_coverage,
+library_check, job_status, library_plants, library_view, plant_render,
+library_report, helios_source_search and helios_source_read (helios_tools.py). Builds run as background jobs, one at a
 time. The KB folder is $AGML_KB or ./kb; the Helios source is $HELIOS_SRC;
 paths are relative to the repository.
 
@@ -275,8 +275,9 @@ def vocab_search(query: str, kind: str | None = None, limit: int = 15) -> list[d
 
 @tool
 def validate_card(card_path: str, vocab_dir: str | None = None, check_quotes: bool = True) -> dict:
-    """Check a crop card against the vocabularies (organs, traits, units, ranges, sources, relations) and, with
-    check_quotes, that every quote is found at its source in the knowledge base. Returns the errors and the KB
+    """Check a crop card against the vocabularies (organs, traits, units, ranges, sources, relations), that it gives
+    the build sizes of its growth form (or says in build_gaps why the KB has none) and, with check_quotes, that
+    every quote is found at its source in the knowledge base. Returns the errors and the KB
     release the quotes were checked against. vocab_dir defaults to the shared cards/vocab, or inside a run to the
     run's memory/vocab. Same as `python -m agml_agent.cards validate`."""
     from pathlib import Path
@@ -292,56 +293,54 @@ def validate_card(card_path: str, vocab_dir: str | None = None, check_quotes: bo
         return {"ok": False, "errors": [f"the card is not valid YAML (quote strings that contain ': '): {e}"],
                 "kb_release": None}
     kbp = _root() / "kb.sqlite"
-    errs = cards.validate_card(card, vocab, Path(card_path)) + (cards.check_quotes(card, kbp) if check_quotes else [])
-    return {"ok": not errs, "errors": errs, "kb_release": cards.kb_release_of(kbp) if check_quotes else None}
+    errs = cards.validate_card(card, vocab, Path(card_path), build=True) + \
+        (cards.check_quotes(card, kbp) if check_quotes else [])
+    return {"ok": not errs, "errors": errs, "warnings": cards.build_problems(card)[1],
+            "kb_release": cards.kb_release_of(kbp) if check_quotes else None}
 
 
-# ---------------------------------------------------------------- crop libraries: the Helios agent's tools
-
-@tool
-def library_check(library_dir: str) -> dict:
-    """Check a crop library (sim/library/check.py): its manifest inputs still match the files, every settable
-    trait is measured, plants within the card's ranges, misses over 10 %. Returns the checker's report."""
-    from agml_agent import helios_tools as ht
-    return ht.check(library_dir)
-
+# ---------------------------------------------------------------- crop libraries: the builder agent's tools
 
 @tool
-def library_build(link_dir: str, library_dir: str, n: int = 50, seed: int = 1, age: float | None = None,
-                  built_by: str = "agent", render: bool = True, variant: str | None = None) -> dict:
-    """Start building a crop library version from a build folder (.../sim/<species>/: foundation.py with its LINK
-    table) into a NEW version folder library/<family>/<genus_species>/v<n>[letter] (append-only: a changed build
-    is the next version, v1b, v2). Background job, minutes to an hour; returns a job_id for job_status. One job at a
-    time. `variant` only for old link.yaml folders. Same as `sim/library/build.py build`."""
+def library_check(library_dir: str, rebuild: int = 0) -> dict:
+    """Check a crop library (sim/library/check.py): its recorded inputs still match the files, every batch's targets
+    regenerate from its seed, every kept plant is inside its real ranges and breaks no architecture row, enough
+    plants of each plant type are kept, the build sizes hit; warnings for real ranges the kept plants barely cover.
+    rebuild=K also rebuilds K kept plants and compares them with their records (minutes). Returns the report."""
     from agml_agent import helios_tools as ht
-    return ht.build(link_dir, library_dir, variant, n, seed, age, built_by, render)
+    return ht.check(library_dir, rebuild)
 
 
 @tool
-def library_refresh(library_dir: str) -> dict:
-    """Refresh a library whose inputs changed without changing its plants (e.g. a comment or a helper in
-    foundation.py changed after v1 was built, so v1 no longer checks): rebuild it with its recorded n, seed and age
-    from the current code. It replaces the old library only if all plants come out the same; otherwise the old library stays
-    and the differing plants are listed (then the change did alter v1: fix the code or build a new version).
-    Background job; see job_status. Same as `sim/library/refresh.py`."""
+def library_batch(link_dir: str, library_dir: str, plant_type: str | None = None, n: int = 150,
+                  seed: int | None = None, wide: bool = False, render: bool = True) -> dict:
+    """Grow, measure, compare: one batch of n plants of one plant type (one of the card's identity.plant_types)
+    into the crop's library library/<family>/<genus_species> (sim/library/batch.py grow). Each plant's targets are
+    drawn from the card (a first batch widely, past both ends of each real range; later batches aimed at the parts
+    of each range no kept plant reaches yet, unless wide=True); each plant is built with the build file, measured,
+    and kept only if every measured trait is inside its real range and it breaks no architecture row. The library
+    is the kept plants of every batch grown from the current build file and card: change either and the library
+    restarts from the next batch. Background job (minutes); job_status returns the batch's verdicts, why plants
+    were rejected, and the coverage with its gaps. One job at a time."""
     from agml_agent import helios_tools as ht
-    return ht.refresh(library_dir)
+    return ht.grow(link_dir, library_dir, plant_type, n, seed, wide, render=render)
 
 
 @tool
-def library_rebuild(library_dir: str, plants: list[int] | None = None) -> dict:
-    """Start the reproducibility check of a library: rebuild its plants from the manifest alone and compare with
-    plants.jsonl (all plants, or the listed ids). Background job; see job_status (failed = not reproducible).
-    Same as `sim/library/build.py rebuild`."""
+def library_coverage(library_dir: str) -> dict:
+    """A batch library now: the last batch (kept of grown, why plants were rejected, the plants farthest out of
+    range), the batches so far, and per plant type and trait the real range, how much of it the kept plants span,
+    and the gaps the next batch can aim at."""
     from agml_agent import helios_tools as ht
-    return ht.rebuild(library_dir, plants)
+    return ht.coverage(library_dir)
 
 
 @tool
 def plant_try(link_dir: str, n: int = 1, seed: int = 1, age: float | None = None, render: bool = True,
               variant: str | None = None) -> dict:
     """Build a few trial plants with the same builder into sim/out/try/ (never into library/), to compare one
-    plant with its targets before building 50. Background job; job_status returns targets against measured
+    plant with its targets before growing a batch (a library_batch of a few plants shows how each plant type
+    builds). Background job; job_status returns targets against measured
     values when done, and plant_render shows the images."""
     from agml_agent import helios_tools as ht
     return ht.try_plants(link_dir, variant, n, seed, age, render)
@@ -349,8 +348,8 @@ def plant_try(link_dir: str, n: int = 1, seed: int = 1, age: float | None = None
 
 @tool
 def job_status(job_id: str, tail: int = 15, wait: int = 120, per_plant: bool = False) -> dict:
-    """A build, rebuild or trial job: running | done | failed | lost, and the end of its log. For a finished build
-    or trial, per trait: measured range, median and largest miss against the targets, plants missing by > 10 %
+    """A batch, trial or check job: running | done | failed | lost, and the end of its log. For a finished batch,
+    its summary (as library_coverage). For a finished trial, per trait: measured range, median and largest miss against the targets, plants missing by > 10 %
     (per_plant=True for every plant; or library_plants for chosen plants). Waits up to `wait` seconds (max 600)
     for the job to end before answering, so there is no need to call it again right away; wait=0 answers at once."""
     from agml_agent import helios_tools as ht
@@ -366,13 +365,19 @@ def library_plants(library_dir: str, plants: list[int] | None = None, traits: li
 
 
 @tool
-def library_view(library_dir: str, plants: list[int] | None = None, close: bool = True):
-    """One image of up to 6 plants of a library or a trial, side views (labelled: plant id, group, measured height)
+def library_view(library_dir: str, plants: list[int] | None = None, close: bool = True, organ: str | None = None):
+    """One image of up to 6 plants of a library or a trial, side views (labelled: plant id, plant type, measured height)
     with their close-ups below: look at it after every trial and before calling a library final, and compare what you
     see with the card's architecture rows (where each organ sits, which way it points, what hangs). Default plants:
-    spread over the library."""
+    spread over the library.
+    organ: a card organ id (e.g. berry_fruit): instead, close-ups framed on that organ for up to 4 plants (default
+    0, 1, 2), rebuilt as recorded (about a minute). Use it on each organ the card gives a `shape` and compare what
+    you see with that sentence, word by word."""
     from mcp.server.mcpserver import Image
     from agml_agent import helios_tools as ht
+    if organ:
+        r = ht.organ_view(library_dir, organ, plants)
+        return Image(path=r["sheet"]) if r["ok"] else {"ok": False, "error": r["error"]}
     p = ht.view_sheet(library_dir, plants, close)
     return Image(path=p) if p else {"ok": False, "error": "no renders for those plants (built with render=False?)"}
 

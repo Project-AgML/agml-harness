@@ -19,7 +19,20 @@ from pathlib import Path
 import yaml
 
 ROOT = Path("cards")
-SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "traits", "relations", "conditions", "notes"}
+SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "traits", "relations", "conditions",
+            "build_gaps", "single_source", "notes"}
+
+# The sizes and counts a plant of each growth form is built from (a harness rule, not botany): a card for a library
+# must give each one as a trait, or say in build_gaps why the knowledge base has no value for it. Without them the
+# plant's shape is a guess (an agent's banana had no leaf blade or finger size and came out a pole with grass leaves).
+BUILD_TRAITS = {
+    "giant_herb": ["plant_height", "pseudostem_diameter", "adult_leaf_number", "leaf_lamina_length",
+                   "leaf_lamina_width", "petiole_length", "inflorescence_length", "hands_per_inflorescence",
+                   "fruits_per_hand", "fruit_length"],
+    "tillering_grass": ["plant_height", "tillers_per_plant", "flag_leaf_length", "flag_leaf_width",
+                        "inflorescence_length"],
+    "upright_herb": ["plant_height", "branches_per_plant", "leaflet_length", "leaflet_width", "internode_length"],
+}
 # architecture: where each organ sits and which way it points, in words a check can test on built plants.
 # direction is the organ's axis from its base to its tip, against the vertical (the brief, BRIEF.md, gives the angles).
 POSITIONS = {"base", "along", "top", "tip", "axil"}
@@ -195,7 +208,8 @@ def _relations(card: dict, vocab: Vocab) -> list[str]:
 
 def _architecture(card: dict, present: set, groups: set, known: set | None = None) -> list[str]:
     """Rows: where an organ sits (attached_to, position), which way it points (direction), how it bends (posture),
-    what an axis's tip becomes (ends_in), how several are arranged; or that an organ is absent (absent: true, for an
+    what an axis's tip becomes (ends_in), how several are arranged, what it looks like (shape: one sourced sentence,
+    for the organs that make the crop recognisable); or that an organ is absent (absent: true, for an
     organ of the vocab the crop, or a group, does not have). `known`: organ ids of the vocab and new_terms."""
     errs = []
     rows = card.get("architecture")
@@ -215,12 +229,12 @@ def _architecture(card: dict, present: set, groups: set, known: set | None = Non
                 errs.append(f"{w}: organ {r.get('organ')!r} is not in the organs vocab or new_terms")
             if r.get("organ") in present and not r.get("group"):
                 errs.append(f"{w}: {r.get('organ')!r} is an organ of this card, so it cannot be absent (give the "
-                            "group that lacks it)")
+                            "plant_type that lacks it)")
             extra = {k for k in r if k is not True} - {"organ", "absent", "group", "context", "sources"}
             if extra:
                 errs.append(f"{w}: an absent organ has only organ, group, context, sources; not {sorted(extra)}")
             if r.get("group") is not None and r["group"] not in groups:
-                errs.append(f"{w}: group {r['group']!r} not in identity.groups")
+                errs.append(f"{w}: plant type {r['group']!r} not in identity.plant_types")
             errs += _sources(r.get("sources"), w)
             continue
         if r.get("organ") not in present - {"plant"}:
@@ -236,11 +250,13 @@ def _architecture(card: dict, present: set, groups: set, known: set | None = Non
         if not any(r.get(k) for k in ("position", "direction", "arrangement", "posture", "ends_in")):
             errs.append(f"{w}: give at least one of position, direction, arrangement, posture, ends_in")
         if r.get("group") is not None and r["group"] not in groups:
-            errs.append(f"{w}: group {r['group']!r} not in identity.groups")
+            errs.append(f"{w}: plant type {r['group']!r} not in identity.plant_types")
+        if r.get("shape") is not None and not (isinstance(r["shape"], str) and 3 <= len(r["shape"].split()) <= 40):
+            errs.append(f"{w}: shape is one sentence of 3-40 words on what the organ looks like (from the row's sources)")
         if True in r:                       # YAML 1.1 reads a bare `on:` key as true
             errs.append(f"{w}: write attached_to:, not on: (YAML reads on: as true)")
         unknown = {k for k in r if k is not True} - {"organ", "attached_to", "position", "direction", "arrangement",
-                                                     "posture", "ends_in", "group", "context", "sources"}
+                                                     "posture", "ends_in", "shape", "group", "context", "sources"}
         if unknown:
             errs.append(f"{w}: unknown keys {sorted(unknown)}")
         errs += _sources(r.get("sources"), w)
@@ -283,10 +299,108 @@ def _range(v: dict, where: str) -> list[str]:
     return [] if order == sorted(order) else [f"{where}: needs min <= typical <= max, got {nums}"]
 
 
-def validate_card(card: dict, vocab: Vocab, path: Path | None = None) -> list[str]:
+def build_problems(card: dict, vocab: Vocab | None = None) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for the build sizes of the card's growth form (BUILD_TRAITS): each must be a trait row or
+    a build_gaps entry {trait: why the KB has no value}. A build size needs two sources (one trial or one cultivar
+    can be far off: an agent's banana took 3-4.7 leaves from a stressed trial and had a third of the crown), or a
+    single_source entry {trait: why the KB has no second source}, which is then a warning."""
+    errs, warns = [], []
+    gaps = card.get("build_gaps") or {}
+    single = card.get("single_source") or {}
+    for key, val in (("build_gaps", gaps), ("single_source", single)):
+        if not isinstance(val, dict) or any(not isinstance(v, str) or len(v.split()) < 3 for v in val.values()):
+            what = "has no value for it" if key == "build_gaps" else "has no second source for it"
+            return [f"{key}: a mapping {{trait: why the knowledge base {what} (a sentence)}}"], []
+    form = (card.get("identity") or {}).get("form")
+    need = BUILD_TRAITS.get(form, [])
+    rows: dict = {}
+    for v in card.get("traits") or []:
+        rows.setdefault(v.get("trait"), []).append(v)
+    for t in single:
+        if t not in need:
+            errs.append(f"single_source.{t}: only for build sizes of the form ({', '.join(need) or 'none'})")
+    for t in gaps:
+        if vocab is not None and t not in vocab.traits:
+            errs.append(f"build_gaps.{t}: not in traits vocab")
+        if t in rows:
+            errs.append(f"build_gaps.{t}: the card has a value for it; remove it from build_gaps")
+    for t in need:
+        if t not in rows and t not in gaps:
+            errs.append(f"build size {t} missing: a plant of form {form} is built from it; give its range with "
+                        f"sources, or say in build_gaps why the knowledge base has none")
+        elif t in rows:
+            refs = {s.get("ref") for v in rows[t] for s in v.get("sources") or []}
+            if len(refs) == 1 and t in single:
+                warns.append(f"build size {t}: one source only ({next(iter(refs))}): {single[t]}")
+            elif len(refs) == 1:
+                errs.append(f"build size {t}: one source only ({next(iter(refs))}); a plant built from one trial or "
+                            f"one cultivar can be far off: find a second source (the crop as grown, not stressed), or "
+                            f"say in single_source why the knowledge base has none")
+    return errs, warns
+
+
+TYPE_ROWS = ("traits", "architecture")
+
+
+def plant_types(card: dict) -> dict:
+    """The card's plant types {id: description}: identity.plant_types (each {description, sources}), or the
+    older identity.groups ({id: description}) of cards written before 15 Dec 2026."""
+    ident = card.get("identity") or {}
+    types = ident.get("plant_types") or ident.get("groups") or {}
+    return {k: (v.get("description", "") if isinstance(v, dict) else v) for k, v in types.items()}
+
+
+def normalise(card: dict) -> dict:
+    """A copy of the card in the form the library code reads: each row's plant_type also as `group`, and
+    identity.groups = the plant types. Cards with the older groups/group keys come back as they are."""
+    import copy
+    c = copy.deepcopy(card)
+    ident = c.setdefault("identity", {}) if isinstance(c, dict) else {}
+    if ident.get("plant_types") is not None:
+        ident["groups"] = plant_types(c)
+    for sec in TYPE_ROWS:
+        for r in c.get(sec) or []:
+            if isinstance(r, dict) and r.get("plant_type") is not None:
+                r["group"] = r.pop("plant_type")
+    return c
+
+
+def _plant_type_errs(card: dict) -> list[str]:
+    """identity.plant_types: the plant's structural types (like a vine's training systems: determinate and
+    indeterminate soybean, tall and semi-dwarf wheat), each with what sets it apart and a source; rows name
+    theirs in plant_type. The older groups/group keys may not be mixed with them."""
+    ident = card.get("identity") or {}
+    errs = []
+    if ident.get("plant_types") is not None and ident.get("groups") is not None:
+        errs.append("identity: give plant_types only (groups is the older name)")
+    for sec in TYPE_ROWS:
+        for i, r in enumerate(card.get(sec) or []):
+            if isinstance(r, dict) and r.get("plant_type") is not None and r.get("group") is not None:
+                errs.append(f"{sec}[{i}]: give plant_type only (group is the older name)")
+    types = ident.get("plant_types")
+    if types is None:
+        return errs
+    if not isinstance(types, dict) or not types:
+        return errs + ["identity.plant_types: a mapping {type_id: {description, sources}}"]
+    for k, v in types.items():
+        w = f"identity.plant_types.{k}"
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", str(k)):
+            errs.append(f"{w}: the id is lower_case_with_underscores")
+        if not isinstance(v, dict):
+            errs.append(f"{w}: a mapping with description (what sets this type apart in the plant's structure) and sources")
+            continue
+        if not (isinstance(v.get("description"), str) and len(v["description"].split()) >= 3):
+            errs.append(f"{w}: description, a sentence on what sets this type apart in the plant's structure")
+        errs += _sources(v.get("sources"), w)
+    return errs
+
+
+def validate_card(card: dict, vocab: Vocab, path: Path | None = None, build: bool = False) -> list[str]:
     if not isinstance(card, dict):
         return ["card must be a mapping"]
-    errs = [f"unknown section {k!r}" for k in card if k not in SECTIONS]
+    errs = _plant_type_errs(card)
+    card = normalise(card)
+    errs += [f"unknown section {k!r}" for k in card if k not in SECTIONS]
     vocab, nt_errs = with_new_terms(vocab, card)
     errs += nt_errs
 
@@ -311,6 +425,8 @@ def validate_card(card: dict, vocab: Vocab, path: Path | None = None) -> list[st
     present = set(organs) | {"plant"}
 
     errs += _architecture(card, present, groups, set(vocab.organs))
+    if build:
+        errs += build_problems(card, vocab)[0]
 
     dev = card.get("development") or {}
     for i, st in enumerate(dev.get("stages") or []):
@@ -335,7 +451,7 @@ def validate_card(card: dict, vocab: Vocab, path: Path | None = None) -> list[st
         if v.get("stage") is not None and v["stage"] not in vocab.stages:
             errs.append(f"{w}: stage must be BBCH 0-9")
         if v.get("group") is not None and v["group"] not in groups:
-            errs.append(f"{w}: group {v['group']!r} not in identity.groups")
+            errs.append(f"{w}: plant type {v['group']!r} not in identity.plant_types")
         errs += _sources(v.get("sources"), w)
 
     errs += _relations(card, vocab)
@@ -427,6 +543,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("paths", nargs="*", type=Path, default=[ROOT / "crops"])
     v.add_argument("--vocab", type=Path, default=ROOT / "vocab")
     v.add_argument("--kb", type=Path, default=None, help="also check every quote against this kb.sqlite")
+    v.add_argument("--build", action="store_true", help="also require the build sizes of the card's growth form")
     a = ap.parse_args(argv)
     vocab = load_vocab(a.vocab)
     verrs = validate_vocab(vocab)
@@ -441,10 +558,12 @@ def main(argv: list[str] | None = None) -> int:
     bad = int(bool(verrs))
     for f in card_files(a.paths):
         card = yaml.safe_load(f.read_text())
-        errs = validate_card(card, vocab, f) + (check_quotes(card, a.kb) if a.kb else [])
+        errs = validate_card(card, vocab, f, build=a.build) + (check_quotes(card, a.kb) if a.kb else [])
         print(f"{'ok  ' if not errs else 'FAIL'} {f}")
         for e in errs:
             print(f"     - {e}")
+        for w in (build_problems(card)[1] if a.build else []):
+            print(f"     warning: {w}")
         bad += bool(errs)
     return 1 if bad else 0
 

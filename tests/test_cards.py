@@ -50,7 +50,7 @@ def test_valid_card_and_path():
     (lambda c: c["traits"][0].pop("max"), "needs min and max"),
     (lambda c: c["traits"][0].update(unit="m"), "unit 'm' not one of"),
     (lambda c: c["traits"][0].update(stage=12), "stage must be BBCH"),
-    (lambda c: c["traits"][0].update(group="landrace"), "not in identity.groups"),
+    (lambda c: c["traits"][0].update(group="landrace"), "not in identity.plant_types"),
     (lambda c: c["traits"].append(dict(CARD["traits"][0], trait="awn_length", unit="m")), "not an organ of this card"),
     (lambda c: c["organs"].update(spikelet="panicle"), "parent 'panicle'"),
     (lambda c: c["organs"].update(glume="spikelet"), "not in organs vocab"),
@@ -235,3 +235,72 @@ def test_search_vocab():
     assert all(h["kind"] == "organs" for h in cards.search_vocab(v, "leaf", kind="organs"))
     assert cards.search_vocab(v, "leaf", kind="organs")[0]["id"] == "leaf"          # exact id first
     assert cards.search_vocab(v, "no such thing at all") == []
+
+
+def test_architecture_shape():
+    c = copy.deepcopy(CARD)
+    c["architecture"] = [{"organ": "inflorescence", "attached_to": "stem", "position": "top",
+                          "shape": "a dense spike of spikelets, two rows, awns longer than the spike", "sources": SRC}]
+    assert errs(c) == []
+    for bad in ("curved", ["a", "list"], " ".join(["word"] * 41)):
+        c["architecture"][0]["shape"] = bad
+        assert any("shape is one sentence" in x for x in errs(c)), bad
+
+
+def test_build_sizes_of_the_growth_form():
+    """A card for a library gives the sizes its growth form is built from, or says in build_gaps why the KB has
+    none (an agent's banana card had no leaf blade, petiole or finger size). One source is a warning."""
+    def row(t, refs):
+        return {"trait": t, "min": 1, "max": 2, "unit": "m",
+                "sources": [{"ref": r, "quote": "q", "accessed": "2026-12-14"} for r in refs]}
+    need = cards.BUILD_TRAITS["giant_herb"]
+    card = {"identity": {"form": "giant_herb"}, "traits": [row(t, ["a", "b"]) for t in need[1:]]}
+    err, warn = cards.build_problems(card)
+    assert err == [f"build size {need[0]} missing: a plant of form giant_herb is built from it; give its range "
+                   f"with sources, or say in build_gaps why the knowledge base has none"] and warn == []
+    card["build_gaps"] = {need[0]: "no measured value for it in any source of the KB"}
+    assert cards.build_problems(card) == ([], [])
+    card["traits"][0] = row(need[1], ["only"])
+    err, warn = cards.build_problems(card)
+    assert any(f"build size {need[1]}: one source only (only)" in e for e in err) and warn == []
+    card["single_source"] = {need[1]: "only one study in the knowledge base measures it"}
+    err, warn = cards.build_problems(card)
+    assert err == [] and warn == [f"build size {need[1]}: one source only (only): only one study in the "
+                                  f"knowledge base measures it"]
+    card["single_source"] = {"fruit_diameter": "only one study in the knowledge base"}
+    assert "single_source.fruit_diameter: only for build sizes" in cards.build_problems(card)[0][0]
+    del card["single_source"]; card["traits"][0] = row(need[1], ["a", "b"])
+    card["build_gaps"] = {need[0]: "none"}                                        # a reason, not a word
+    assert "build_gaps: a mapping" in cards.build_problems(card)[0][0]
+    card["build_gaps"] = {need[1]: "no measured value for it anywhere"}          # but the card has it
+    assert any("the card has a value for it" in e for e in cards.build_problems(card)[0])
+    assert cards.build_problems({"identity": {"form": "vine"}}) == ([], [])      # forms without a list
+
+
+def typed(c):
+    c["identity"].pop("groups")
+    c["identity"]["plant_types"] = {"semi_dwarf": {"description": "short stems from Rht dwarfing alleles",
+                                                   "sources": SRC}}
+    c["traits"][0]["plant_type"] = c["traits"][0].pop("group")
+
+
+def test_plant_types():
+    card = edited(typed)
+    assert errs(card) == []
+    assert cards.plant_types(card) == {"semi_dwarf": "short stems from Rht dwarfing alleles"}
+    assert cards.plant_types(CARD) == {"semi_dwarf": "carries Rht dwarfing alleles"}     # older cards: groups
+    n = cards.normalise(card)
+    assert n["traits"][0]["group"] == "semi_dwarf" and "plant_type" not in n["traits"][0]
+    assert card["traits"][0]["plant_type"] == "semi_dwarf"                             # the card itself unchanged
+    for fn, expect in [
+        (lambda c: c["traits"][0].update(plant_type="landrace"), "not in identity.plant_types"),
+        (lambda c: c["identity"]["plant_types"]["semi_dwarf"].update(sources=[]), "plant_types.semi_dwarf: no sources"),
+        (lambda c: c["identity"]["plant_types"]["semi_dwarf"].update(description="short"), "description"),
+        (lambda c: c["identity"]["plant_types"].update({"Tall": {"description": "tall old landraces here",
+                                                                  "sources": SRC}}), "lower_case"),
+        (lambda c: c["identity"].update(groups={"x": "y"}), "give plant_types only"),
+        (lambda c: c["traits"][0].update(group="semi_dwarf"), "give plant_type only"),
+    ]:
+        c = copy.deepcopy(card)
+        fn(c)
+        assert any(expect in e for e in errs(c)), (expect, errs(c))

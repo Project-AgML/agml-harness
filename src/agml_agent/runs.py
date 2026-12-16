@@ -2,7 +2,7 @@
 
     runs/<run_id>/
       run.yaml      what the run started from: memory (seed | shared), crops, agent, git commit, the KB's state
-      memory/       a copy taken at the start, grown by the run: vocab/ (the botanist's), sim/ (the Helios agent's)
+      memory/       a copy taken at the start, grown by the run: vocab/ (the reader agent's), sim/ (the builder agent's)
       cards/        the run's crop cards (cards/crops/<family>/<genus_species>.yaml) and terms/
       library/      the run's crop libraries (<family>/<genus_species>/<variant>/)
       traces/       mcp.jsonl: every tool call through the MCP server (arguments, full result, error, time)

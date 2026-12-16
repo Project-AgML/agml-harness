@@ -1,0 +1,123 @@
+"""The batch loop (sim/library/batch.py): wide and aimed targets, the compare step, coverage and its gaps, and the
+batch library tools (no Helios: plants are records)."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+LIB = Path(__file__).parents[1] / "sim" / "library"
+sys.path.insert(0, str(LIB))
+import batch  # noqa: E402
+
+SRC = [{"ref": "https://example.org", "quote": "q", "accessed": "2026-12-15"}]
+CARD = {"identity": {"accepted_name": "Glycine max", "form": "upright_herb",
+                     "groups": {"determinate": "stem ends in a raceme", "indeterminate": "stem keeps growing"}},
+        "traits": [{"trait": "plant_height", "min": 0.5, "max": 1.0, "unit": "m", "sources": SRC},
+                   {"trait": "plant_height", "min": 0.8, "max": 1.5, "unit": "m", "group": "indeterminate", "sources": SRC},
+                   {"trait": "leaflet_length", "min": 0.04, "max": 0.12, "unit": "m", "sources": SRC}],
+        "architecture": [{"organ": "pod", "attached_to": "stem", "direction": "pendulous", "sources": SRC}]}
+SAMPLED = {"plant_height": "group", "leaflet_length": None}
+
+
+def test_real_range_prefers_the_plant_types_own_rows():
+    assert batch.real_range(CARD, "plant_height", "indeterminate") == (0.8, 1.5)
+    assert batch.real_range(CARD, "plant_height", "determinate") == (0.5, 1.0)       # the untyped row
+    assert batch.real_range(CARD, "leaflet_length", "indeterminate") == (0.04, 0.12)
+    assert batch.real_range(CARD, "pod_length", None) is None
+
+
+def test_wide_targets_reach_past_both_ends_and_regenerate():
+    ps = batch.sample_targets(CARD, SAMPLED, "determinate", 60, seed=3)
+    h = [p["targets"]["plant_height"] for p in ps]
+    assert min(h) < 0.5 and max(h) > 1.0 and min(h) >= 0.5 - 0.15 * 0.5 - 1e-9 and max(h) <= 1.0 + 0.075 + 1e-9
+    assert all(p["group"] == "determinate" and p["aimed"] is None for p in ps)
+    again = batch.sample_targets(CARD, SAMPLED, "determinate", 60, seed=3)
+    assert [p["targets"] for p in again] == [p["targets"] for p in ps]
+    ind = batch.sample_targets(CARD, SAMPLED, "indeterminate", 20, seed=3)
+    assert min(p["targets"]["plant_height"] for p in ind) > 0.6                          # its own row, widened
+
+
+def test_aimed_targets_land_in_the_gaps_and_the_rest_inside():
+    aim = {"plant_height": [[0.9, 1.0]], "leaflet_length": [[0.04, 0.05], [0.11, 0.12]]}
+    ps = batch.sample_targets(CARD, SAMPLED, "determinate", 40, seed=1, aim=aim)
+    for p in ps:
+        t = p["targets"]
+        if p["aimed"] == "plant_height":
+            assert 0.9 <= t["plant_height"] <= 1.0 and 0.04 <= t["leaflet_length"] <= 0.12
+        else:
+            assert p["aimed"] == "leaflet_length" and 0.5 <= t["plant_height"] <= 1.0
+            assert 0.04 <= t["leaflet_length"] <= 0.05 or 0.11 <= t["leaflet_length"] <= 0.12
+    assert {p["aimed"] for p in ps} == {"plant_height", "leaflet_length"}
+
+
+def plant(h, ll, group="determinate", structure=None, **extra):
+    return {"group": group, "measured": {"plant_height": h, "leaflet_length": ll, "unranged": 5.0, **extra},
+            "structure": structure}
+
+
+def test_compare_keeps_only_plants_inside_every_range():
+    r = batch.compare(CARD, plant(0.7, 0.08), {}, "determinate")
+    assert r == {"kept": True, "outside": [], "faults": []}
+    r = batch.compare(CARD, plant(1.25, 0.02), {}, "determinate")
+    assert not r["kept"] and [o["trait"] for o in r["outside"]] == ["plant_height", "leaflet_length"]   # farthest first
+    assert r["outside"][0]["far"] == 0.5
+    assert batch.compare(CARD, plant(1.25, 0.08, "indeterminate"), {}, "indeterminate")["kept"]
+    link = {"traits": {"plant_height": {"measured_as": "height with the ear"}}}
+    assert batch.compare(CARD, plant(9.0, 0.08), link, "determinate")["kept"]          # not the card's quantity
+    r = batch.compare(CARD, plant(0.7, 0.08), {}, "determinate", turn=150.0)
+    assert not r["kept"] and "fold" in r["faults"][0]
+
+
+def test_compare_faults_from_architecture_and_general_rules():
+    org = {"count": 4, "top_z": 0.5, "bottom_z": 0.2, "base_z_med": 0.3, "length_med": 0.05, "angle_med": 20.0,
+           "arch_med": 0.0, "beside_med": 0.01, "inside_share": 0.0, "bases": [], "tips": []}
+    st = {"axis": "stem", "organs": {"pod": org, "stem": dict(org, bottom_z=-0.2)}}
+    r = batch.compare(CARD, plant(0.7, 0.08, structure=st), {}, "determinate")
+    assert not r["kept"] and any("pod points 20 deg" in f for f in r["faults"]) and any("below ground" in f for f in r["faults"])
+
+
+def test_turn_angles():
+    line = np.array([[0, 0, 0], [0, 0, 1], [0, 0, 2]], float)
+    assert batch.turn_angles(line).tolist() == [0.0]
+    fold = np.array([[0, 0, 0], [0, 0, 1], [0.1, 0, 0.2]], float)
+    assert batch.turn_angles(fold)[0] > 150
+
+
+def test_gaps_and_coverage():
+    assert batch.gaps_of(0, 10, [0.5, 5.5, 9.9]) == (3, [[1.0, 5.0], [6.0, 9.0]])
+    assert batch.gaps_of(0, 10, []) == (0, [[0.0, 10.0]])
+    kept = [dict(plant(h, 0.08), i=i) for i, h in enumerate([0.5, 0.6, 0.7])]
+    cov = batch.coverage(CARD, {}, kept)["determinate"]
+    ph = cov["traits"]["plant_height"]
+    assert cov["kept"] == 3 and ph["spanned"] == 0.4 and ph["parts"] == "3 of 10" and ph["gaps"][-1][1] == 1.0
+    assert "unranged" not in cov["traits"]
+    one = {"traits": [{"trait": "plant_height", "min": 1.0, "max": 1.0, "unit": "count"}]}
+    assert batch.coverage(one, {}, [dict(plant(1.0, 0.0), i=0)])["determinate"]["traits"]["plant_height"]["spanned"] == 1.0
+    aim = batch.aim_from({"determinate": cov}, "determinate", SAMPLED, CARD)
+    assert set(aim) == {"plant_height", "leaflet_length"}
+
+
+def test_middle_plant_and_push_traits():
+    ps = [{"group": "determinate", "targets": {"plant_height": h, "leaflet_length": 0.08}} for h in (0.5, 0.76, 1.0)]
+    assert batch.middle_plant(CARD, ps, SAMPLED)["targets"]["plant_height"] == 0.76
+    assert batch.push_traits(CARD, {"leaflet_length": None, "plant_height": None, "other": None})[:2] == \
+        ["plant_height", "leaflet_length"]                                              # build sizes first
+
+
+def test_summary_and_library_dir(tmp_path):
+    lib = tmp_path / "library" / "fabaceae" / "glycine_max"
+    assert batch.library_dir_error(lib) is None
+    assert "library/<family>/<genus_species>" in batch.library_dir_error(lib / "v1")
+    (lib / "batches").mkdir(parents=True)
+    head = {"id": "b01", "plant_type": "determinate", "n": 3, "seed": 1, "design": {"aim": {}}, "kept": 1, "seconds": 2}
+    import yaml
+    (lib / "batches" / "b01.yaml").write_text(yaml.safe_dump(head))
+    recs = [{"j": 0, "kept": True, "outside": [], "faults": []},
+            {"j": 1, "kept": False, "outside": [{"trait": "plant_height", "value": 2.0, "range": [0.5, 1.0], "far": 2.0}], "faults": []},
+            {"j": 2, "kept": False, "outside": [], "faults": ["pod points 20 deg from horizontal (card: pendulous, -90 to -60)"]}]
+    (lib / "batches" / "b01.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    s = batch.summary(lib)
+    assert s["kept"] == "1 of 3" and s["farthest_out"][0]["plant"] == 1
+    assert set(s["rejected_because"]) == {"plant_height outside its range", "pod points # deg from horizontal"}

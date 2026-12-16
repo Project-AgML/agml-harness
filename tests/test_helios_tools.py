@@ -142,8 +142,9 @@ def test_view_sheet_of_a_trial(tmp_path):
 def test_mcp_helios_tools_registered():
     from agml_agent import mcp_server as m
     names = {t.name for t in asyncio.run(m.mcp.list_tools())}
-    assert {"library_check", "library_build", "library_rebuild", "plant_try", "job_status", "library_plants",
+    assert {"library_check", "library_batch", "library_coverage", "plant_try", "job_status", "library_plants",
             "plant_render", "library_view", "library_report", "helios_source_search", "helios_source_read"} <= names
+    assert not {"library_build", "library_refresh", "library_rebuild"} & names     # the batch loop replaces them
 
 
 def test_status_waits_for_the_job(tmp_path):
@@ -171,3 +172,30 @@ def test_build_wants_a_version_folder_not_inside_another_library(tmp_path):
     r = ht.build("x", str(lib / "v1b"), "v1b")
     assert not r["ok"] and "inside the library" in r["error"]
     assert ht._library_dir_error(str(tmp_path / "runs/r/library/fabaceae/glycine_max2/v1")) is None
+
+
+def test_organ_view_sheet_and_errors(tmp_path, monkeypatch):
+    """organ_view runs build.py view and puts the close-ups in one labelled sheet; a failure returns its message."""
+    import subprocess as sp
+    from pathlib import Path
+    from PIL import Image
+    from agml_agent import helios_tools as ht
+    monkeypatch.setattr(ht, "VIEWS", tmp_path / "views")
+    calls = []
+
+    def fake_run(argv, **k):
+        calls.append(argv)
+        out = Path(argv[argv.index("--out") + 1]); out.mkdir(parents=True, exist_ok=True)
+        for i in argv[argv.index("--plants") + 1].split(","):
+            Image.new("RGB", (480, 480), "yellow").save(out / f"organ_berry_fruit_{int(i):03d}.png")
+        return sp.CompletedProcess(argv, 0, "plant 0: ok\nplant 1: ok\n", "")
+    monkeypatch.setattr(ht.subprocess, "run", fake_run)
+    r = ht.organ_view("sim/out/try/x", "berry_fruit", [0, 1, 2, 3, 4, 5])
+    assert r["ok"] and calls[0][2:4] == ["view", str(ht.ROOT / "sim/out/try/x")]
+    assert calls[0][calls[0].index("--plants") + 1] == "0,1,2,3"                # at most 4 plants
+    assert Image.open(r["sheet"]).size == (1600, 422)
+
+    monkeypatch.setattr(ht.subprocess, "run", lambda argv, **k: sp.CompletedProcess(
+        argv, 1, "", "inputs changed since these plants were built, so the view would show other plants: x.py"))
+    r = ht.organ_view("sim/out/try/y", "berry_fruit")
+    assert not r["ok"] and "inputs changed" in r["error"]
