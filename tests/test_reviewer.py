@@ -259,3 +259,16 @@ def test_the_next_review_compares_with_the_previous_one(monkeypatch, tmp_path):
     assert second["versus_earlier"] == {"better": 1, "same": 0, "worse": 0}
     looks = [json.loads(x)["look"] for x in log.read_text().splitlines()]
     assert all(Path(p).exists() for p in looks)
+
+
+def test_an_answer_without_its_overall_grade_is_asked_again(tmp_path):
+    for v in ("side", "top", "close"):
+        Image.new("RGB", (40, 60), (0, 120, 0)).save(tmp_path / f"A_{v}.png")
+    rs = {"units": {}, "plants": [{"label": "A", "kind": "library", "plant_type": "t", "measured": {}}]}
+    replies = iter([{"glance": "partly", "faults": []}, {"glance": "partly", "overall": "wrong", "why": "w"}])
+    ask = lambda text, image, extra=None: next(replies)
+    a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "")(rs["plants"][0])
+    assert a["overall"] == "wrong"
+    replies = iter([{"glance": "no"}, {"glance": "no"}])
+    a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "")(rs["plants"][0])
+    assert a["error"] == "no overall grade in two answers"

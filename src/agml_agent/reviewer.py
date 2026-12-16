@@ -94,9 +94,9 @@ A fault is about what an observer sees; a part a real plant shows only faintly (
 colour) should not be asked for more strongly than it shows in life. Do not repeat an earlier fault as a new one:
 give its status instead.
 Answer with JSON only:
-{{"glance": "yes | partly | no", "views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}},
+{{"glance": "yes | partly | no", "overall": "possible | unusual | doubtful | wrong", "why": "one or two sentences",
+  "views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}},
              "close": {{...}}, "shoot": {{...}} (only if there is a view 5)}},
-  "overall": "possible | unusual | doubtful | wrong", "why": "one or two sentences",
   "faults": [{{"part": "...", "problem": "what is wrong, concretely"}}] (at most {faults_max}),
   "earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any){compare_field}}}"""
 
@@ -504,7 +504,12 @@ def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str
         text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier=earlier,
                             compare=COMPARE.format(**ctx) if prev else "", compare_field=COMPARE_FIELD if prev else "",
                             faults_max=FAULTS_MAX, **ctx)
-        return ask(text, plant_sheet(sd, r["label"], nb), prev)
+        sheet = plant_sheet(sd, r["label"], nb)
+        a = ask(text, sheet, prev)
+        if "error" not in a and grade(a) is None:          # an answer without its overall grade: ask once more
+            b = ask(text, sheet, prev)
+            a = b if grade(b) or "error" in b else {**a, "error": "no overall grade in two answers"}
+        return a
     return job
 
 
