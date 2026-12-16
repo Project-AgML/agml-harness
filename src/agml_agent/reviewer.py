@@ -195,11 +195,16 @@ def _open(p: Path):
     return Image.open(p).convert("RGB") if p and Path(p).exists() else Image.new("RGB", (PANEL, PANEL), "white")
 
 
+def _drawn(im):
+    """The box of what is drawn on a white background, or None."""
+    from PIL import Image, ImageChops
+    return ImageChops.difference(im, Image.new("RGB", im.size, (255, 255, 255))).convert("L").point(
+        lambda v: 255 if v > 10 else 0).getbbox()
+
+
 def _tight(im, pad: int = 12):
     """The image cropped to what is drawn on it (white background), so a small plant fills its panel."""
-    from PIL import Image, ImageChops
-    d = ImageChops.difference(im, Image.new("RGB", im.size, (255, 255, 255))).convert("L").point(lambda v: 255 if v > 10 else 0)
-    bb = d.getbbox()
+    bb = _drawn(im)
     if not bb:
         return im
     return im.crop((max(0, bb[0] - pad), max(0, bb[1] - pad), min(im.width, bb[2] + pad), min(im.height, bb[3] + pad)))
@@ -211,6 +216,15 @@ def plant_sheet(set_dir: Path, label: str, neighbours: list[str]):
     from PIL import Image, ImageDraw
     side = _open(set_dir / f"{label}_side.png")
     row_imgs = [_open(set_dir / f"{n}_side.png") for n in (neighbours[0], label, neighbours[1])]
+    if len({im.size for im in row_imgs}) == 1:           # one crop for all three: the plants stay at one scale
+        boxes = [_drawn(im) for im in row_imgs]
+        boxes = [b for b in boxes if b]
+        if boxes:
+            pad = 12
+            box = (max(0, min(b[0] for b in boxes) - pad), max(0, min(b[1] for b in boxes) - pad),
+                   min(row_imgs[0].width, max(b[2] for b in boxes) + pad),
+                   min(row_imgs[0].height, max(b[3] for b in boxes) + pad))
+            row_imgs = [im.crop(box) for im in row_imgs]
     w, h = row_imgs[1].size
     row = Image.new("RGB", (3 * w, h), "white")
     for k, im in enumerate(row_imgs):

@@ -679,19 +679,31 @@ def joined(prims: list[np.ndarray], axis: np.ndarray, crown_z: float, touch: flo
     return [i for i, o in enumerate(own) if o == 0]
 
 
+SHOOT_ORGANS = ("tiller", "branch")   # Plant Ontology shoot axes besides the main stem; LINK `shoots` replaces them
+
+
 def shoot_axes(built, link: dict) -> list[np.ndarray]:
-    """The stems of the plant's shoots, main stem first: Helios's shoot centrelines (main shoot, then the others), or
-    the instances of the organ the card calls the main axis (named as the check names organs), tallest first."""
+    """The stems of the plant's shoots, main stem first. Main stem: Helios's main-shoot centreline, or the tallest
+    instance of the organ the card calls the main axis. The other shoots (rivals for split): the other instances of
+    that organ, every instance of the shoot organs (LINK `shoots`, default tiller and branch) and Helios's other
+    shoot centrelines."""
     import build as bld
     helios, tagged, centre, _ = bld.organ_points(built)
     axis = bld.main_axis(link)
     named = bld.named_organs(helios, tagged, link)
+    dense = lambda v: np.asarray(v, float) if len(v) > 2 else _densify(np.asarray(v, float))
     if axis not in tagged and centre is not None and len(centre) > 1:
-        return [_densify(np.asarray(centre, float))] + [_densify(np.asarray(v, float)) for v in helios.get("branch") or []
-                                                        if len(v) > 1]
-    inst = [v for v in named.get(axis) or [] if len(v)]
-    inst.sort(key=lambda v: -float(np.ptp(v[:, 2])))
-    return [v if len(v) > 2 else _densify(v) for v in inst]
+        main, rest = _densify(np.asarray(centre, float)), []
+    else:
+        inst = sorted((v for v in named.get(axis) or [] if len(v)), key=lambda v: -float(np.ptp(v[:, 2])))
+        if not inst:
+            return []
+        main, rest = dense(inst[0]), [dense(v) for v in inst[1:]]
+    for org in link.get("shoots") or SHOOT_ORGANS:
+        if org != axis:
+            rest += [dense(v) for v in named.get(org) or [] if len(v) > 1]
+    rest += [_densify(np.asarray(v, float)) for v in helios.get("branch") or [] if len(v) > 1]
+    return [main] + rest
 
 
 def main_shoot_axis(built, link: dict) -> np.ndarray | None:
