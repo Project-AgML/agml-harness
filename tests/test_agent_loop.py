@@ -253,3 +253,18 @@ def test_reminder_is_in_the_exact_trace():
     conv = segments(logged(events))[0]["messages"]                  # rebuilt from the trace, checked against hashes
     notes = [m["content"] for m in conv if m["role"] == "user" and str(m["content"]).startswith("Turn ")]
     assert len(notes) == 2 and "Not called yet: plant_try" in notes[0]
+
+
+def test_server_params_give_the_reviewer_key_only_to_the_reviewer_server(monkeypatch):
+    from agml_agent.agent_loop import server_params
+    monkeypatch.setenv("REVIEWER_API_KEY", "sk-test")
+    monkeypatch.setenv("OPEN_AGENT_KEY", "sk-agent")
+    conf = {"agml": {"command": "uv", "args": ["a"], "env": {"AGML_RUN_DIR": "runs/r"}},
+            "reviewer": {"command": "uv", "args": ["b"], "env": {"AGML_RUN_DIR": "runs/r"}}}
+    p = server_params(conf, "builder")
+    assert set(p) == {"agml", "reviewer"}
+    assert "REVIEWER_API_KEY" not in p["agml"].env and "OPEN_AGENT_KEY" not in p["agml"].env
+    assert p["reviewer"].env["REVIEWER_API_KEY"] == "sk-test" and "OPEN_AGENT_KEY" not in p["reviewer"].env
+    assert p["agml"].env["AGML_ROLE"] == "builder" and p["agml"].env["AGML_RUN_DIR"] == "runs/r"
+    only = server_params(conf, "reader", ["agml"])
+    assert set(only) == {"agml"} and only["agml"].env["AGML_ROLE"] == "reader"

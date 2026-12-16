@@ -567,7 +567,8 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
     a_err, a_warn = check.architecture_check(card, plants, link)
     err += [e for e in a_err if "not checked" in e or "LINK" in e or "main stem" in e]
     warn += a_warn
-    err += check.build_size_errors(card, plants, check.link_status(link, None))
+    e, w = check.build_size_errors(card, plants, check.link_status(link, None))
+    err += e; warn += w
     if man.get("superseded"):
         warn.append(f"batches {', '.join(b['id'] for b in man['superseded'])} were grown from earlier inputs and are "
                     "not in the library")
@@ -596,6 +597,106 @@ def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict,
             err.append(f"plant {i} (batch {p['batch']} plant {p['batch_plant']}) does not rebuild to its record "
                        f"({len(d)} differences, first: {'; '.join(d[:3])})")
     return err
+
+
+# ---- the main shoot alone (a reviewer view) ------------------------------------------------------------------------
+
+SHOOT_TOUCH = 0.004   # m: parts closer than this are joined
+CROWN = 0.08          # share of the plant's height at its base where shoots meet: nothing is joined through it
+AXIS_STEP = 0.005     # m: spacing of points along a centreline
+
+
+def _densify(line: np.ndarray, step: float = AXIS_STEP) -> np.ndarray:
+    if len(line) < 2:
+        return line
+    out = [line[0]]
+    for a, b in zip(line[:-1], line[1:]):
+        k = max(1, int(np.ceil(np.linalg.norm(b - a) / step)))
+        out += [a + (b - a) * t for t in np.linspace(0, 1, k + 1)[1:]]
+    return np.array(out)
+
+
+def _cell_ids(V: np.ndarray, cs: float, shift: float) -> np.ndarray:
+    c = np.floor((V + shift) / cs).astype(np.int64)
+    _, inv = np.unique(c, axis=0, return_inverse=True)
+    return inv.reshape(-1)
+
+
+def joined(prims: list[np.ndarray], axis: np.ndarray, crown_z: float, touch: float = SHOOT_TOUCH) -> list[int]:
+    """Indices of the primitives joined to an axis (a point cloud): those within `touch` of it, then of them, and so
+    on; a primitive whose centre is below crown_z is kept when it touches but joins nothing further (shoots meet at
+    the crown). Two grids, the second shifted half a cell, so parts that touch across a cell boundary still join."""
+    if not prims or axis is None or not len(axis):
+        return []
+    owner = np.concatenate([np.full(len(v), i) for i, v in enumerate(prims)] + [np.full(len(axis), -1)])
+    V = np.vstack(prims + [axis])
+    low = np.array([float(v[:, 2].mean()) < crown_z for v in prims])
+    groups = []      # per grid: cell -> primitives, primitive -> cells
+    for shift in (0.0, touch / 2):
+        cid = _cell_ids(V, touch, shift)
+        cells: dict = {}
+        for c, o in zip(cid.tolist(), owner.tolist()):
+            cells.setdefault(c, set()).add(o)
+        of: dict = {}
+        for c, o in zip(cid.tolist(), owner.tolist()):
+            of.setdefault(o, set()).add(c)
+        groups.append((cells, of))
+    keep, frontier = set(), [-1]
+    while frontier:
+        nxt = []
+        for o in frontier:
+            for cells, of in groups:
+                for c in of.get(o, ()):
+                    for q in cells[c]:
+                        if q >= 0 and q not in keep:
+                            keep.add(q)
+                            if not low[q]:
+                                nxt.append(q)
+        frontier = nxt
+    return sorted(keep)
+
+
+def main_shoot_axis(built, link: dict) -> np.ndarray | None:
+    """Points of the main stem: Helios's main-shoot centreline, or the tallest instance of the organ the card calls
+    the main axis (named as the check names organs)."""
+    import build as bld
+    helios, tagged, centre, _ = bld.organ_points(built)
+    axis = bld.main_axis(link)
+    named = bld.named_organs(helios, tagged, link)
+    if axis not in tagged and centre is not None and len(centre) > 1:
+        return _densify(np.asarray(centre, float))
+    inst = named.get(axis) or []
+    if not inst:
+        return None
+    best = max(inst, key=lambda v: float(np.ptp(v[:, 2])) if len(v) else 0.0)
+    return best if len(best) > 2 else _densify(best)
+
+
+def render_shoot(built, link: dict, path: Path, height_m: float) -> bool:
+    """The main shoot alone, from the side (the same camera as the side view): every primitive not joined to the main
+    stem above the crown is deleted, so call this last on a built plant. False when there is no main stem."""
+    import build as bld
+    ctx = built[0]
+    axis = main_shoot_axis(built, link)
+    uu = list(ctx.getAllUUIDs())
+    if axis is None or not uu:
+        return False
+    flat, off = ctx.getPrimitiveVertices(uu)
+    flat = np.asarray(flat, float)
+    off = np.asarray(off, np.int64)
+    if off[-1] != len(flat):          # offsets in vertices, not floats
+        off = off * 3
+    prims = [flat[off[i]:off[i + 1]].reshape(-1, 3) for i in range(len(uu))]
+    z = flat.reshape(-1, 3)[:, 2]
+    crown = float(z.min() + CROWN * (z.max() - z.min()))
+    keep = set(joined(prims, axis, crown))
+    if not keep:
+        return False
+    drop = [u for k, u in enumerate(uu) if k not in keep]
+    if drop:
+        ctx.deletePrimitive(drop)
+    bld.render(built, path, height_m=height_m)
+    return True
 
 
 # ---- the reviewer's plants ---------------------------------------------------------------------------------------
@@ -642,7 +743,12 @@ def cmd_review_set(a) -> None:
         by_type.setdefault(p["group"], []).append(p)
     rng = np.random.default_rng(a.seed)
     pick, k = [], 0
-    while len(pick) < min(a.n, len(plants)):
+    if a.plants:      # chosen plants (a builder's trial or library plants), in the order given
+        want = [int(x) for x in str(a.plants).split(",") if x.strip()]
+        pick = [next(p for p in plants if p["i"] == i) for i in want if any(p["i"] == i for p in plants)]
+        if not pick:
+            sys.exit(f"none of plants {want} in {lib}")
+    while not a.plants and len(pick) < min(a.n, len(plants)):
         ts = sorted(by_type, key=str)
         pool = by_type[ts[k % len(ts)]]
         rest = [p for p in pool if p not in pick]
@@ -679,6 +785,10 @@ def cmd_review_set(a) -> None:
             bld.render(built, out / f"{label}_close.png", look=rec["extra"]["close_up"],
                        distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45))
         res = compare(card, rec, link, p["group"], sharpest_turn(built, link))
+        try:              # last: it deletes the rest of the plant
+            render_shoot(built, link, out / f"{label}_shoot.png", frame)
+        except Exception as ex:
+            print(f"{label}: no main-shoot view ({ex})", flush=True)
         row = {"label": label, "kind": e["kind"], "expect": e["expect"], "plant": p["i"], "plant_type": p["group"],
                "measured": rec["measured"], "outside": res["outside"], "faults": res["faults"]}
         if e.get("pushed"):
@@ -710,6 +820,7 @@ def main() -> None:
     r.add_argument("--n", type=int, default=6)
     r.add_argument("--tests", type=int, default=3, help="hidden test plants: 1 from the middle + pushed copies")
     r.add_argument("--seed", type=int, default=1)
+    r.add_argument("--plants", default=None, help="these plant ids, comma-separated, instead of a spread")
     c = sub.add_parser("coverage")
     c.add_argument("library", type=Path)
     a = ap.parse_args()

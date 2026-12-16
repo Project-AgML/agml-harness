@@ -230,3 +230,32 @@ def test_fixed_vocab_run_is_read_only(tmp_path):
     r = runs.file_write("memory/vocab/traits.yaml", "traits: {}\n", run=run)
     assert not r["ok"] and "new_terms" in r["error"]
     assert runs.file_write("cards/crops/x.yaml", "a: 1\n", run=run)["ok"]
+
+
+def test_each_agent_has_its_own_log_and_cannot_read_anothers(tmp_path, monkeypatch):
+    run = tmp_path / "runs" / "r"
+    (run / "traces").mkdir(parents=True)
+    (run / "traces" / "mcp.jsonl").write_text("{}\n")
+    (run / "logs").mkdir()
+    (run / "logs" / "reader.md").write_text("reader's notes\n")
+    (run / "logs" / "reviewer.jsonl").write_text("{}\n")
+    monkeypatch.setenv("AGML_ROLE", "builder")
+    assert runs.role() == "builder"
+    r = runs.log_add("tried longer sheaths; reviewer: still bare", run)
+    assert r["ok"] and r["path"] == "logs/builder.md"
+    runs.log_add("second", run)
+    t = runs.log_read(run=run)["text"]
+    assert t.index("still bare") < t.index("second") and t.startswith("## ")
+    assert not runs.log_add("  ", run)["ok"]
+    assert "another agent's log" in runs.file_read("logs/reader.md", run=run)["error"]
+    assert "another agent's log" in runs.file_read("logs/reviewer.jsonl", run=run)["error"]
+    assert runs.file_read("logs/builder.md", run=run)["ok"]
+    assert "traces/" in runs.file_read("traces/mcp.jsonl", run=run)["error"]
+    assert "log_add" in runs.file_write("logs/builder.md", "rewritten", run=run)["error"]
+    assert not runs.file_edit("logs/builder.md", "second", "x", run=run)["ok"]
+    files = runs.file_list("", run=run)["files"]
+    assert "logs/builder.md" in files and "logs/reader.md" not in files and "traces/mcp.jsonl" not in files
+    monkeypatch.setenv("AGML_ROLE", "reader")
+    assert runs.log_read(run=run)["text"] == "reader's notes\n"
+    monkeypatch.delenv("AGML_ROLE")                      # no role: a person; nothing hidden, no own log
+    assert runs.file_read("logs/reader.md", run=run)["ok"] and not runs.log_add("x", run)["ok"]

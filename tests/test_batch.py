@@ -121,3 +121,27 @@ def test_summary_and_library_dir(tmp_path):
     s = batch.summary(lib)
     assert s["kept"] == "1 of 3" and s["farthest_out"][0]["plant"] == 1
     assert set(s["rejected_because"]) == {"plant_height outside its range", "pod points # deg from horizontal"}
+
+
+def _box(x0, y0, z0, x1, y1, z1):
+    return np.array([[x0, y0, z0], [x1, y1, z1], [x0, y1, z1]], float)
+
+
+def test_main_shoot_keeps_what_is_joined_to_the_stem_above_the_crown():
+    axis = np.array([[0.0, 0.0, z] for z in np.arange(0.0, 1.0, 0.002)])         # the main stem, 1 m
+    prims = [
+        _box(0.0, 0.0, 0.5, 0.2, 0.0, 0.55),     # 0 a leaf on the stem
+        _box(0.2, 0.0, 0.55, 0.3, 0.0, 0.6),     # 1 joined to leaf 0: kept
+        _box(0.0, 0.0, 0.01, 0.05, 0.0, 0.02),   # 2 at the crown, touching the stem: kept, joins nothing
+        _box(0.05, 0.0, 0.02, 0.06, 0.0, 0.6),   # 3 a tiller touching only part 2 at the crown: not kept
+        _box(0.06, 0.0, 0.6, 0.2, 0.1, 0.7),     # 4 a leaf of that tiller: not kept
+        _box(0.5, 0.5, 0.5, 0.6, 0.6, 0.6),      # 5 far away: not kept
+    ]
+    keep = batch.joined(prims, axis, crown_z=0.08)
+    assert keep == [0, 1, 2]
+    assert batch.joined([], axis, 0.08) == [] and batch.joined(prims, None, 0.08) == []
+
+
+def test_densify_spaces_points_along_a_line():
+    d = batch._densify(np.array([[0, 0, 0], [0, 0, 0.1]], float), step=0.01)
+    assert len(d) == 11 and np.allclose(d[-1], [0, 0, 0.1])

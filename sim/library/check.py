@@ -274,7 +274,8 @@ def check(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
                if p["targets"].get(trait) and abs(value(p, trait, entry) / p["targets"][trait] - 1) > MISS]
         if far:
             warn.append(f"{trait}: {len(far)} plants miss their target by more than {MISS:.0%}: {far[:6]}")
-    err += build_size_errors(card, plants, status)
+    e, w = build_size_errors(card, plants, status)
+    err += e; warn += w
     a_err, a_warn = architecture_check(card, plants, link)
     err += a_err; warn += a_warn
     if rebuild and not err:
@@ -285,21 +286,25 @@ def check(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
 BUILD_MISS, BUILD_FAR = 0.25, 0.2
 
 
-def build_size_errors(card: dict, plants: list[dict], status: dict) -> list[str]:
-    """The sizes the plant is built from (its growth form's BUILD_TRAITS that the card gives) are set and measured
-    on every plant and mostly hit: the plant's shape rests on them."""
+def build_size_errors(card: dict, plants: list[dict], status: dict) -> tuple[list[str], list[str]]:
+    """The sizes the plant is built from (its growth form's BUILD_TRAITS that the card gives): (errors, warnings).
+    How each is reached is the builder's choice: a Helios parameter, its own geometry, or none (LINK `fixed` with a
+    reason, when nothing it can build varies it) is a warning, not an error. A size the build says it sets must be
+    measured on every plant and mostly hit its target: the plant's shape rests on it."""
     if str(ROOT / "src") not in sys.path:          # check.py runs in the Helios environment too; cards.py needs yaml only
         sys.path.insert(0, str(ROOT / "src"))
     from agml_agent.cards import BUILD_TRAITS
-    err = []
+    err, warn = [], []
     given = {v.get("trait") for v in card.get("traits") or []}
     for trait in BUILD_TRAITS.get((card.get("identity") or {}).get("form"), []):
         if trait not in given:
             continue
         entry = status.get(trait) or {}
         if entry.get("status") not in SETTABLE:
-            err.append(f"build size {trait}: the card gives it but LINK does not set and measure it "
-                       f"(status {entry.get('status')!r}); the plant's shape is built from it")
+            why = entry.get("reason") or entry.get("parameter") or entry.get("why")
+            (warn if why else err).append(
+                f"build size {trait}: the card gives it but LINK does not set it (status {entry.get('status')!r}"
+                + (f": {why})" if why else "; say why in LINK, e.g. a `reason`)"))
             continue
         vals = [(p, value(p, trait, entry)) for p in plants]
         far = [p["i"] for p, v in vals if v is not None and p["targets"].get(trait)
@@ -307,7 +312,7 @@ def build_size_errors(card: dict, plants: list[dict], status: dict) -> list[str]
         if len(far) > BUILD_FAR * len(plants):
             err.append(f"build size {trait}: {len(far)} of {len(plants)} plants miss their target by more than "
                        f"{BUILD_MISS:.0%} (e.g. plants {far[:6]})")
-    return err
+    return err, warn
 
 
 def latest_only(libs: list[Path]) -> tuple[list[Path], list[Path]]:

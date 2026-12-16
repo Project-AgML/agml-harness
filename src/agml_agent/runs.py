@@ -218,10 +218,76 @@ def trace(tool: str, args: dict, result, error: str | None, ms: float, run: Path
         fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
+# ------------------------------------------------------------------------------------------ each agent's own log
+
+LOGS = "logs"
+ROLES = ("reader", "builder", "reviewer")
+
+
+def role() -> str | None:
+    """The agent this server serves ($AGML_ROLE: reader, builder or reviewer), set per session by the launcher."""
+    r = os.environ.get("AGML_ROLE", "").strip().lower()
+    return r if r in ROLES else None
+
+
+def own_log(run: Path, who: str | None = None) -> Path | None:
+    who = who or role()
+    return run / LOGS / f"{who}.md" if who else None
+
+
+def _private(p: Path, run: Path) -> str | None:
+    """Each agent's memory is its own: under logs/ an agent reaches only its own log, and the harness's traces (every
+    agent's tool calls and reviews) are not read through the file tools. Without a role (a person, or a client
+    that sets none) nothing is hidden."""
+    who = role()
+    if who is None:
+        return None
+    rel = p.relative_to(run).parts
+    if rel and rel[0] == LOGS and p != own_log(run, who):
+        return f"{'/'.join(rel)} is another agent's log; yours is {LOGS}/{who}.md (log_read, log_add)"
+    if rel and rel[0] == "traces":
+        return "traces/ is the harness's record of every agent; what you need from it comes in your instructions"
+    return None
+
+
+def log_add(text: str, run: Path | None = None) -> dict:
+    """Append a dated entry to this agent's own log (logs/<role>.md)."""
+    run = run or active()
+    if run is None:
+        return {"ok": False, "error": "no run (set AGML_RUN_DIR)"}
+    p = own_log(run)
+    if p is None:
+        return {"ok": False, "error": "no agent role for this session (AGML_ROLE), so no log of its own"}
+    if not text.strip():
+        return {"ok": False, "error": "empty entry"}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "a") as f:
+        f.write(f"## {dt.datetime.now().isoformat(timespec='minutes')}\n{text.strip()}\n\n")
+    return {"ok": True, "path": p.relative_to(run).as_posix(), "bytes": p.stat().st_size}
+
+
+def log_read(chars: int = 20000, run: Path | None = None) -> dict:
+    """The end of this agent's own log (the most recent `chars` characters)."""
+    run = run or active()
+    if run is None:
+        return {"ok": False, "error": "no run (set AGML_RUN_DIR)"}
+    p = own_log(run)
+    if p is None:
+        return {"ok": False, "error": "no agent role for this session (AGML_ROLE), so no log of its own"}
+    if not p.exists():
+        return {"ok": True, "path": p.relative_to(run).as_posix(), "text": "", "total_chars": 0}
+    t = p.read_text()
+    return {"ok": True, "path": p.relative_to(run).as_posix(), "total_chars": len(t), "text": t[-max(0, chars):]}
+
+
 # --------------------------------------------------------------------------------- the agent's file tools (in a run)
 
 def _writable(p: Path, run: Path) -> str | None:
     rel = p.relative_to(run).parts
+    if err := _private(p, run):
+        return err
+    if rel and rel[0] == LOGS:
+        return "logs/ is written with log_add (dated entries, appended), not replaced"
     if rel and rel[0] in PROTECTED:
         return f"{rel[0]} is written by the harness, not by the agent"
     if rel[:2] == ("memory", "vocab") and ((info(run) or {}).get("vocab") or {}).get("fixed"):
@@ -242,7 +308,8 @@ def file_list(path: str = "", run: Path | None = None) -> dict:
     if not _inside(d, run) or not d.is_dir():
         return {"ok": False, "error": f"{path!r} is not a folder in this run"}
     return {"ok": True, "files": sorted(p.relative_to(run).as_posix() + ("/" if p.is_dir() else "")
-                                        for p in d.rglob("*") if "__pycache__" not in p.parts)[:500]}
+                                        for p in d.rglob("*") if "__pycache__" not in p.parts
+                                        and not (p.is_file() and _private(p, run)))[:500]}
 
 
 def file_read(path: str, start: int = 1, lines: int = 400, run: Path | None = None) -> dict:
@@ -252,6 +319,8 @@ def file_read(path: str, start: int = 1, lines: int = 400, run: Path | None = No
     p = resolve(path, run)
     if not _inside(p, run) or not p.is_file():
         return {"ok": False, "error": f"{path!r} is not a file in this run"}
+    if err := _private(p, run):
+        return {"ok": False, "error": err}
     text = p.read_text(errors="replace").splitlines()
     s = max(1, start)
     return {"ok": True, "path": p.relative_to(run).as_posix(), "start": s, "total_lines": len(text),

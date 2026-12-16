@@ -35,6 +35,7 @@ The OPEN_AGENT_KEY env var is sent as the server's API key.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import asyncio
 import hashlib
 import json
@@ -303,15 +304,39 @@ def _result_parts(result) -> tuple[str, list]:
     return ("\n".join(parts) if parts else "(image)" if images else "(empty result)"), images
 
 
+REVIEWER_VARS = ("REVIEWER_API_KEY", "REVIEWER_BASE_URL", "REVIEWER_MODEL", "JUDGE_API_KEY", "JUDGE_BASE_URL",
+                 "JUDGE_MODEL", "PLANT_REVIEW_MAX")
+
+
+def server_params(conf: dict, role: str | None = None, only: list[str] | None = None) -> dict:
+    """StdioServerParameters per MCP server of the config (default: all; `only`: these names). Every server gets an
+    environment without API keys or tokens (the agml server runs the agent's build code), plus its own `env`, plus
+    AGML_ROLE (the agent this session is, for its own log). The `reviewer` server alone also gets the REVIEWER_*
+    variables from this process: it holds the reviewer's key and runs no agent code with it."""
+    from mcp import StdioServerParameters
+    from agml_agent.helios_tools import clean_env
+    out = {}
+    for name, srv in conf.items():
+        if only and name not in only:
+            continue
+        env = {**clean_env(), **srv.get("env", {})}
+        if role:
+            env["AGML_ROLE"] = role
+        if name == "reviewer":
+            env.update({k: os.environ[k] for k in REVIEWER_VARS if os.environ.get(k)})
+        out[name] = StdioServerParameters(command=srv["command"], args=srv["args"], env=env)
+    if not out:
+        raise SystemExit(f"no MCP server {only} in the config")
+    return out
+
+
 async def _main(a: argparse.Namespace) -> int:
-    from mcp import ClientSession, StdioServerParameters
+    from mcp import ClientSession
     from mcp.client.stdio import stdio_client
     from openai import AsyncOpenAI
 
-    srv = json.loads(Path(a.mcp_config).read_text())["mcpServers"]["agml"]
-    # the MCP server runs the agent's build code: no API keys or tokens in its environment (it needs none)
-    from agml_agent.helios_tools import clean_env
-    params = StdioServerParameters(command=srv["command"], args=srv["args"], env={**clean_env(), **srv.get("env", {})})
+    servers = server_params(json.loads(Path(a.mcp_config).read_text())["mcpServers"], a.role,
+                            [x.strip() for x in a.servers.split(",") if x.strip()] if a.servers else None)
     client = AsyncOpenAI(base_url=a.base_url, api_key=os.environ.get("OPEN_AGENT_KEY", "none"), timeout=900)
     out = open(a.out, "a")
 
@@ -320,11 +345,19 @@ async def _main(a: argparse.Namespace) -> int:
         if ev["type"] in ("result", "error", "compact"):
             print(json.dumps({k: v for k, v in ev.items() if k not in ("result", "summary")}), file=sys.stderr)
 
-    async with stdio_client(params) as (r, w), ClientSession(r, w) as mcp:
-        await mcp.initialize()
-        tools = [{"type": "function", "function": {"name": t.name, "description": t.description or "",
-                                                   "parameters": t.input_schema}}
-                 for t in (await mcp.list_tools()).tools]
+    async with contextlib.AsyncExitStack() as stack:
+        sessions, owner, tools = {}, {}, []
+        for name, params in servers.items():
+            r, w = await stack.enter_async_context(stdio_client(params))
+            ses = await stack.enter_async_context(ClientSession(r, w))
+            await ses.initialize()
+            sessions[name] = ses
+            for t in (await ses.list_tools()).tools:
+                if t.name in owner:
+                    continue                      # the first server's tool of a name wins
+                owner[t.name] = name
+                tools.append({"type": "function", "function": {"name": t.name, "description": t.description or "",
+                                                               "parameters": t.input_schema}})
 
         async def complete(messages, tools_):
             # streamed, so a long reply keeps the connection busy (RunPod's proxy drops idle requests at ~100 s)
@@ -334,7 +367,10 @@ async def _main(a: argparse.Namespace) -> int:
             return await collect(stream)
 
         async def call_tool(name, args):
-            return _result_parts(await mcp.call_tool(name, args))
+            ses = sessions.get(owner.get(name, ""))
+            if ses is None:
+                return f"no tool named {name}", []
+            return _result_parts(await ses.call_tool(name, args))
 
         prices = tuple(float(x) for x in a.prices.split(",")) if a.prices else None
         if a.budget is not None and not prices:
@@ -343,6 +379,7 @@ async def _main(a: argparse.Namespace) -> int:
                         remind_every=a.remind_every)
         milestones = [m.strip() for m in a.milestones.split(",") if m.strip()]
         log({"type": "start", "model": a.model, "base_url": a.base_url, "tools": len(tools), "limits": vars(limits),
+             "role": a.role, "servers": sorted(servers),
              "milestones": milestones, "reasoning_back": a.reasoning_back, "images": not a.no_images,
              "max_tokens": a.max_tokens,
              "tool_defs": tools, "tools_sha": messages_sha(tools)})
@@ -369,6 +406,8 @@ def main() -> None:
     p.add_argument("--no-images", action="store_true", help="the model reads text only")
     p.add_argument("--milestones", default="", help="tool calls the session must reach, comma-separated; a|b: either")
     p.add_argument("--remind-every", type=int, default=0, help="turns between reminders of milestones not reached")
+    p.add_argument("--role", default=None, help="reader | builder: the agent this session is (its own log)")
+    p.add_argument("--servers", default=None, help="MCP servers of the config to use, comma-separated (default all)")
     sys.exit(asyncio.run(_main(p.parse_args())))
 
 

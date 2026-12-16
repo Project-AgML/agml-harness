@@ -12,7 +12,12 @@
 # checks it (check.py: kept plants inside their ranges, rebuilds 3) and the reviewer agent reviews it (views at every
 # scale, hidden test plants, blind naming, what is missing); a failed check or review goes back to the builder as a
 # "fix" session, up to FIX_ROUNDS (default 2) times, each checked and reviewed again. Verdicts: traces/check_*.txt,
-# reviews: traces/review_*.json.
+# reviews: traces/review_*.json. The reviewer reviews every round whether or not the check passed (how the plants
+# look decides the library, not the numbers alone); the builder can also ask it any time (plant_review, the
+# `reviewer` MCP server, which alone holds the reviewer's key).
+# Each agent keeps its own log (logs/reader.md, logs/builder.md, logs/reviewer.jsonl), never merged: a session is told
+# which agent it is (agent_loop --role) and starts with the end of that agent's log; an agent cannot read another's.
+# What passes between agents is the hand-off: the card, and the reviewer's review and still-open faults to the builder.
 # HOURS sets a deadline for the whole launcher (default 7, the $10 ceiling on an A100 at $1.39/h); sessions stop
 # cleanly before it. MAX_TURNS (default 400), FIX_TURNS (default 150) and CONTEXT_CAP (default 100000 tokens) are
 # per session.
@@ -35,7 +40,7 @@
 # crop is not started when the balance is less than one crop's cost (CROP_EST, default: the dearest crop done so far)
 # above the floor. RESUME=1 continues an existing run: sessions with a result and checks already written are kept.
 set -uo pipefail
-cd /home/earl/Documents/agml-harness
+cd "$(dirname "$0")/../.."
 RUN_ID=${1:?run id}; shift; CROPS=("$@"); [ ${#CROPS[@]} -gt 0 ] || { echo "name at least one crop"; exit 1; }
 : "${OPEN_BASE_URL:?}" "${OPEN_MODEL:?}"
 HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS:-}; MAX_TURNS=${MAX_TURNS:-400}; REMIND_EVERY=${REMIND_EVERY:-50}; FIX_TURNS=${FIX_TURNS:-150}; FIX_ROUNDS=${FIX_ROUNDS:-2}; CONTEXT_CAP=${CONTEXT_CAP:-100000}
@@ -78,18 +83,30 @@ else
     --notes "open-model MCP-only run" || exit 1
 fi
 CFG=$RUN/traces/mcp_config.json
+# no keys in this file: agent_loop gives the reviewer server its REVIEWER_* variables from this script's environment
 [ "$RESUME" = 1 ] || cat > "$CFG" <<JSON
 {"mcpServers": {"agml": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.mcp_server"],
+  "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}},
+ "reviewer": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.reviewer_server"],
   "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}}}}
 JSON
 echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
   | tee -a "$RUN/traces/open_model.txt"
 [ -n "$BALANCE_FLOOR" ] && echo "balance floor \$$BALANCE_FLOOR; balance now \$$(balance)${RESUME:+; resume=$RESUME}" | tee -a "$RUN/traces/open_model.txt"
 
+own_log() {   # the end of one agent's own log, for the start of its next session (only that agent's)
+  local f="$RUN/logs/$1.md"
+  [ -s "$f" ] || { echo "(your log, logs/$1.md, is empty: this is your first session)"; return; }
+  echo "Your own log (logs/$1.md; only you read it), most recent at the end:"
+  tail -c "${LOG_CHARS:-8000}" "$f"
+}
 run_session() {   # phase, the session's own instruction, max turns, [milestones: tool calls the session must reach]
-  local o="$RUN/traces/agent_${n}_${slug}_$1"
+  local o="$RUN/traces/agent_${n}_${slug}_$1" role=builder servers=agml
+  case "$1" in read*) role=reader ;; esac
+  [ "$role" = builder ] && [ "$REVIEW" = 1 ] && servers=agml,reviewer
   if done_session "$o"; then echo "== $crop: $1 done earlier: $(grep '"type": "result"' "$o.jsonl" | tail -1 | cut -c1-160)"; return 0; fi
-  printf '%s\n\n%s (crop %s of %s; earlier crops'"'"' cards, memory and notes are in the run.)\n' "$base" "$2" "$n" "${#CROPS[@]}" > "$o.prompt.txt"
+  printf '%s\n\nYou are the %s agent.\n%s\n\n%s (crop %s of %s; earlier crops'"'"' cards, memory and notes are in the run.)\n' \
+    "$base" "$role" "$(own_log "$role")" "$2" "$n" "${#CROPS[@]}" > "$o.prompt.txt"
   local money=()
   if [ -n "$PRICES" ]; then
     money=(--prices "$PRICES")
@@ -106,7 +123,8 @@ run_session() {   # phase, the session's own instruction, max turns, [milestones
   # shellcheck disable=SC2086
   uv run python -m agml_agent.agent_loop --base-url "$OPEN_BASE_URL" --model "$OPEN_MODEL" --mcp-config "$CFG" \
     --prompt-file "$o.prompt.txt" --out "$o.jsonl" --max-turns "$3" --context-cap "$CONTEXT_CAP" \
-    --deadline "$DEADLINE" "${money[@]}" ${4:+--milestones "$4" --remind-every "$REMIND_EVERY"} $OPEN_ARGS 2> "$o.err"
+    --deadline "$DEADLINE" "${money[@]}" ${4:+--milestones "$4" --remind-every "$REMIND_EVERY"} \
+    --role "$role" --servers "$servers" $OPEN_ARGS 2> "$o.err"
   echo "   exit $? ($(date -Is)): $(tail -1 "$o.err")"
 }
 check_card() {   # writes traces/check_<n>_<crop>_<label>.txt: the crop's card must exist and validate
@@ -133,9 +151,9 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
     else   # rebuilds 3 kept plants: hashes alone can be rewritten
       out=$(sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 "$lib" 2>&1) || rc=1
       echo "$out" | tr '\r' '\n' | grep -v "^plant \|^writing\|^note:\|^\[measure\]\|Advancing time\|^ *$"
-      if [ "$REVIEW" = 1 ] && [ $rc = 0 ] && ! python3 -c "import sys; sys.exit(not $(above_floor) > $REVIEW_RESERVE)"; then
+      if [ "$REVIEW" = 1 ] && ! python3 -c "import sys; sys.exit(not $(above_floor) > $REVIEW_RESERVE)"; then
         echo "reviewer skipped: the balance is within \$$REVIEW_RESERVE of the floor"; rc=1
-      elif [ "$REVIEW" = 1 ] && [ $rc = 0 ]; then   # the reviewer looks only at a library that checks
+      elif [ "$REVIEW" = 1 ]; then   # the reviewer reviews whether or not the check passed
         echo "reviewer of $lib:"
         .venv/bin/python -m agml_agent.reviewer "$lib" --out "$RUN/traces/review_${n}_${slug}_$1.json" 2>&1 || rc=1
       fi
@@ -143,6 +161,11 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
   echo "   check $1: $(tail -1 "$f")"
   return $rc
+}
+open_faults() {   # the hand-off: the faults the reviewer still has open for this crop (from its own log)
+  [ "$REVIEW" = 1 ] || return 0
+  local t; t=$(.venv/bin/python -c "import sys; from agml_agent import reviewer; print(reviewer.open_faults_text(sys.argv[1], sys.argv[2]))" "$RUN" "$crop" 2>/dev/null)
+  [ -n "$t" ] && printf 'The reviewer agent'"'"'s faults still open for %s (named in its reviews, not yet found fixed):\n%s\n' "$crop" "$t"
 }
 
 n=0
@@ -171,8 +194,9 @@ $(cat "$RUN/traces/check_${n}_${slug}_read.txt")
 Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete any test or placeholder files you made under cards/. Do not start other work." "$FIX_TURNS"
     check_card read_after_fix
   fi
-  run_session grow "This session: $crop, steps 2 and 3, the builder agent's (the build file, then the library grown in batches: grow, measure, compare; then the notes). The card is done: read it and memory/ first. Stop when every plant type has enough kept plants, the coverage gaps you can close are closed, library_check passes, you have looked at the library with library_view, and the notes are written." "$MAX_TURNS" \
-    "plant_try,library_batch,library_coverage,library_view"
+  RV=""; [ "$REVIEW" = 1 ] && RV="plant_review,"
+  run_session grow "This session: $crop, steps 2 and 3, the builder agent's (the build file, then the library grown in batches: grow, measure, compare; then the notes). The card is done: read it and memory/ first. Stop when every plant type has enough kept plants, the coverage gaps you can close are closed, library_check passes, the reviewer (plant_review) finds your plants look like the crop, you have looked at the library with library_view, and the notes are written." "$MAX_TURNS" \
+    "plant_try,${RV}library_batch,library_coverage,library_view,log_add"
   label=grow
   [ "$FIX_ROUNDS" = 0 ] && check_crop grow
   for k in $(seq 1 "$FIX_ROUNDS"); do
@@ -180,8 +204,9 @@ Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete 
     python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break 2; }
     run_session "fix$k" "This session: fix only, the builder agent's (round $k of $FIX_ROUNDS). The run's independent check and the reviewer agent's review of $crop's library found:
 $(cat "$RUN/traces/check_${n}_${slug}_$label.txt")
-Fix what they name in the build file (a fault the reviewer names is a fault of the model: change how the plant is built, and measure it if you can), then grow batches again (the library restarts from the changed build file) until library_check passes, look at it with library_view, and say in notes/ what you changed and why. Do not start other work." "$FIX_TURNS" \
-      "library_batch,library_check,library_view"
+$(open_faults)
+Copy what you will act on into your log (log_add) first. How to fix it is yours to decide: what is built where, from Helios or your own geometry. A fault the reviewer names is a fault of how the plant is built. Try the change on a few plants (plant_try) and ask the reviewer (plant_review) whether the faults are fixed before you grow; then grow batches again (the library restarts from the changed build file) until library_check passes, look at it with library_view, and say in notes/ what you changed and why. Do not start other work." "$FIX_TURNS" \
+      "${RV}library_batch,library_check,library_view,log_add"
     label="fix$k"
     [ "$k" = "$FIX_ROUNDS" ] && check_crop "$label"
   done

@@ -147,8 +147,8 @@ def test_main_stem_must_be_a_card_organ():
 
 
 def test_build_sizes_are_set_and_hit():
-    """The library check: a build size the card gives must be set and measured (LINK parameter or build) and hit
-    on most plants."""
+    """The library check: a build size the build says it sets (LINK parameter or build) must be measured and hit on
+    most plants; one it leaves `fixed` is the builder's choice, a warning when LINK says why, an error when not."""
     from agml_agent.cards import BUILD_TRAITS
     card = {"identity": {"form": "tillering_grass"},
             "traits": [{"trait": "plant_height"}, {"trait": "flag_leaf_length"}]}
@@ -156,11 +156,15 @@ def test_build_sizes_are_set_and_hit():
                "measured": {"plant_height": 1.0, "flag_leaf_length": 0.2 if i < 7 else 0.4}} for i in range(10)]
     status = {"plant_height": {"status": "build"}, "flag_leaf_length": {"status": "parameter"}}
     assert "flag_leaf_length" in BUILD_TRAITS["tillering_grass"]
-    errs = ck.build_size_errors(card, plants, status)
+    errs, warns = ck.build_size_errors(card, plants, status)
     assert errs == ["build size flag_leaf_length: 3 of 10 plants miss their target by more than 25% "
-                    "(e.g. plants [7, 8, 9])"]
+                    "(e.g. plants [7, 8, 9])"] and warns == []
     status["flag_leaf_length"] = {"status": "fixed"}
-    assert "LINK does not set and measure it" in ck.build_size_errors(card, plants, status)[0]
+    errs, warns = ck.build_size_errors(card, plants, status)
+    assert "say why in LINK" in errs[0] and warns == []
+    status["flag_leaf_length"] = {"status": "fixed", "reason": "the Helios leaf has no length of its own"}
+    errs, warns = ck.build_size_errors(card, plants, status)
+    assert errs == [] and "the Helios leaf has no length of its own" in warns[0]
 
 
 def test_a_place_pooled_over_many_parents_is_unchecked():

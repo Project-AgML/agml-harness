@@ -16,6 +16,9 @@ library_report, helios_source_search and helios_source_read (helios_tools.py). B
 time. The KB folder is $AGML_KB or ./kb; the Helios source is $HELIOS_SRC;
 paths are relative to the repository.
 
+Each agent's own log (added 2026-12-16): log_add, log_read on logs/<role>.md, the role ($AGML_ROLE) set per session
+by the launcher; an agent cannot read another agent's log or the harness's traces.
+
 Runs (added 2026-12-09, runs.py): every tool call is traced to traces/mcp.jsonl
 (arguments, full result, error, time). With AGML_RUN_DIR=runs/<id> the server is
 inside a run: path arguments must lie in the run folder (the shared cards and
@@ -453,6 +456,21 @@ def file_write(path: str, content: str) -> dict:
 def file_edit(path: str, old: str, new: str) -> dict:
     """Replace one exact occurrence of `old` with `new` in a file of the run (refused if `old` is not unique)."""
     return runs.file_edit(path, old, new)
+
+
+@tool
+def log_add(entry: str) -> dict:
+    """Add a dated entry to your own log (logs/<you>.md: reader, builder or reviewer). Only you read it, in this
+    session and your later ones; no other agent does. Write after each step that taught you something: what you
+    changed and why, what a trial or batch showed, what the reviewer said and what you will do about it, what is
+    still open. Short, concrete; it is what you will know next session."""
+    return runs.log_add(entry)
+
+
+@tool
+def log_read(chars: int = 20000) -> dict:
+    """The end of your own log (logs/<you>.md), written by you in this and earlier sessions."""
+    return runs.log_read(chars)
 
 
 def main() -> None:

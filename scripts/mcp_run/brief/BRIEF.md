@@ -6,6 +6,12 @@ library in batches (grow, measure, compare: a plant is kept only if every measur
 the **reviewer agent**, a vision model that is not you, inspects the kept plants at every scale. What the reviewer
 finds goes back to the builder to fix. The prompt says which agent you are in this session.
 
+**Your own log.** Each agent keeps its own log, `logs/<you>.md`, across all its sessions; no other agent reads it,
+and you cannot read theirs. A session starts with the end of your log; `log_read` shows more. Add to it with
+`log_add` as you go, not only at the end (a session can stop at its turn limit): what you changed and why, what a
+trial or batch showed, what the reviewer said and what you will do about it, what is still open. It is all you will
+remember next session.
+
 You work inside run `{run_id}` through the agml-agent MCP tools only. Paths are relative to the run folder
 (`run_info`). Your tool calls are recorded.
 
@@ -21,7 +27,7 @@ Each layer is built only from the layers before it, which are frozen while you w
 | **build file** `memory/sim/<genus_species>/foundation.py` | you (step 2) | write, try, build |
 | library `library/<family>/<genus_species>/` (batches, kept plants, coverage, manifest) | `library_batch` only | batches append-only |
 | independent check | the launcher, after your session | kept plants inside their ranges, rebuilds 3 of them, the card's rows on every plant |
-| reviewer agent | the launcher, after the check | views of each plant (side, above, in a row, close-up), hidden test plants, blind: what plant is it?, what is missing |
+| reviewer agent | the launcher, after the check (whether or not it passed); the builder any time with `plant_review` | views of each plant (side, above, in a row, close-up, its main shoot alone), hidden test plants, blind: what plant is it?, what is missing; it remembers the faults it named and says when they are fixed |
 
 Sessions per crop; the prompt says which: read (step 1, the card), grow (steps 2 and 3, library and notes), and fix
 sessions when the check or the reviewer finds faults.
@@ -107,8 +113,13 @@ targets and measures it. `library_batch` grows a batch of plants of one type: it
 card (the first batch widely, past both ends of each range; later batches aimed at the parts of each range no kept
 plant reaches yet), builds each with your file, solves its height, measures it, compares it (kept only if every
 measured trait is inside its real range and no architecture row is broken), renders the kept plants and records
-which organ sits where. The plants must look like the crop: the reviewer sees them from the side, from above, in a
-row and close up, and is first asked, without the crop's name, what plant they are.
+which organ sits where. The plants must look like the crop: that, more than numbers in range, decides the library.
+The reviewer sees them from the side, from above, in a row, close up and as the main shoot alone, and is first asked,
+without the crop's name, what plant they are.
+
+How each trait is reached is yours to decide: a Helios parameter, your own geometry for an organ, or neither
+(`fixed` in LINK with the reason, when nothing you can build varies it). Say in LINK which it is, truthfully: a trait
+set by your own geometry is `build`, not `parameter`.
 
 - **Helios has a model of the crop** (`PlantArchitecture.loadPlantModelFromLibrary`, e.g. wheat, soybean): start
   from it. Read its source for every parameter that varies a card trait (organ sizes, e.g. a per-shoot scale for an
@@ -159,7 +170,8 @@ LINK = {                                   # a plain literal: read by the tools 
     "axis": "<card organ>",                # the main stem, an organ of the card (default: what "stem" maps to)
     "not_built": {"<card organ>": "why the model does not build it"},   # only organs truly not built
     "traits": {"<trait>": {"status": "parameter | build | fixed | scene | none",
-                           "parameter": "what sets it", "measure": "how it is measured, as the card's source does"}},
+                           "parameter": "what sets it", "measure": "how it is measured, as the card's source does",
+                           "reason": "for fixed: why nothing you build varies it"}},
 }
 GROUPS = [...]            # the card's plant type ids (one label if it has none)
 SAMPLED = {"<trait>": None | "group" | "<context phrase>"}   # traits drawn from the card; a plant type's own row wins
@@ -181,6 +193,8 @@ look at teaches more than more source reading.
    (it tests every architecture row on the plants) → fix → repeat. Look at every view: the plant must look like the
    crop as a whole (habit, proportions, leaf size and number, how the fruit or ear is held, as a photo of the crop
    would show it) and follow every row. For each row with a `shape`, `library_view` with `organ: <that organ>`.
+   Then ask the reviewer: `plant_review` on the trial. It is not you: it sees what you may have stopped seeing.
+   Grow batches only when it finds the plants possible or unusual.
 2. **Grow, measure, compare.** `library_batch` into `library/<family>/<genus_species>` for each plant type (the
    first batch of a type: 60-150 plants, drawn widely) → `job_status` (it waits for the batch) shows how many were
    kept, why the others were rejected, and the coverage of each real range with its gaps.
@@ -199,9 +213,10 @@ look at teaches more than more source reading.
 6. `library_report` into `reports/<genus_species>`.
 
 **Fix sessions.** The reviewer grades each plant's views possible, unusual, doubtful or wrong and says why; a fault
-it names (a part missing, too large, held wrongly) is a fault of the build file, like a rejection. Change how the
-plant is built, add a measurement for it if you can (then the compare step catches it without a reviewer), and grow
-again.
+it names (a part missing, too large, held wrongly) is a fault of the build file, like a rejection. The prompt gives
+its review and the faults it still has open. Put them in your log, change how the plant is built, try a few plants
+and ask `plant_review` whether each fault is fixed, and only then grow again. A fault stays open until the reviewer
+finds it fixed.
 
 ## Step 3: notes
 `notes/<genus_species>.md`: what you found, what the knowledge base lacked, how each architecture row is built, the

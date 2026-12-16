@@ -23,6 +23,12 @@ the reviewer judged its hidden tests as expected (all valid tests, or all but on
 pushed test whose plant did not leave the range is not valid).
 The reviewer sees only the run's own library and card, never a reference library.
 
+Its own log (logs/reviewer.jsonl in the run; only the reviewer reads or writes it): every review it makes, of a
+library round or of a builder's trial plants, with the faults it named. Each later review of the crop is shown the
+faults still open and says, per plant, whether each is fixed, still there or cannot be told; a fault closes when a
+review finds it fixed on some plant and still there on none. The builder never reads this log: it gets the review
+it asked for (plant_review) or the round's review, as a message.
+
     REVIEWER_API_KEY=... python -m agml_agent.reviewer runs/<id>/library/<family>/<genus_species> [--out review.json]
 
 Model: REVIEWER_BASE_URL (default https://api.deepseek.com), REVIEWER_MODEL (default deepseek-flash: it reads
@@ -50,7 +56,7 @@ TESTS = 3
 GRADES = ("possible", "unusual", "doubtful", "wrong")
 OK = {"possible", "unusual"}
 MAX_BAD = 1 / 3          # share of library plants that may be doubtful or wrong
-VIEWS = ("side", "above", "row", "close")
+VIEWS = ("side", "above", "row", "close", "shoot")
 PANEL = 420
 
 BLIND = """These are six simulated 3D plants of one crop: side views in the top row, close-ups of each plant's main
@@ -64,8 +70,10 @@ before it goes into a library used to train vision models. You are not told how 
 flat-coloured geometry: do not mark down missing texture, veins or surface detail; judge shape, number, size,
 position and how the parts are held.
 
-The image has four views of plant {label}: 1 the whole plant from the side; 2 from above; 3 in a row, the middle
-plant, with two neighbours from the same library on either side (same scale); 4 a close-up of its main organ.
+The image has views of plant {label}: 1 the whole plant from the side; 2 from above; 3 in a row, the middle
+plant, with two neighbours from the same library on either side (same scale); 4 a close-up of its main organ;
+5 (when there is one) its main shoot alone: the main stem and the parts joined to it above the base, everything
+else removed, from the side.
 Its measurements: {measured}
 
 The crop, growth form {form}: {form_text}
@@ -74,12 +82,20 @@ How the crop's card describes it:
 Architecture (organ, what it is attached to, where, which way it points):
 {rows}
 
-Grade each view and the plant as a whole: "possible" (a real {common_one} plant could look like this), "unusual"
+{earlier}Grade each view and the plant as a whole: "possible" (a real {common_one} plant could look like this), "unusual"
 (real, but rare), "doubtful" (probably not a real one), "wrong" (no real one looks like this). Say why, concretely.
 Answer with JSON only:
-{{"views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}}, "close": {{...}}}},
+{{"views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}}, "close": {{...}},
+             "shoot": {{...}} (only if there is a view 5)}},
   "overall": "possible | unusual | doubtful | wrong", "why": "one or two sentences",
-  "faults": [{{"part": "...", "problem": "what is wrong, concretely"}}]}}"""
+  "faults": [{{"part": "...", "problem": "what is wrong, concretely"}}],
+  "earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any)}}"""
+
+EARLIER = """Faults you named in your earlier reviews of this crop that are still open (from your own log). For each, look
+at this plant and say whether it is fixed, still there, or cannot be told from these views:
+{faults}
+
+"""
 
 MISSING = """You are an agronomist who knows {common} ({name}) in the field. These are six simulated 3D plants of a
 library meant to show {common_one} as grown (side views in the top row, close-ups of the main organ below; simple
@@ -156,7 +172,8 @@ def _open(p: Path):
 
 
 def plant_sheet(set_dir: Path, label: str, neighbours: list[str]):
-    """Four labelled panels: side, above, in a row (neighbours on either side, same scale), close-up."""
+    """Labelled panels: side, above, in a row (neighbours on either side, same scale), close-up, and the main shoot
+    alone when the set has it."""
     from PIL import Image, ImageDraw
     side = _open(set_dir / f"{label}_side.png")
     row_imgs = [_open(set_dir / f"{n}_side.png") for n in (neighbours[0], label, neighbours[1])]
@@ -166,12 +183,15 @@ def plant_sheet(set_dir: Path, label: str, neighbours: list[str]):
         row.paste(im.resize((w, h)), (k * w, 0))
     panels = [("1 side", side), ("2 from above", _open(set_dir / f"{label}_top.png")),
               ("3 in a row (the middle plant)", row), ("4 close-up of the main organ", _open(set_dir / f"{label}_close.png"))]
+    if (set_dir / f"{label}_shoot.png").exists():
+        panels.append(("5 the main shoot alone", _open(set_dir / f"{label}_shoot.png")))
+    cols = 3 if len(panels) > 4 else 2
     LAB = 20
-    sheet = Image.new("RGB", (2 * PANEL, 2 * (PANEL + LAB)), "white")
+    sheet = Image.new("RGB", (cols * PANEL, 2 * (PANEL + LAB)), "white")
     d = ImageDraw.Draw(sheet)
     for k, (title, im) in enumerate(panels):
         im = im.copy(); im.thumbnail((PANEL, PANEL))
-        x, y = (k % 2) * PANEL, (k // 2) * (PANEL + LAB)
+        x, y = (k % cols) * PANEL, (k // cols) * (PANEL + LAB)
         sheet.paste(im, (x + (PANEL - im.width) // 2, y + LAB))
         d.text((x + 4, y + 3), f"plant {label}: {title}", fill=(20, 20, 20))
     return sheet
@@ -195,13 +215,120 @@ def _measured(row: dict, units: dict) -> str:
                      if isinstance(v, (int, float)) and not isinstance(v, bool)) or "(none)"
 
 
+# ---- the reviewer's own log ----------------------------------------------------------------------------------------
+
+LOG = "logs/reviewer.jsonl"
+EARLIER_MAX = 15          # open faults shown in one prompt (the most recent)
+STATUSES = ("fixed", "still there", "cannot tell")
+
+
+def log_path(lib: Path) -> Path | None:
+    """logs/reviewer.jsonl of the run a library or trial belongs to (runs/<id>/...), else None (no log)."""
+    root = _root()
+    try:
+        rel = lib.resolve().relative_to(root)
+    except ValueError:
+        return None
+    parts = rel.parts
+    if len(parts) >= 2 and parts[0] == "runs":
+        return root / "runs" / parts[1] / LOG
+    if len(parts) >= 4 and parts[:2] == ("sim", "out") and "runs" in parts:   # a run's renders and views
+        k = parts.index("runs")
+        return root / "runs" / parts[k + 1] / LOG if len(parts) > k + 1 else None
+    return None
+
+
+def read_log(path: Path | None) -> list[dict]:
+    if not path or not path.exists():
+        return []
+    return [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+
+
+def open_faults(entries: list[dict], crop: str) -> list[dict]:
+    """The faults the reviewer named for this crop and has not since found fixed, oldest first."""
+    out: dict = {}
+    for e in entries:
+        if e.get("crop") != crop:
+            continue
+        for f in e.get("faults") or []:
+            out[f["id"]] = f
+        for i in e.get("closed") or []:
+            out.pop(i, None)
+    return list(out.values())
+
+
+def earlier_text(faults: list[dict]) -> str:
+    if not faults:
+        return ""
+    lines = "\n".join(f"- id {f['id']}: {f['part']}: {f['problem']}" for f in faults[-EARLIER_MAX:])
+    return EARLIER.format(faults=lines)
+
+
+def _key(f: dict) -> tuple:
+    return (str(f.get("part", "")).strip().lower(), str(f.get("problem", "")).strip().lower())
+
+
+def log_entry(entries: list[dict], crop: str, kind: str, library: str, rows: list[dict], answers: list[dict],
+              shown: list[dict], verdict: str | None = None) -> dict:
+    """One review in the log: the earlier faults it found fixed (closed: fixed on some plant, still there on none)
+    and the new faults it named (not on plants pushed out of range on purpose), with ids that go on from the log."""
+    seen: dict = {}
+    for a in answers:
+        for x in (a or {}).get("earlier") or []:
+            st = str(x.get("status", "")).strip().lower()
+            if isinstance(x, dict) and st in STATUSES:
+                seen.setdefault(x.get("id"), set()).add(st)
+    shown_ids = {f["id"] for f in shown}
+    closed = sorted(i for i, st in seen.items() if i in shown_ids and "fixed" in st and "still there" not in st)
+    still = sorted(i for i, st in seen.items() if i in shown_ids and "still there" in st)
+    known = {_key(f) for f in open_faults(entries, crop) if f["id"] not in closed}
+    nxt = 1 + max((f["id"] for e in entries for f in e.get("faults") or []), default=0)
+    new = []
+    for r, a in zip(rows, answers):
+        if r.get("kind") == "test_pushed":
+            continue
+        for f in (a or {}).get("faults") or []:
+            if not isinstance(f, dict) or not f.get("problem") or _key(f) in known:
+                continue
+            known.add(_key(f))
+            new.append({"id": nxt, "part": f.get("part", ""), "problem": f["problem"], "plant": r.get("label"),
+                        "plant_type": r.get("plant_type")})
+            nxt += 1
+    return {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "crop": crop, "kind": kind, "library": library,
+            "verdict": verdict, "grades": {r["label"]: grade(a or {}) for r, a in zip(rows, answers)},
+            "closed": closed, "still_there": still, "faults": new}
+
+
+def write_log(path: Path | None, entry: dict) -> None:
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def open_faults_text(run: str | Path, crop: str) -> str:
+    """For the launcher's hand-off to the builder: the faults still open in the reviewer's log for a crop."""
+    run = Path(run) if Path(run).is_absolute() else _root() / run
+    entries = read_log(run / LOG)
+    names = {e.get("crop") for e in entries if str(e.get("crop", "")).lower().startswith(crop.lower())}
+    faults = [f for n in names for f in open_faults(entries, n)]
+    if not faults:
+        return ""
+    return "\n".join(f"  open fault {f['id']} (plant {f.get('plant')}, {f.get('plant_type')}): {f['part']}: {f['problem']}"
+                     for f in faults[-EARLIER_MAX:])
+
+
 # ---- the round ---------------------------------------------------------------------------------------------------
 
-def make_set(library_dir: Path, out: Path, n: int = PLANTS, tests: int = TESTS, seed: int = 1) -> dict:
-    """Build the review set with batch.py review-set (Helios environment, an environment without API keys)."""
+def make_set(library_dir: Path, out: Path, n: int = PLANTS, tests: int = TESTS, seed: int = 1,
+             plants: list[int] | None = None) -> dict:
+    """Build the review set with batch.py review-set (Helios environment, an environment without API keys).
+    plants: these plant ids (a builder's trial or library plants) instead of a spread."""
     from agml_agent import helios_tools as ht
+    pick = ["--plants", ",".join(str(int(i)) for i in plants)] if plants else []
     r = subprocess.run([str(ht.HELIOS_PY), str(ht.LIB / "batch.py"), "review-set", str(library_dir), str(out),
-                        "--n", str(n), "--tests", str(tests), "--seed", str(seed)],
+                        "--n", str(n), "--tests", str(tests), "--seed", str(seed), *pick],
                        capture_output=True, text=True, cwd=_root(), env=ht.clean_env(), timeout=3600)
     if r.returncode != 0 or not (out / "set.json").exists():
         raise RuntimeError("review-set failed: " + (r.stdout + r.stderr)[-1500:])
@@ -238,11 +365,7 @@ def verdict(rows: list[dict], plants: list[dict], blind: list[dict], names: list
                         "faults": a.get("faults") or []} for r, a in bad]}
 
 
-def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = TESTS, seed: int = 1,
-           complete=None, set_dir: str | None = None, workers: int = 4) -> dict:
-    """One review round of a library. complete(messages) -> (text, reasoning) is the model call (tests pass a fake);
-    by default an OpenAI-compatible call from the REVIEWER_* environment. set_dir: an existing review set (else one
-    is built under sim/out/review/)."""
+def _setup(library_dir: str) -> tuple[Path, Path, dict, dict]:
     root = _root()
     lib = Path(library_dir) if Path(library_dir).is_absolute() else root / library_dir
     card = _card(lib)
@@ -251,17 +374,11 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         forms = cards.load_vocab(root / "cards/vocab").forms
     except Exception:
         forms = {}
-    ctx = _context(card, forms)
-    if set_dir:
-        sd = Path(set_dir)
-        rs = json.loads((sd / "set.json").read_text())
-    else:
-        rel = lib.resolve().relative_to(root) if lib.resolve().is_relative_to(root) else Path(lib.name)
-        sd = root / "sim/out/review" / rel / time.strftime("%Y%m%d-%H%M%S")
-        rs = make_set(lib, sd, n, tests, seed)
-    rows = rs["plants"]
+    return root, lib, card, _context(card, forms)
+
+
+def _asker(complete):
     complete = complete or _openai_complete
-    libs = [r["label"] for r in rows if r["kind"] == "library"]
 
     def ask(text, image):
         for attempt in range(2):                                   # one retry: an empty answer happens
@@ -275,13 +392,40 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
             except Exception as e:                                 # a second bad answer counts as no answer
                 if attempt:
                     return {"error": str(e)[:500]}
+    return ask
 
-    def plant_job(r):
-        others = [x for x in libs if x != r["label"]] or [r["label"]]
-        k = libs.index(r["label"]) if r["label"] in libs else 0
+
+def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str):
+    def job(r):
+        pool = libs or [x["label"] for x in rs["plants"]]
+        others = [x for x in pool if x != r["label"]] or [r["label"]]
+        k = pool.index(r["label"]) if r["label"] in pool else 0
         nb = [others[k % len(others)], others[(k + 1) % len(others)]]
-        text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), **ctx)
+        text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier=earlier, **ctx)
         return ask(text, plant_sheet(sd, r["label"], nb))
+    return job
+
+
+def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = TESTS, seed: int = 1,
+           complete=None, set_dir: str | None = None, workers: int = 4, log: Path | None | bool = True) -> dict:
+    """One review round of a library. complete(messages) -> (text, reasoning) is the model call (tests pass a fake);
+    by default an OpenAI-compatible call from the REVIEWER_* environment. set_dir: an existing review set (else one
+    is built under sim/out/review/). log: the reviewer's own log (True: the run's logs/reviewer.jsonl; False: none)."""
+    root, lib, card, ctx = _setup(library_dir)
+    lp = log_path(lib) if log is True else (log or None)
+    entries = read_log(lp)
+    shown = open_faults(entries, ctx["name"])[-EARLIER_MAX:]
+    if set_dir:
+        sd = Path(set_dir)
+        rs = json.loads((sd / "set.json").read_text())
+    else:
+        rel = lib.resolve().relative_to(root) if lib.resolve().is_relative_to(root) else Path(lib.name)
+        sd = root / "sim/out/review" / rel / time.strftime("%Y%m%d-%H%M%S")
+        rs = make_set(lib, sd, n, tests, seed)
+    rows = rs["plants"]
+    ask = _asker(complete)
+    libs = [r["label"] for r in rows if r["kind"] == "library"]
+    plant_job = _plant_job(ask, sd, rs, ctx, libs, earlier_text(shown))
 
     six = libs[:6]
     jobs = [("plant", r) for r in rows] + [("blind", None)] * votes + [("missing", None)]
@@ -298,14 +442,51 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
     blind = answers[len(rows):len(rows) + votes]
     missing = answers[-1]
     out = verdict(rows, plants, blind, names_of(card))
+    entry = log_entry(entries, ctx["name"], "round", str(library_dir), rows, plants, shown, out["verdict"])
+    write_log(lp, entry)
     out.update({"library": str(library_dir), "crop": ctx["name"], "set": str(sd), "names": names_of(card),
                 "model": os.environ.get("REVIEWER_MODEL") or os.environ.get("JUDGE_MODEL") or "deepseek-flash",
                 "missing": (missing or {}).get("missing") or [],
                 "plants": [{**{k: r[k] for k in ("label", "kind", "expect", "plant", "plant_type") if k in r},
                             **({"pushed": r["pushed"], "valid": r.get("valid")} if r.get("pushed") else {}),
                             "answer": a} for r, a in zip(rows, plants)],
+                "earlier": {"shown": shown, "closed": entry["closed"], "still_there": entry["still_there"]},
+                "open_faults": open_faults(entries + [entry], ctx["name"]),
                 "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING}})
     return out
+
+
+TRIAL_MAX = 4
+
+
+def review_plants(library_dir: str, plants: list[int] | None = None, complete=None, workers: int = 4,
+                  log: Path | None | bool = True) -> dict:
+    """The builder's call (plant_review): the reviewer looks at up to TRIAL_MAX plants of a trial or a library, each
+    alone at every scale, as in a round but without hidden tests or blind naming, and says what it sees, including
+    whether its earlier faults are fixed. Logged in the reviewer's own log as a trial review."""
+    root, lib, card, ctx = _setup(library_dir)
+    lp = log_path(lib) if log is True else (log or None)
+    entries = read_log(lp)
+    shown = open_faults(entries, ctx["name"])[-EARLIER_MAX:]
+    ids = [int(i) for i in (plants or [])][:TRIAL_MAX]
+    rel = lib.resolve().relative_to(root) if lib.resolve().is_relative_to(root) else Path(lib.name)
+    sd = root / "sim/out/review" / rel / ("trial-" + time.strftime("%Y%m%d-%H%M%S"))
+    rs = make_set(lib, sd, n=len(ids) or 2, tests=0, plants=ids or None)
+    rows = rs["plants"]
+    job = _plant_job(_asker(complete), sd, rs, ctx, [r["label"] for r in rows], earlier_text(shown))
+    with ThreadPoolExecutor(workers) as ex:
+        answers = list(ex.map(job, rows))
+    entry = log_entry(entries, ctx["name"], "trial", str(library_dir), rows, answers, shown)
+    write_log(lp, entry)
+    by_id = {f["id"]: f for f in shown}
+    return {"crop": ctx["name"], "set": str(sd),
+            "plants": [{"plant": r["plant"], "plant_type": r.get("plant_type"), "label": r["label"],
+                        "overall": grade(a), "why": a.get("why"), "error": a.get("error"),
+                        "views": {k: v for k, v in (a.get("views") or {}).items() if isinstance(v, dict)},
+                        "faults": a.get("faults") or []} for r, a in zip(rows, answers)],
+            "earlier_faults": [{**by_id[i], "status": "fixed"} for i in entry["closed"]]
+                              + [{**by_id[i], "status": "still there"} for i in entry["still_there"]],
+            "open_faults": open_faults(entries + [entry], ctx["name"])}
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -345,6 +526,15 @@ def short(out: dict) -> str:
     for p in wrong_tests:
         lines.append(f"  hidden test {p['label']} ({p['kind']}{', ' + p['pushed'] + ' pushed' if p.get('pushed') else ''}) "
                      f"graded {grade(p['answer'])}, expected to {p['expect']}")
+    e = out.get("earlier") or {}
+    by_id = {f["id"]: f for f in e.get("shown") or []}
+    for i in e.get("still_there") or []:
+        lines.append(f"  earlier fault {i} still there: {by_id[i]['part']}: {by_id[i]['problem']}")
+    for i in e.get("closed") or []:
+        lines.append(f"  earlier fault {i} fixed: {by_id[i]['part']}: {by_id[i]['problem']}")
+    if out.get("open_faults"):
+        lines.append(f"  open faults (the reviewer's log, {len(out['open_faults'])}): "
+                     + "; ".join(f"{f['id']} {f['part']}: {f['problem']}" for f in out["open_faults"][-EARLIER_MAX:]))
     if out["missing"]:
         lines.append("  what is missing: " + "; ".join(f"{m.get('part')}: {m.get('what')} ({m.get('importance')})"
                                                       for m in out["missing"][:5]))
