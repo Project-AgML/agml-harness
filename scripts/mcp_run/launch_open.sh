@@ -18,6 +18,9 @@
 # Each agent keeps its own log (logs/reader.md, logs/builder.md, logs/reviewer.jsonl), never merged: a session is told
 # which agent it is (agent_loop --role) and starts with the end of that agent's log; an agent cannot read another's.
 # What passes between agents is the hand-off: the card, and the reviewer's review and still-open faults to the builder.
+# The builder may question the card (card_question: a row no real plant fits); before each fix session the reader
+# answers open questions in a session of its own ("read_answer<k>": card_answer, changing the card with sources if a
+# row is wrong), the card is checked again, and the answers go to the builder.
 # HOURS sets a deadline for the whole launcher (default 7, the $10 ceiling on an A100 at $1.39/h); sessions stop
 # cleanly before it. MAX_TURNS (default 400), FIX_TURNS (default 150) and CONTEXT_CAP (default 100000 tokens) are
 # per session.
@@ -162,6 +165,16 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
   echo "   check $1: $(tail -1 "$f")"
   return $rc
 }
+questions() {   # the builder's questions about the card: open (for the reader) or all, with answers (for the builder)
+  .venv/bin/python -c "import sys; from pathlib import Path; from agml_agent import runs; print(runs.questions_text(Path(sys.argv[1]), sys.argv[2] == 'open'))" "$PWD/$RUN" "$1" 2>/dev/null
+}
+answer_questions() {   # the reader answers the builder's open questions about the card, then the card is checked again
+  local q; q=$(questions open)
+  [ -n "$q" ] || return 0
+  run_session "read_answer$1" "This session: the builder agent has questions about $crop's card. Answer each one (card_answer): check the rows against your sources (kb_search, kb_read); if a row is wrong or comes from another kind of plant, change it on the card with sources, and say so (changed=true); if it stands, say why. Do not change rows the questions do not touch. The questions:
+$q" "$FIX_TURNS"
+  check_card "read_answer$1" || true
+}
 open_faults() {   # the hand-off: the faults the reviewer still has open for this crop (from its own log)
   [ "$REVIEW" = 1 ] || return 0
   local t; t=$(.venv/bin/python -c "import sys; from agml_agent import reviewer; print(reviewer.open_faults_text(sys.argv[1], sys.argv[2]))" "$RUN" "$crop" 2>/dev/null)
@@ -202,9 +215,11 @@ Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete 
   for k in $(seq 1 "$FIX_ROUNDS"); do
     check_crop "$label" && break
     python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break 2; }
+    answer_questions "$k"
     run_session "fix$k" "This session: fix only, the builder agent's (round $k of $FIX_ROUNDS). The run's independent check and the reviewer agent's review of $crop's library found:
 $(cat "$RUN/traces/check_${n}_${slug}_$label.txt")
 $(open_faults)
+$(q=$(questions all); [ -n "$q" ] && printf 'Your questions about the card (card_question) and the reader agent'"'"'s answers:\n%s\n' "$q")
 Copy what you will act on into your log (log_add) first. How to fix it is yours to decide: what is built where, from Helios or your own geometry. A fault the reviewer names is a fault of how the plant is built. Try the change on a few plants (plant_try) and ask the reviewer (plant_review) whether the faults are fixed before you grow; then grow batches again (the library restarts from the changed build file) until library_check passes, look at it with library_view, and say in notes/ what you changed and why. Do not start other work." "$FIX_TURNS" \
       "${RV}library_batch,library_check,library_view,log_add"
     label="fix$k"

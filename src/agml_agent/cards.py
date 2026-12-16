@@ -20,7 +20,7 @@ import yaml
 
 ROOT = Path("cards")
 SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "traits", "relations", "conditions",
-            "build_gaps", "single_source", "notes"}
+            "build_gaps", "single_source", "same_for_types", "notes"}
 
 # The sizes and counts a plant of each growth form is built from (a harness rule, not botany): a card for a library
 # must give each one as a trait, or say in build_gaps why the knowledge base has no value for it. Without them the
@@ -304,7 +304,7 @@ def build_problems(card: dict, vocab: Vocab | None = None) -> tuple[list[str], l
     a build_gaps entry {trait: why the KB has no value}. A build size needs two sources (one trial or one cultivar
     can be far off: an agent's banana took 3-4.7 leaves from a stressed trial and had a third of the crown), or a
     single_source entry {trait: why the KB has no second source}, which is then a warning."""
-    errs, warns = [], []
+    errs, warns = type_split_problems(card), []
     gaps = card.get("build_gaps") or {}
     single = card.get("single_source") or {}
     for key, val in (("build_gaps", gaps), ("single_source", single)):
@@ -337,6 +337,44 @@ def build_problems(card: dict, vocab: Vocab | None = None) -> tuple[list[str], l
                             f"one cultivar can be far off: find a second source (the crop as grown, not stressed), or "
                             f"say in single_source why the knowledge base has none")
     return errs, warns
+
+
+def _row_type(r: dict):
+    return r.get("plant_type", r.get("group"))
+
+
+def type_split_problems(card: dict) -> list[str]:
+    """When the card's plant types differ in height, a length that has one range for every type must say why it
+    holds for all of them (same_for_types: {trait: why, a sentence}), or be given per type. A range taken from one
+    kind of plant (tall accessions, a regional mean) and applied to a shorter type can make a plant no real one is:
+    a semi-dwarf wheat 0.60-0.73 m tall cannot carry a 0.47-0.54 m peduncle above its leafy stem. A harness rule
+    about lengths and heights, not about any crop."""
+    same = card.get("same_for_types") or {}
+    if not isinstance(same, dict) or any(not isinstance(v, str) or len(v.split()) < 3 for v in same.values()):
+        return ["same_for_types: a mapping {trait: why one range holds for every plant type (a sentence)}"]
+    rows: dict = {}
+    for r in card.get("traits") or []:
+        if isinstance(r, dict):
+            rows.setdefault(r.get("trait"), []).append(r)
+    hrows = [r for r in rows.get("plant_height", []) if r.get("min") is not None and r.get("max") is not None]
+    shared = [r for r in hrows if not _row_type(r)]
+    heights = {}
+    for k in plant_types(card):           # a type's own height row, else the rows for every type
+        own = [r for r in hrows if _row_type(r) == k] or shared
+        if own:
+            heights[k] = (min(r["min"] for r in own), max(r["max"] for r in own))
+    if len(heights) < 2 or len(set(heights.values())) < 2:
+        return []
+    errs = []
+    for t, rs in sorted(rows.items(), key=lambda kv: str(kv[0])):
+        if t == "plant_height" or not all(r.get("unit") == "m" for r in rs) or any(_row_type(r) for r in rs):
+            continue
+        if t in same:
+            continue
+        hs = ", ".join(f"{k} {v[0]}-{v[1]} m" for k, v in sorted(heights.items(), key=lambda kv: str(kv[0])))
+        errs.append(f"{t}: one range for every plant type, but the types differ in height ({hs}); give a row per "
+                    f"plant type from sources about that type, or say in same_for_types why one range holds for all")
+    return errs
 
 
 TYPE_ROWS = ("traits", "architecture")

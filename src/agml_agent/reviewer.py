@@ -57,7 +57,8 @@ GRADES = ("possible", "unusual", "doubtful", "wrong")
 OK = {"possible", "unusual"}
 MAX_BAD = 1 / 3          # share of library plants that may be doubtful or wrong
 VIEWS = ("side", "above", "row", "close", "shoot")
-PANEL = 420
+PANEL = 560
+FAULTS_MAX = 3          # faults per plant: the ones that most stop it looking like the crop
 
 BLIND = """These are six simulated 3D plants of one crop: side views in the top row, close-ups of each plant's main
 organ below. The rendering is simple untextured geometry. What crop plant is it? Judge from the structure: habit,
@@ -82,14 +83,31 @@ How the crop's card describes it:
 Architecture (organ, what it is attached to, where, which way it points):
 {rows}
 
-{earlier}Grade each view and the plant as a whole: "possible" (a real {common_one} plant could look like this), "unusual"
-(real, but rare), "doubtful" (probably not a real one), "wrong" (no real one looks like this). Say why, concretely.
+{earlier}{compare}First look at the whole plant, as someone who grows {common_one} would at a glance: would they take it
+for a {common_one} plant (habit, proportions, colour, how leaves and stems are held)? That first impression decides the
+grade more than any one part: a plant with every part present that does not look like the crop as a whole is
+"doubtful" or "wrong". Then grade each view and the plant as a whole: "possible" (a real {common_one} plant could look
+like this), "unusual" (real, but rare), "doubtful" (probably not a real one), "wrong" (no real one looks like this).
+Say why, concretely.
+Faults: at most {faults_max}, the ones that most stop it looking like a real {common_one} plant, most important first.
+A fault is about what an observer sees; a part a real plant shows only faintly (hidden in a sheath, small, same
+colour) should not be asked for more strongly than it shows in life. Do not repeat an earlier fault as a new one:
+give its status instead.
 Answer with JSON only:
-{{"views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}}, "close": {{...}},
-             "shoot": {{...}} (only if there is a view 5)}},
+{{"glance": "yes | partly | no", "views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}},
+             "close": {{...}}, "shoot": {{...}} (only if there is a view 5)}},
   "overall": "possible | unusual | doubtful | wrong", "why": "one or two sentences",
-  "faults": [{{"part": "...", "problem": "what is wrong, concretely"}}],
-  "earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any)}}"""
+  "faults": [{{"part": "...", "problem": "what is wrong, concretely"}}] (at most {faults_max}),
+  "earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any){compare_field}}}"""
+
+COMPARE = """The second image shows plants of this crop from your previous review, before the builder's latest change
+(side views, a different build). Compared with them, does this plant look more like a real {common_one} plant
+("better"), about the same ("same"), or less ("worse")? Judge the whole look, not single parts.
+
+"""
+COMPARE_FIELD = """,
+  "versus_earlier": {{"verdict": "better | same | worse", "why": "one sentence"}}"""
+VERSUS = ("better", "same", "worse")
 
 EARLIER = """Faults you named in your earlier reviews of this crop that are still open (from your own log). For each, look
 at this plant and say whether it is fixed, still there, or cannot be told from these views:
@@ -132,11 +150,17 @@ def _context(card: dict, forms: dict | None = None) -> dict:
 
 
 def _parse(text: str) -> dict:
+    """The first JSON object in a model's answer; text after it (a second object, a note) is ignored."""
     t = text.strip()
     if t.startswith("```"):
         t = t.strip("`").split("\n", 1)[1] if "\n" in t else t
-    a, b = t.find("{"), t.rfind("}")
-    return json.loads(t[a:b + 1])
+    a = t.find("{")
+    if a < 0:
+        raise ValueError("no JSON object in the answer")
+    obj, _ = json.JSONDecoder().raw_decode(t[a:])
+    if not isinstance(obj, dict):
+        raise ValueError("the answer is not a JSON object")
+    return obj
 
 
 def names_of(card: dict) -> list[str]:
@@ -171,6 +195,16 @@ def _open(p: Path):
     return Image.open(p).convert("RGB") if p and Path(p).exists() else Image.new("RGB", (PANEL, PANEL), "white")
 
 
+def _tight(im, pad: int = 12):
+    """The image cropped to what is drawn on it (white background), so a small plant fills its panel."""
+    from PIL import Image, ImageChops
+    d = ImageChops.difference(im, Image.new("RGB", im.size, (255, 255, 255))).convert("L").point(lambda v: 255 if v > 10 else 0)
+    bb = d.getbbox()
+    if not bb:
+        return im
+    return im.crop((max(0, bb[0] - pad), max(0, bb[1] - pad), min(im.width, bb[2] + pad), min(im.height, bb[3] + pad)))
+
+
 def plant_sheet(set_dir: Path, label: str, neighbours: list[str]):
     """Labelled panels: side, above, in a row (neighbours on either side, same scale), close-up, and the main shoot
     alone when the set has it."""
@@ -181,10 +215,11 @@ def plant_sheet(set_dir: Path, label: str, neighbours: list[str]):
     row = Image.new("RGB", (3 * w, h), "white")
     for k, im in enumerate(row_imgs):
         row.paste(im.resize((w, h)), (k * w, 0))
-    panels = [("1 side", side), ("2 from above", _open(set_dir / f"{label}_top.png")),
-              ("3 in a row (the middle plant)", row), ("4 close-up of the main organ", _open(set_dir / f"{label}_close.png"))]
+    panels = [("1 side", _tight(side)), ("2 from above", _tight(_open(set_dir / f"{label}_top.png"))),
+              ("3 in a row (the middle plant), one scale", row),
+              ("4 close-up of the main organ", _open(set_dir / f"{label}_close.png"))]
     if (set_dir / f"{label}_shoot.png").exists():
-        panels.append(("5 the main shoot alone", _open(set_dir / f"{label}_shoot.png")))
+        panels.append(("5 the main shoot alone", _tight(_open(set_dir / f"{label}_shoot.png"))))
     cols = 3 if len(panels) > 4 else 2
     LAB = 20
     sheet = Image.new("RGB", (cols * PANEL, 2 * (PANEL + LAB)), "white")
@@ -210,6 +245,21 @@ def group_sheet(set_dir: Path, labels: list[str]):
     return sheet
 
 
+def look_sheet(set_dir: Path, rows: list[dict]):
+    """Side views of the plants a review looked at (not those pushed out of range), at one scale: what the next
+    review compares against."""
+    from PIL import Image
+    labs = [r["label"] for r in rows if r.get("kind") != "test_pushed"][:6]
+    if not labs:
+        return None
+    W, H = 300, 520
+    sheet = Image.new("RGB", (W * len(labs), H), "white")
+    for k, lab in enumerate(labs):
+        s = _open(set_dir / f"{lab}_side.png"); s.thumbnail((W, H))
+        sheet.paste(s, (k * W + (W - s.width) // 2, H - s.height))
+    return sheet
+
+
 def _measured(row: dict, units: dict) -> str:
     return "; ".join(f"{t} {v:.3g} {units.get(t, '')}".strip() for t, v in sorted(row["measured"].items())
                      if isinstance(v, (int, float)) and not isinstance(v, bool)) or "(none)"
@@ -218,7 +268,7 @@ def _measured(row: dict, units: dict) -> str:
 # ---- the reviewer's own log ----------------------------------------------------------------------------------------
 
 LOG = "logs/reviewer.jsonl"
-EARLIER_MAX = 15          # open faults shown in one prompt (the most recent)
+EARLIER_MAX = 6           # open faults shown in one prompt (the most recent)
 STATUSES = ("fixed", "still there", "cannot tell")
 
 
@@ -252,9 +302,20 @@ def open_faults(entries: list[dict], crop: str) -> list[dict]:
             continue
         for f in e.get("faults") or []:
             out[f["id"]] = f
+        for i, text in (e.get("reworded") or {}).items():          # the same fault in newer words
+            if int(i) in out:
+                out[int(i)] = {**out[int(i)], "problem": text}
         for i in e.get("closed") or []:
             out.pop(i, None)
     return list(out.values())
+
+
+def last_look(entries: list[dict], crop: str) -> str | None:
+    """The side views of this crop's previous review (a path), for the next review to compare against."""
+    for e in reversed(entries):
+        if e.get("crop") == crop and e.get("look") and Path(e["look"]).exists():
+            return e["look"]
+    return None
 
 
 def earlier_text(faults: list[dict]) -> str:
@@ -268,10 +329,16 @@ def _key(f: dict) -> tuple:
     return (str(f.get("part", "")).strip().lower(), str(f.get("problem", "")).strip().lower())
 
 
+def _part(f: dict) -> str:
+    return str(f.get("part", "")).strip().lower()
+
+
 def log_entry(entries: list[dict], crop: str, kind: str, library: str, rows: list[dict], answers: list[dict],
-              shown: list[dict], verdict: str | None = None) -> dict:
-    """One review in the log: the earlier faults it found fixed (closed: fixed on some plant, still there on none)
-    and the new faults it named (not on plants pushed out of range on purpose), with ids that go on from the log."""
+              shown: list[dict], verdict: str | None = None, look: str | None = None, compared: bool = True) -> dict:
+    """One review in the log: the earlier faults it found fixed (closed: fixed on some plant, still there on none),
+    the new faults it named (not on plants pushed out of range on purpose; at most FAULTS_MAX per plant), with ids
+    that go on from the log, and how the plants compared with the previous review's (versus). A new fault about the
+    same part as an open one is that fault in new words: it rewords the open fault instead of adding one."""
     seen: dict = {}
     for a in answers:
         for x in (a or {}).get("earlier") or []:
@@ -281,22 +348,37 @@ def log_entry(entries: list[dict], crop: str, kind: str, library: str, rows: lis
     shown_ids = {f["id"] for f in shown}
     closed = sorted(i for i, st in seen.items() if i in shown_ids and "fixed" in st and "still there" not in st)
     still = sorted(i for i, st in seen.items() if i in shown_ids and "still there" in st)
-    known = {_key(f) for f in open_faults(entries, crop) if f["id"] not in closed}
+    still_open = [f for f in open_faults(entries, crop) if f["id"] not in closed]
+    known = {_key(f) for f in still_open}
+    by_part = {_part(f): f["id"] for f in still_open if _part(f)}
     nxt = 1 + max((f["id"] for e in entries for f in e.get("faults") or []), default=0)
-    new = []
+    new, reworded = [], {}
     for r, a in zip(rows, answers):
         if r.get("kind") == "test_pushed":
             continue
-        for f in (a or {}).get("faults") or []:
+        for f in ((a or {}).get("faults") or [])[:FAULTS_MAX]:
             if not isinstance(f, dict) or not f.get("problem") or _key(f) in known:
                 continue
             known.add(_key(f))
+            if _part(f) in by_part:
+                reworded.setdefault(by_part[_part(f)], f["problem"])
+                continue
             new.append({"id": nxt, "part": f.get("part", ""), "problem": f["problem"], "plant": r.get("label"),
                         "plant_type": r.get("plant_type")})
+            if _part(f):
+                by_part[_part(f)] = nxt
             nxt += 1
+    versus = {v: 0 for v in VERSUS}
+    for r, a in zip(rows, answers):
+        v = str(((a or {}).get("versus_earlier") or {}).get("verdict", "")).strip().lower()
+        if r.get("kind") != "test_pushed" and v in versus:
+            versus[v] += 1
     return {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "crop": crop, "kind": kind, "library": library,
             "verdict": verdict, "grades": {r["label"]: grade(a or {}) for r, a in zip(rows, answers)},
-            "closed": closed, "still_there": still, "faults": new}
+            "closed": closed, "still_there": still, "faults": new,
+            "reworded": {str(k): v for k, v in reworded.items()},
+            "versus": versus if compared and any(versus.values()) else None,
+            "look": look}
 
 
 def write_log(path: Path | None, entry: dict) -> None:
@@ -362,7 +444,7 @@ def verdict(rows: list[dict], plants: list[dict], blind: list[dict], names: list
             "faults": [{"plant": r["label"], "plant_type": r["plant_type"], "overall": grade(a), "why": a.get("why"),
                         "views": {k: v for k, v in (a.get("views") or {}).items()
                                   if isinstance(v, dict) and str(v.get("grade", "")).lower() not in OK},
-                        "faults": a.get("faults") or []} for r, a in bad]}
+                        "faults": (a.get("faults") or [])[:FAULTS_MAX]} for r, a in bad]}
 
 
 def _setup(library_dir: str) -> tuple[Path, Path, dict, dict]:
@@ -380,12 +462,14 @@ def _setup(library_dir: str) -> tuple[Path, Path, dict, dict]:
 def _asker(complete):
     complete = complete or _openai_complete
 
-    def ask(text, image):
+    def ask(text, image, extra=None):
+        content = [{"type": "text", "text": text},
+                   {"type": "image_url", "image_url": {"url": "data:image/png;base64," + _b64(image)}}]
+        if extra is not None:
+            content.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + _b64(extra)}})
         for attempt in range(2):                                   # one retry: an empty answer happens
             try:
-                out, reasoning = complete([{"role": "user", "content": [
-                    {"type": "text", "text": text},
-                    {"type": "image_url", "image_url": {"url": "data:image/png;base64," + _b64(image)}}]}])
+                out, reasoning = complete([{"role": "user", "content": content}])
                 a = _parse(out)
                 a["reasoning"] = reasoning
                 return a
@@ -395,15 +479,27 @@ def _asker(complete):
     return ask
 
 
-def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str):
+def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str, before: str | None = None):
+    """before: the previous review's side views (a path), shown as a second image to compare against."""
+    prev = _open(Path(before)) if before else None
     def job(r):
         pool = libs or [x["label"] for x in rs["plants"]]
         others = [x for x in pool if x != r["label"]] or [r["label"]]
         k = pool.index(r["label"]) if r["label"] in pool else 0
         nb = [others[k % len(others)], others[(k + 1) % len(others)]]
-        text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier=earlier, **ctx)
-        return ask(text, plant_sheet(sd, r["label"], nb))
+        text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier=earlier,
+                            compare=COMPARE.format(**ctx) if prev else "", compare_field=COMPARE_FIELD if prev else "",
+                            faults_max=FAULTS_MAX, **ctx)
+        return ask(text, plant_sheet(sd, r["label"], nb), prev)
     return job
+
+
+def _save_look(sd: Path, rows: list[dict]) -> str | None:
+    im = look_sheet(sd, rows)
+    if im is None:
+        return None
+    im.save(sd / "look.png")
+    return str(sd / "look.png")
 
 
 def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = TESTS, seed: int = 1,
@@ -425,7 +521,8 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
     rows = rs["plants"]
     ask = _asker(complete)
     libs = [r["label"] for r in rows if r["kind"] == "library"]
-    plant_job = _plant_job(ask, sd, rs, ctx, libs, earlier_text(shown))
+    before = last_look(entries, ctx["name"])
+    plant_job = _plant_job(ask, sd, rs, ctx, libs, earlier_text(shown), before)
 
     six = libs[:6]
     jobs = [("plant", r) for r in rows] + [("blind", None)] * votes + [("missing", None)]
@@ -442,7 +539,8 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
     blind = answers[len(rows):len(rows) + votes]
     missing = answers[-1]
     out = verdict(rows, plants, blind, names_of(card))
-    entry = log_entry(entries, ctx["name"], "round", str(library_dir), rows, plants, shown, out["verdict"])
+    entry = log_entry(entries, ctx["name"], "round", str(library_dir), rows, plants, shown, out["verdict"],
+                      _save_look(sd, rows), compared=before is not None)
     write_log(lp, entry)
     out.update({"library": str(library_dir), "crop": ctx["name"], "set": str(sd), "names": names_of(card),
                 "model": os.environ.get("REVIEWER_MODEL") or os.environ.get("JUDGE_MODEL") or "deepseek-flash",
@@ -451,6 +549,7 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
                             **({"pushed": r["pushed"], "valid": r.get("valid")} if r.get("pushed") else {}),
                             "answer": a} for r, a in zip(rows, plants)],
                 "earlier": {"shown": shown, "closed": entry["closed"], "still_there": entry["still_there"]},
+                "versus_earlier": entry["versus"], "compared_with": before,
                 "open_faults": open_faults(entries + [entry], ctx["name"]),
                 "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING}})
     return out
@@ -473,19 +572,23 @@ def review_plants(library_dir: str, plants: list[int] | None = None, complete=No
     sd = root / "sim/out/review" / rel / ("trial-" + time.strftime("%Y%m%d-%H%M%S"))
     rs = make_set(lib, sd, n=len(ids) or 2, tests=0, plants=ids or None)
     rows = rs["plants"]
-    job = _plant_job(_asker(complete), sd, rs, ctx, [r["label"] for r in rows], earlier_text(shown))
+    before = last_look(entries, ctx["name"])
+    job = _plant_job(_asker(complete), sd, rs, ctx, [r["label"] for r in rows], earlier_text(shown), before)
     with ThreadPoolExecutor(workers) as ex:
         answers = list(ex.map(job, rows))
-    entry = log_entry(entries, ctx["name"], "trial", str(library_dir), rows, answers, shown)
+    entry = log_entry(entries, ctx["name"], "trial", str(library_dir), rows, answers, shown, look=_save_look(sd, rows),
+                      compared=before is not None)
     write_log(lp, entry)
     by_id = {f["id"]: f for f in shown}
     return {"crop": ctx["name"], "set": str(sd),
             "plants": [{"plant": r["plant"], "plant_type": r.get("plant_type"), "label": r["label"],
-                        "overall": grade(a), "why": a.get("why"), "error": a.get("error"),
+                        "overall": grade(a), "glance": a.get("glance"), "why": a.get("why"), "error": a.get("error"),
+                        "versus_earlier": a.get("versus_earlier"),
                         "views": {k: v for k, v in (a.get("views") or {}).items() if isinstance(v, dict)},
                         "faults": a.get("faults") or []} for r, a in zip(rows, answers)],
             "earlier_faults": [{**by_id[i], "status": "fixed"} for i in entry["closed"]]
                               + [{**by_id[i], "status": "still there"} for i in entry["still_there"]],
+            "versus_earlier": entry["versus"],
             "open_faults": open_faults(entries + [entry], ctx["name"])}
 
 
@@ -519,13 +622,17 @@ def short(out: dict) -> str:
         lines.append(f"  plant {f['plant']} ({f['plant_type']}) {f['overall']}: {f['why']}")
         for v, g in f["views"].items():
             lines.append(f"    {v}: {g.get('grade')}: {g.get('why')}")
-        for x in f["faults"][:4]:
+        for x in f["faults"][:FAULTS_MAX]:
             lines.append(f"    fault: {x.get('part')}: {x.get('problem')}")
     wrong_tests = [p for p in out["plants"] if p["kind"] != "library" and p.get("valid", True)
                    and grade(p["answer"]) and ((grade(p["answer"]) in OK) != (p["expect"] == "pass"))]
     for p in wrong_tests:
         lines.append(f"  hidden test {p['label']} ({p['kind']}{', ' + p['pushed'] + ' pushed' if p.get('pushed') else ''}) "
                      f"graded {grade(p['answer'])}, expected to {p['expect']}")
+    if out.get("versus_earlier"):
+        v = out["versus_earlier"]
+        lines.append(f"  compared with the previous review's plants: {v['better']} better, {v['same']} the same, "
+                     f"{v['worse']} worse")
     e = out.get("earlier") or {}
     by_id = {f["id"]: f for f in e.get("shown") or []}
     for i in e.get("still_there") or []:

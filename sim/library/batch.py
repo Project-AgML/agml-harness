@@ -176,16 +176,19 @@ def sharpest_turn(built, link: dict) -> float | None:
 
 def compare(card: dict, rec: dict, link: dict, ptype: str | None, turn: float | None = None) -> dict:
     """Is one plant inside the real ranges? outside: each measured trait outside its range, farthest first (how far
-    as a share of the range's width); faults: broken architecture rows (of all plants or this type), the general
+    as a share of the range's width), except traits LINK says the build does not set (status fixed, scene or none:
+    the builder's choice, e.g. to keep Helios's own geometry), which go in outside_unset and do not reject; faults: broken architecture rows (of all plants or this type), the general
     rules (below ground, inside the main stem), a sharp turn of the main stem."""
     import check
-    outside = []
+    outside, not_set = [], []
+    status = check.link_status(link, None)
     for t in ranged_traits(card, link, rec.get("measured") or {}):
         lo, hi = real_range(card, t, ptype)
         v = float(rec["measured"][t])
         if not lo <= v <= hi:
             far = (lo - v if v < lo else v - hi) / max(hi - lo, 1e-12)
-            outside.append({"trait": t, "value": round(v, 6), "range": [lo, hi], "far": round(far, 3)})
+            o = {"trait": t, "value": round(v, 6), "range": [lo, hi], "far": round(far, 3)}
+            (not_set if (status.get(t) or {}).get("status") in UNSET else outside).append(o)
     outside.sort(key=lambda o: -o["far"])
     faults = []
     st = rec.get("structure")
@@ -198,7 +201,10 @@ def compare(card: dict, rec: dict, link: dict, ptype: str | None, turn: float | 
         faults += check.general_problems(st)
     if turn is not None and turn > TURN_MAX:
         faults.append(f"main stem turns {turn:.0f} deg between two segments (more than {TURN_MAX:.0f}: a fold)")
-    return {"kept": not outside and not faults, "outside": outside, "faults": faults}
+    out = {"kept": not outside and not faults, "outside": outside, "faults": faults}
+    if not_set:      # outside, but a trait the build says it does not set: reported, not a reason to reject
+        out["outside_unset"] = sorted(not_set, key=lambda o: -o["far"])
+    return out
 
 
 # ---- coverage ----------------------------------------------------------------------------------------------------
@@ -445,7 +451,7 @@ def side_frame(fd, top: float) -> float:
     return max(float(getattr(fd, "RENDER_HEIGHT", 1.9)), 1.05 * top)
 
 
-def render_top(built, path: Path, height_m: float = 1.9) -> None:
+def render_top(built, path: Path, height_m: float = 1.9, size=(480, 480)) -> None:
     """The plant from above, framed on its spread (the side view, at one scale, compares sizes)."""
     from pyhelios import Visualizer
     from pyhelios.types import RGBcolor, vec3
@@ -454,7 +460,7 @@ def render_top(built, path: Path, height_m: float = 1.9) -> None:
     v = np.asarray(flat, float).reshape(-1, 3)
     half = float(np.abs(v[:, :2]).max()) if len(v) else 0.5 * height_m   # framed on the plant's spread
     top = float(v[:, 2].max()) if len(v) else height_m
-    vis = Visualizer(480, 480, antialiasing_samples=4, headless=True)
+    vis = Visualizer(size[0], size[1], antialiasing_samples=4, headless=True)
     vis.buildContextGeometry(ctx)
     vis.setBackgroundColor(RGBcolor(1, 1, 1))
     vis.setLightingModel("phong")
@@ -601,6 +607,10 @@ def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict,
 
 # ---- the main shoot alone (a reviewer view) ------------------------------------------------------------------------
 
+UNSET = {"fixed", "scene", "none"}   # LINK statuses of traits the build does not set: they do not reject a plant
+REVIEW_SIDE = (720, 1280)   # px: the reviewer's views, twice the library renders (thin parts stay visible)
+REVIEW_TOP = (900, 900)
+REVIEW_CLOSE = (800, 800)
 SHOOT_TOUCH = 0.004   # m: parts closer than this are joined
 CROWN = 0.08          # share of the plant's height at its base where shoots meet: nothing is joined through it
 AXIS_STEP = 0.005     # m: spacing of points along a centreline
@@ -622,64 +632,82 @@ def _cell_ids(V: np.ndarray, cs: float, shift: float) -> np.ndarray:
     return inv.reshape(-1)
 
 
-def joined(prims: list[np.ndarray], axis: np.ndarray, crown_z: float, touch: float = SHOOT_TOUCH) -> list[int]:
-    """Indices of the primitives joined to an axis (a point cloud): those within `touch` of it, then of them, and so
-    on; a primitive whose centre is below crown_z is kept when it touches but joins nothing further (shoots meet at
-    the crown). Two grids, the second shifted half a cell, so parts that touch across a cell boundary still join."""
-    if not prims or axis is None or not len(axis):
-        return []
-    owner = np.concatenate([np.full(len(v), i) for i, v in enumerate(prims)] + [np.full(len(axis), -1)])
-    V = np.vstack(prims + [axis])
+def split(prims: list[np.ndarray], axes: list[np.ndarray], crown_z: float, touch: float = SHOOT_TOUCH) -> list[int]:
+    """Which shoot each primitive belongs to: the index of the axis (a point cloud per shoot's stem) whose spread
+    reaches it first, or -1. All axes spread at once, one touch at a time, so a tiller that leans on the main stem
+    keeps its own leaves and ear: they are reached from its own stem first. A primitive whose centre is below
+    crown_z is claimed when touched but passes nothing on (shoots meet at the crown). Two grids, the second shifted
+    half a cell, so parts that touch across a cell boundary still join."""
+    owner_of = [-1] * len(prims)
+    axes = [a for a in axes if a is not None and len(a)]
+    if not prims or not axes:
+        return owner_of
+    src = np.concatenate([np.full(len(v), i) for i, v in enumerate(prims)]
+                         + [np.full(len(a), -2 - k) for k, a in enumerate(axes)])
+    V = np.vstack(prims + axes)
     low = np.array([float(v[:, 2].mean()) < crown_z for v in prims])
-    groups = []      # per grid: cell -> primitives, primitive -> cells
+    groups = []      # per grid: cell -> primitives and axes, primitive or axis -> cells
     for shift in (0.0, touch / 2):
         cid = _cell_ids(V, touch, shift)
         cells: dict = {}
-        for c, o in zip(cid.tolist(), owner.tolist()):
-            cells.setdefault(c, set()).add(o)
         of: dict = {}
-        for c, o in zip(cid.tolist(), owner.tolist()):
+        for c, o in zip(cid.tolist(), src.tolist()):
+            cells.setdefault(c, set()).add(o)
             of.setdefault(o, set()).add(c)
         groups.append((cells, of))
-    keep, frontier = set(), [-1]
+    frontier = [(-2 - k, k) for k in range(len(axes))]      # (node, shoot)
     while frontier:
         nxt = []
-        for o in frontier:
+        for o, shoot in frontier:
             for cells, of in groups:
                 for c in of.get(o, ()):
-                    for q in cells[c]:
-                        if q >= 0 and q not in keep:
-                            keep.add(q)
+                    for q in sorted(x for x in cells[c] if x >= 0):
+                        if owner_of[q] == -1:
+                            owner_of[q] = shoot
                             if not low[q]:
-                                nxt.append(q)
+                                nxt.append((q, shoot))
         frontier = nxt
-    return sorted(keep)
+    return owner_of
 
 
-def main_shoot_axis(built, link: dict) -> np.ndarray | None:
-    """Points of the main stem: Helios's main-shoot centreline, or the tallest instance of the organ the card calls
-    the main axis (named as the check names organs)."""
+def joined(prims: list[np.ndarray], axis: np.ndarray, crown_z: float, touch: float = SHOOT_TOUCH,
+           others: list[np.ndarray] | None = None) -> list[int]:
+    """Indices of the primitives of the shoot whose stem is `axis` (split, with the other shoots' stems as rivals)."""
+    if axis is None or not len(axis):
+        return []
+    own = split(prims, [axis] + list(others or []), crown_z, touch)
+    return [i for i, o in enumerate(own) if o == 0]
+
+
+def shoot_axes(built, link: dict) -> list[np.ndarray]:
+    """The stems of the plant's shoots, main stem first: Helios's shoot centrelines (main shoot, then the others), or
+    the instances of the organ the card calls the main axis (named as the check names organs), tallest first."""
     import build as bld
     helios, tagged, centre, _ = bld.organ_points(built)
     axis = bld.main_axis(link)
     named = bld.named_organs(helios, tagged, link)
     if axis not in tagged and centre is not None and len(centre) > 1:
-        return _densify(np.asarray(centre, float))
-    inst = named.get(axis) or []
-    if not inst:
-        return None
-    best = max(inst, key=lambda v: float(np.ptp(v[:, 2])) if len(v) else 0.0)
-    return best if len(best) > 2 else _densify(best)
+        return [_densify(np.asarray(centre, float))] + [_densify(np.asarray(v, float)) for v in helios.get("branch") or []
+                                                        if len(v) > 1]
+    inst = [v for v in named.get(axis) or [] if len(v)]
+    inst.sort(key=lambda v: -float(np.ptp(v[:, 2])))
+    return [v if len(v) > 2 else _densify(v) for v in inst]
+
+
+def main_shoot_axis(built, link: dict) -> np.ndarray | None:
+    """Points of the main stem (the first of shoot_axes)."""
+    ax = shoot_axes(built, link)
+    return ax[0] if ax else None
 
 
 def render_shoot(built, link: dict, path: Path, height_m: float) -> bool:
-    """The main shoot alone, from the side (the same camera as the side view): every primitive not joined to the main
-    stem above the crown is deleted, so call this last on a built plant. False when there is no main stem."""
+    """The main shoot alone, from the side (the same camera as the side view): every primitive that belongs to another
+    shoot or to none (split) is deleted, so call this last on a built plant. False when there is no main stem."""
     import build as bld
     ctx = built[0]
-    axis = main_shoot_axis(built, link)
+    axes = shoot_axes(built, link)
     uu = list(ctx.getAllUUIDs())
-    if axis is None or not uu:
+    if not axes or not uu:
         return False
     flat, off = ctx.getPrimitiveVertices(uu)
     flat = np.asarray(flat, float)
@@ -689,13 +717,13 @@ def render_shoot(built, link: dict, path: Path, height_m: float) -> bool:
     prims = [flat[off[i]:off[i + 1]].reshape(-1, 3) for i in range(len(uu))]
     z = flat.reshape(-1, 3)[:, 2]
     crown = float(z.min() + CROWN * (z.max() - z.min()))
-    keep = set(joined(prims, axis, crown))
+    keep = set(joined(prims, axes[0], crown, others=axes[1:]))
     if not keep:
         return False
     drop = [u for k, u in enumerate(uu) if k not in keep]
     if drop:
         ctx.deletePrimitive(drop)
-    bld.render(built, path, height_m=height_m)
+    bld.render(built, path, height_m=height_m, size=REVIEW_SIDE)
     return True
 
 
@@ -779,11 +807,11 @@ def cmd_review_set(a) -> None:
         label = chr(ord("A") + lab_i)
         p = e["plant"]
         rec, built = made[lab_i]
-        bld.render(built, out / f"{label}_side.png", height_m=frame)
-        render_top(built, out / f"{label}_top.png", frame)
+        bld.render(built, out / f"{label}_side.png", height_m=frame, size=REVIEW_SIDE)
+        render_top(built, out / f"{label}_top.png", frame, size=REVIEW_TOP)
         if rec["extra"].get("close_up"):
             bld.render(built, out / f"{label}_close.png", look=rec["extra"]["close_up"],
-                       distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45))
+                       distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45), size=REVIEW_CLOSE)
         res = compare(card, rec, link, p["group"], sharpest_turn(built, link))
         try:              # last: it deletes the rest of the plant
             render_shoot(built, link, out / f"{label}_shoot.png", frame)

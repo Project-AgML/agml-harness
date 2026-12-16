@@ -27,10 +27,12 @@ Each layer is built only from the layers before it, which are frozen while you w
 | **build file** `memory/sim/<genus_species>/foundation.py` | you (step 2) | write, try, build |
 | library `library/<family>/<genus_species>/` (batches, kept plants, coverage, manifest) | `library_batch` only | batches append-only |
 | independent check | the launcher, after your session | kept plants inside their ranges, rebuilds 3 of them, the card's rows on every plant |
-| reviewer agent | the launcher, after the check (whether or not it passed); the builder any time with `plant_review` | views of each plant (side, above, in a row, close-up, its main shoot alone), hidden test plants, blind: what plant is it?, what is missing; it remembers the faults it named and says when they are fixed |
+| reviewer agent | the launcher, after the check (whether or not it passed); the builder any time with `plant_review` | views of each plant (side, above, in a row, close-up, its main shoot alone), hidden test plants, blind: what plant is it?, what is missing; the whole plant at a glance first, at most three faults, better or worse than its previous review; it remembers the faults it named and says when they are fixed |
+| questions about the card `handoff/card_questions.jsonl` | the builder asks (`card_question`), the reader answers (`card_answer`) | read with `card_questions` |
 
-Sessions per crop; the prompt says which: read (step 1, the card), grow (steps 2 and 3, library and notes), and fix
-sessions when the check or the reviewer finds faults.
+Sessions per crop; the prompt says which: read (step 1, the card), grow (steps 2 and 3, library and notes), fix
+sessions when the check or the reviewer finds faults, and, before a fix session, a reader session that answers the
+builder's questions about the card (`card_question`, `card_answer`).
 
 ## Step 1: the card
 Find the accepted name with `kb_name`. Find each organ, trait and form id with `vocab_search` ("fruit length",
@@ -59,6 +61,11 @@ Each needs a range from the crop as grown, from two sources (one stressed or one
 a banana built from a stressed trial's 3-4 leaves has a third of its crown). If the knowledge base truly has only
 one source, say why in `single_source`; if it has none, say why in `build_gaps`; the builder then uses a named
 constant, and the plant may look wrong.
+**Plant types differ: so do their parts.** A range belongs to the plants it was measured on. When the plant types
+differ in height, give each length (peduncle, internode, leaf, ear) a row per plant type from sources about that
+type, or say in `same_for_types` why one range holds for all. A range of regional or cultivar means from tall
+accessions, put on a short type, makes a plant no real one is. Check that the parts fit the whole: the lengths
+along one stem must fit inside that type's height.
 
 ```yaml
 new_terms: {traits: {<id>: {organ: <organ>, category: size, units: [m], measure: <how, on the plant>, definition: ...,
@@ -81,6 +88,7 @@ relations:                                                        # optional, so
   - {kind: correlation, traits: [<b>, <c>], r: , context: , sources: [...]}   # all pairs from one table
 build_gaps: {<trait>: why the knowledge base has no value for it}   # only build sizes truly missing
 single_source: {<trait>: why the knowledge base has no second source}   # only build sizes with one source
+same_for_types: {<trait>: why one range holds for every plant type}    # lengths with no row per plant type
 conditions: [{id: , kind: nutrient | water | temperature | disease | pest | mechanical | weed, visible: ,
               effects: [{trait: , change: increase | decrease, by: }], sources: [...]}]
 notes: what the knowledge base lacks
@@ -119,7 +127,15 @@ without the crop's name, what plant they are.
 
 How each trait is reached is yours to decide: a Helios parameter, your own geometry for an organ, or neither
 (`fixed` in LINK with the reason, when nothing you can build varies it). Say in LINK which it is, truthfully: a trait
-set by your own geometry is `build`, not `parameter`.
+set by your own geometry is `build`, not `parameter`. A `fixed` trait does not reject plants (its values are
+reported, not judged): keeping Helios's own organ, which looks like the crop, is better than replacing it with
+geometry of your own that hits a number but looks wrong. Replace a Helios organ only when the reviewer finds the
+Helios one wrong.
+
+**When the card seems wrong.** If a row cannot be met by any plant that looks like the crop (two lengths that do not
+fit in the plant's height, a range that seems to come from another kind of plant), ask the reader: `card_question`
+with the row and what conflicts. Do not bend the plant out of shape to fit it; the reader answers before your next
+session and may change the card.
 
 - **Helios has a model of the crop** (`PlantArchitecture.loadPlantModelFromLibrary`, e.g. wheat, soybean): start
   from it. Read its source for every parameter that varies a card trait (organ sizes, e.g. a per-shoot scale for an
@@ -194,7 +210,9 @@ look at teaches more than more source reading.
    crop as a whole (habit, proportions, leaf size and number, how the fruit or ear is held, as a photo of the crop
    would show it) and follow every row. For each row with a `shape`, `library_view` with `organ: <that organ>`.
    Then ask the reviewer: `plant_review` on the trial. It is not you: it sees what you may have stopped seeing.
-   Grow batches only when it finds the plants possible or unusual.
+   It first judges the whole plant at a glance, names at most three faults, most important first, and compares
+   your plants with those of its previous review (better, same, worse): if it says worse, undo your last change
+   before anything else. Grow batches only when it finds the plants possible or unusual.
 2. **Grow, measure, compare.** `library_batch` into `library/<family>/<genus_species>` for each plant type (the
    first batch of a type: 60-150 plants, drawn widely) → `job_status` (it waits for the batch) shows how many were
    kept, why the others were rejected, and the coverage of each real range with its gaps.
@@ -216,7 +234,9 @@ look at teaches more than more source reading.
 it names (a part missing, too large, held wrongly) is a fault of the build file, like a rejection. The prompt gives
 its review and the faults it still has open. Put them in your log, change how the plant is built, try a few plants
 and ask `plant_review` whether each fault is fixed, and only then grow again. A fault stays open until the reviewer
-finds it fixed.
+finds it fixed. Fix the cause, not the words: a fault such as "no visible nodes" or "no crown" is rarely fixed by
+adding a ring or a cone; ask what a real plant looks like there, and whether your geometry hides or replaces
+something Helios already draws. One change at a time, then look and ask.
 
 ## Step 3: notes
 `notes/<genus_species>.md`: what you found, what the knowledge base lacked, how each architecture row is built, the

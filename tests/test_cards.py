@@ -304,3 +304,31 @@ def test_plant_types():
         c = copy.deepcopy(card)
         fn(c)
         assert any(expect in e for e in errs(c)), (expect, errs(c))
+
+
+def _typed_card(peduncle_rows, same=None):
+    s = [{"ref": "doi:10.1/x", "quote": "q", "accessed": "2026-12-16"}]
+    c = {"identity": {"plant_types": {"short": {"description": "short type"}, "tall": {"description": "tall type"}}},
+         "traits": [{"trait": "plant_height", "min": 0.5, "max": 1.6, "unit": "m", "sources": s},
+                    {"trait": "plant_height", "min": 0.6, "max": 0.73, "unit": "m", "plant_type": "short", "sources": s},
+                    {"trait": "tillers_per_plant", "min": 2, "max": 8, "unit": "count", "sources": s}]
+         + [{**r, "trait": "peduncle_length", "unit": "m", "sources": s} for r in peduncle_rows]}
+    if same is not None:
+        c["same_for_types"] = same
+    return c
+
+
+def test_a_length_shared_by_types_of_different_height_must_say_why():
+    one = _typed_card([{"min": 0.47, "max": 0.54}])
+    errs = cards.type_split_problems(one)
+    assert len(errs) == 1 and errs[0].startswith("peduncle_length: one range for every plant type")
+    assert "short 0.6-0.73 m" in errs[0] and "tall 0.5-1.6 m" in errs[0]
+    assert cards.type_split_problems(_typed_card([{"min": 0.2, "max": 0.3, "plant_type": "short"},
+                                                  {"min": 0.4, "max": 0.55, "plant_type": "tall"}])) == []
+    assert cards.type_split_problems(_typed_card([{"min": 0.47, "max": 0.54}],
+                                                 {"peduncle_length": "Rht genes shorten lower internodes only"})) == []
+    assert "same_for_types" in cards.type_split_problems(_typed_card([{"min": 0.4, "max": 0.5}], {"peduncle_length": "x"}))[0]
+    flat = _typed_card([{"min": 0.47, "max": 0.54}])
+    flat["traits"] = [r for r in flat["traits"] if r.get("plant_type") != "short"]      # one height for both types
+    assert cards.type_split_problems(flat) == []
+    assert "peduncle_length" in " ".join(cards.build_problems(one)[0])

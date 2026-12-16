@@ -176,13 +176,15 @@ def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: 
     return json.loads(json.dumps(rec)), built
 
 
-def render(built, path: Path, look=None, distance: float = 0.45, height_m: float = 1.9) -> None:
-    """Oblique side view, the same camera for every plant so their sizes compare; or a close-up at `look`."""
+def render(built, path: Path, look=None, distance: float = 0.45, height_m: float = 1.9, size=None) -> None:
+    """Oblique side view, the same camera for every plant so their sizes compare; or a close-up at `look`.
+    size: (width, height) in pixels (default 360x640 for a side view, 480x480 for a close-up)."""
     from pyhelios import Visualizer
     from pyhelios.types import RGBcolor, vec3
 
     ctx = built[0]
-    vis = Visualizer(360, 640, antialiasing_samples=4, headless=True) if look is None else Visualizer(480, 480, 8, headless=True)
+    w, h = size or ((360, 640) if look is None else (480, 480))
+    vis = Visualizer(w, h, antialiasing_samples=4 if look is None else 8, headless=True)
     vis.buildContextGeometry(ctx)
     vis.setBackgroundColor(RGBcolor(1, 1, 1))
     vis.setLightingModel("phong")

@@ -473,6 +473,29 @@ def log_read(chars: int = 20000) -> dict:
     return runs.log_read(chars)
 
 
+@tool
+def card_question(about: str, problem: str) -> dict:
+    """(Builder) Ask the reader agent about the card when you believe a row is wrong: no real plant fits it, two
+    rows cannot both hold, or a range seems to come from a different kind of plant. about: the trait or row and
+    plant type; problem: what you measured or saw and what it conflicts with. The reader checks its sources and
+    answers before your next session (it may change the card, which restarts the library). Keep working on the rest
+    meanwhile; do not bend the plant out of shape to fit a row you have asked about."""
+    return runs.card_question(about, problem)
+
+
+@tool
+def card_answer(question_id: int, answer: str, changed: bool) -> dict:
+    """(Reader) Answer one of the builder's questions about the card: what the sources say, and whether you changed
+    the card (changed=true) or why the row stands."""
+    return runs.card_answer(question_id, answer, changed)
+
+
+@tool
+def card_questions() -> dict:
+    """The builder's questions about the card and the reader's answers so far."""
+    return {"questions": runs.card_questions()}
+
+
 def main() -> None:
     mcp.run()
 

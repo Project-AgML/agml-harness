@@ -280,6 +280,82 @@ def log_read(chars: int = 20000, run: Path | None = None) -> dict:
     return {"ok": True, "path": p.relative_to(run).as_posix(), "total_chars": len(t), "text": t[-max(0, chars):]}
 
 
+HANDOFF = "handoff"
+QUESTIONS = "handoff/card_questions.jsonl"
+
+
+def _questions(run: Path) -> list[dict]:
+    p = run / QUESTIONS
+    return [json.loads(x) for x in p.read_text().splitlines() if x.strip()] if p.exists() else []
+
+
+def card_questions(run: Path | None = None, open_only: bool = False) -> list[dict]:
+    """The builder's questions about the card, each with the reader's answer once given."""
+    run = run or active()
+    if run is None:
+        return []
+    qs: dict = {}
+    for e in _questions(run):
+        if e.get("kind") == "question":
+            qs[e["id"]] = {**e, "answer": None}
+        elif e.get("kind") == "answer" and e.get("id") in qs:
+            qs[e["id"]]["answer"] = {k: e[k] for k in ("text", "changed", "ts") if k in e}
+    out = list(qs.values())
+    return [q for q in out if q["answer"] is None] if open_only else out
+
+
+def _append_question(run: Path, entry: dict) -> None:
+    p = run / QUESTIONS
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def card_question(about: str, problem: str, run: Path | None = None) -> dict:
+    """The builder asks the reader about the card: a row it believes no real plant fits, or two rows that cannot
+    both hold. The reader answers between sessions (and may change the card, with sources)."""
+    run = run or active()
+    if run is None:
+        return {"ok": False, "error": "no run (set AGML_RUN_DIR)"}
+    if role() == "reader":
+        return {"ok": False, "error": "the reader answers questions (card_answer); the builder asks them"}
+    if not about.strip() or len(problem.split()) < 5:
+        return {"ok": False, "error": "say which row (trait and plant type) and, in a sentence or more, why no real "
+                                      "plant fits it: what you measured or saw, and what it conflicts with"}
+    n = 1 + max((q["id"] for q in card_questions(run)), default=0)
+    _append_question(run, {"kind": "question", "id": n, "about": about.strip(), "problem": problem.strip(),
+                           "from": role() or "person", "ts": dt.datetime.now().isoformat(timespec="minutes")})
+    return {"ok": True, "id": n, "note": "the reader answers before your next session; keep working on the rest"}
+
+
+def card_answer(qid: int, text: str, changed: bool, run: Path | None = None) -> dict:
+    """The reader's answer to a builder question: what it found and whether it changed the card."""
+    run = run or active()
+    if run is None:
+        return {"ok": False, "error": "no run (set AGML_RUN_DIR)"}
+    if role() not in (None, "reader"):
+        return {"ok": False, "error": "only the reader answers card questions"}
+    if not any(q["id"] == qid for q in card_questions(run, open_only=True)):
+        return {"ok": False, "error": f"no open question {qid}"}
+    if len(text.split()) < 5:
+        return {"ok": False, "error": "answer in a sentence or more: what the sources say, and what you changed or why not"}
+    _append_question(run, {"kind": "answer", "id": qid, "text": text.strip(), "changed": bool(changed),
+                           "ts": dt.datetime.now().isoformat(timespec="minutes")})
+    return {"ok": True, "id": qid}
+
+
+def questions_text(run: Path, open_only: bool) -> str:
+    """For the launcher's prompts: the questions (open ones for the reader; answered ones for the builder)."""
+    out = []
+    for q in card_questions(run, open_only):
+        line = f"  question {q['id']} ({q['about']}): {q['problem']}"
+        if q.get("answer"):
+            line += f"\n    reader's answer ({'card changed' if q['answer'].get('changed') else 'card unchanged'}): " \
+                    f"{q['answer']['text']}"
+        out.append(line)
+    return "\n".join(out)
+
+
 # --------------------------------------------------------------------------------- the agent's file tools (in a run)
 
 def _writable(p: Path, run: Path) -> str | None:
@@ -288,6 +364,8 @@ def _writable(p: Path, run: Path) -> str | None:
         return err
     if rel and rel[0] == LOGS:
         return "logs/ is written with log_add (dated entries, appended), not replaced"
+    if rel and rel[0] == HANDOFF:
+        return "handoff/ is written with card_question and card_answer, not by file tools"
     if rel and rel[0] in PROTECTED:
         return f"{rel[0]} is written by the harness, not by the agent"
     if rel[:2] == ("memory", "vocab") and ((info(run) or {}).get("vocab") or {}).get("fixed"):

@@ -1,6 +1,7 @@
 """The reviewer agent: its verdict rules, its prompts (blind, per plant, what is missing) and its hidden test
 plants, with a scripted model and a review set on disk (no API calls, no Helios)."""
 import json
+from pathlib import Path
 
 from PIL import Image
 
@@ -203,3 +204,58 @@ def test_log_path_is_the_runs_own(monkeypatch, tmp_path):
     assert reviewer.log_path(tmp_path / "runs/r1/library/poaceae/x") == tmp_path / "runs/r1/logs/reviewer.jsonl"
     assert reviewer.log_path(tmp_path / "sim/out/runs/r1/try/5") == tmp_path / "runs/r1/logs/reviewer.jsonl"
     assert reviewer.log_path(tmp_path / "library/poaceae/x") is None
+
+
+def test_parse_takes_the_first_object_and_ignores_text_after_it():
+    assert reviewer._parse('{"overall": "possible", "why": "a {braced} word"}\n{"note": 1}') == \
+        {"overall": "possible", "why": "a {braced} word"}
+    assert reviewer._parse('```json\n{"a": 1}\n``` and then more }') == {"a": 1}
+
+
+def test_log_caps_faults_rewords_by_part_and_counts_versus():
+    rows = [{"label": "A", "kind": "library", "plant_type": "t"}]
+    many = [(f"p{k}", f"problem {k}") for k in range(6)]
+    e1 = reviewer.log_entry([], "Wheat", "round", "lib", rows, [_ans("wrong", many)], [], look="/x/look.png")
+    assert [f["part"] for f in e1["faults"]] == ["p0", "p1", "p2"] and e1["look"] == "/x/look.png"
+    shown = reviewer.open_faults([e1], "Wheat")
+    a = _ans("doubtful", [("P1", "same part, new words"), ("leaf", "too narrow")], earlier=[(1, "fixed")])
+    a["versus_earlier"] = {"verdict": "worse", "why": "w"}
+    e2 = reviewer.log_entry([e1], "Wheat", "trial", "try", rows, [a], shown)
+    assert e2["reworded"] == {"2": "same part, new words"} and [f["part"] for f in e2["faults"]] == ["leaf"]
+    assert e2["versus"] == {"better": 0, "same": 0, "worse": 1}
+    now = {f["id"]: f["problem"] for f in reviewer.open_faults([e1, e2], "Wheat")}
+    assert now == {2: "same part, new words", 3: "problem 2", 4: "too narrow"}
+
+
+def test_the_next_review_compares_with_the_previous_one(monkeypatch, tmp_path):
+    made = {"k": 0}
+
+    def make_set(lib, out, n=6, tests=3, seed=1, plants=None):
+        out.mkdir(parents=True)
+        made["k"] += 1
+        rows = [{"label": "A", "kind": "library", "expect": None, "plant": 0, "plant_type": "t", "measured": {}}]
+        for v in ("side", "top", "close"):
+            Image.new("RGB", (40, 60), (0, 120 + made["k"], 0)).save(out / f"A_{v}.png")
+        rs = {"library": "l", "units": {}, "plants": rows}
+        (out / "set.json").write_text(json.dumps(rs))
+        return rs
+
+    monkeypatch.setattr(reviewer, "_card", lambda lib: CARD)
+    monkeypatch.setattr(reviewer, "make_set", make_set)
+    monkeypatch.setattr(reviewer, "_root", lambda: tmp_path)
+    monkeypatch.setattr(reviewer.time, "strftime", lambda f, *a: f"T{made['k']}")
+    seen = []
+
+    def complete(msgs):
+        c = msgs[0]["content"]
+        seen.append((c[0]["text"], len(c)))
+        return json.dumps({**_ans("doubtful"), "versus_earlier": {"verdict": "better", "why": "w"}}), None
+
+    log = tmp_path / "reviewer.jsonl"
+    first = reviewer.review_plants(str(tmp_path / "try1"), [0], complete=complete, log=log)
+    assert seen[0][1] == 2 and "previous review" not in seen[0][0] and first["versus_earlier"] is None
+    second = reviewer.review_plants(str(tmp_path / "try2"), [0], complete=complete, log=log)
+    assert seen[1][1] == 3 and "previous review" in seen[1][0] and "versus_earlier" in seen[1][0]
+    assert second["versus_earlier"] == {"better": 1, "same": 0, "worse": 0}
+    looks = [json.loads(x)["look"] for x in log.read_text().splitlines()]
+    assert all(Path(p).exists() for p in looks)

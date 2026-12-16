@@ -145,3 +145,26 @@ def test_main_shoot_keeps_what_is_joined_to_the_stem_above_the_crown():
 def test_densify_spaces_points_along_a_line():
     d = batch._densify(np.array([[0, 0, 0], [0, 0, 0.1]], float), step=0.01)
     assert len(d) == 11 and np.allclose(d[-1], [0, 0, 0.1])
+
+
+def test_a_trait_the_build_does_not_set_does_not_reject():
+    link = {"traits": {"leaflet_length": {"status": "fixed", "reason": "the Helios leaflet has no length of its own"}}}
+    r = batch.compare(CARD, plant(0.7, 0.30), link, "determinate")
+    assert r["kept"] and r["outside"] == [] and r["outside_unset"][0]["trait"] == "leaflet_length"
+    r = batch.compare(CARD, plant(1.25, 0.30), link, "determinate")          # a set trait still rejects
+    assert not r["kept"] and [o["trait"] for o in r["outside"]] == ["plant_height"]
+
+
+def test_a_tiller_leaning_on_the_main_stem_keeps_its_own_parts():
+    main = np.array([[0.0, 0.0, z] for z in np.arange(0.0, 1.0, 0.002)])
+    tiller = np.array([[0.0 + 0.2 * z, 0.0, z] for z in np.arange(0.0, 0.8, 0.002)])   # leans away from the base
+    prims = [
+        _box(-0.1, 0.0, 0.6, 0.0, 0.0, 0.62),    # 0 a leaf on the main stem
+        _box(0.002, 0.0, 0.3, 0.06, 0.0, 0.31),  # 1 touches the main stem and the tiller (z 0.3: tiller at x 0.06)
+        _box(0.16, 0.0, 0.78, 0.2, 0.0, 0.8),    # 2 the tiller's ear, far from the main stem
+        _box(0.10, 0.0, 0.5, 0.16, 0.0, 0.52),   # 3 on the tiller at z 0.5 (x 0.10)
+    ]
+    own = batch.split(prims, [main, tiller], crown_z=0.08)
+    assert own[0] == 0 and own[2] == 1 and own[3] == 1
+    assert batch.joined(prims, main, 0.08, others=[tiller]) == [i for i in range(4) if own[i] == 0]
+    assert 2 not in batch.joined(prims, main, 0.08, others=[tiller])

@@ -259,3 +259,25 @@ def test_each_agent_has_its_own_log_and_cannot_read_anothers(tmp_path, monkeypat
     assert runs.log_read(run=run)["text"] == "reader's notes\n"
     monkeypatch.delenv("AGML_ROLE")                      # no role: a person; nothing hidden, no own log
     assert runs.file_read("logs/reader.md", run=run)["ok"] and not runs.log_add("x", run)["ok"]
+
+
+def test_the_builder_asks_about_the_card_and_the_reader_answers(tmp_path, monkeypatch):
+    run = tmp_path / "runs" / "r"
+    run.mkdir(parents=True)
+    monkeypatch.setenv("AGML_ROLE", "builder")
+    assert not runs.card_question("peduncle_length", "too short", run)["ok"]          # say why, in a sentence
+    q = runs.card_question("peduncle_length, semi_dwarf", "0.47-0.54 m does not fit under a 0.60-0.73 m plant "
+                           "with leafy internodes below it", run)
+    assert q["ok"] and q["id"] == 1
+    assert not runs.card_answer(1, "the builder cannot answer its own question", True, run)["ok"]
+    assert "card_question" in runs.file_write("handoff/card_questions.jsonl", "{}", run=run)["error"]
+    assert runs.card_questions(run, open_only=True)[0]["about"] == "peduncle_length, semi_dwarf"
+    monkeypatch.setenv("AGML_ROLE", "reader")
+    assert not runs.card_question("x", "a reader does not ask questions of itself here", run)["ok"]
+    assert not runs.card_answer(2, "no such question to answer at all", True, run)["ok"]
+    a = runs.card_answer(1, "The range is of regional means of tall accessions; semi-dwarf rows added from two "
+                            "sources", True, run)
+    assert a["ok"] and runs.card_questions(run, open_only=True) == []
+    t = runs.questions_text(run, open_only=False)
+    assert "question 1 (peduncle_length, semi_dwarf)" in t and "card changed" in t
+    assert runs.questions_text(run, open_only=True) == ""
