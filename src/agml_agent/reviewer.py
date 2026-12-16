@@ -58,6 +58,7 @@ OK = {"possible", "unusual"}
 MAX_BAD = 1 / 3          # share of library plants that may be doubtful or wrong
 VIEWS = ("side", "above", "row", "close", "shoot")
 PANEL = 560
+PLANT_VOTES = int(os.environ.get("REVIEW_PLANT_VOTES", "3"))   # answers per plant: the worst grade counts
 FAULTS_MAX = 3          # faults per plant: the ones that most stop it looking like the crop
 
 BLIND = """These are six simulated 3D plants of one crop: side views in the top row, close-ups of each plant's main
@@ -493,8 +494,11 @@ def _asker(complete):
     return ask
 
 
-def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str, before: str | None = None):
-    """before: the previous review's side views (a path), shown as a second image to compare against."""
+def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str, before: str | None = None,
+               votes: int | None = None):
+    """before: the previous review's side views (a path), shown as a second image to compare against. votes: answers
+    per plant (default PLANT_VOTES), combined by combine()."""
+    votes = PLANT_VOTES if votes is None else votes
     prev = _open(Path(before)) if before else None
     def job(r):
         pool = libs or [x["label"] for x in rs["plants"]]
@@ -505,12 +509,42 @@ def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str
                             compare=COMPARE.format(**ctx) if prev else "", compare_field=COMPARE_FIELD if prev else "",
                             faults_max=FAULTS_MAX, **ctx)
         sheet = plant_sheet(sd, r["label"], nb)
-        a = ask(text, sheet, prev)
-        if "error" not in a and grade(a) is None:          # an answer without its overall grade: ask once more
-            b = ask(text, sheet, prev)
-            a = b if grade(b) or "error" in b else {**a, "error": "no overall grade in two answers"}
-        return a
+
+        def one():
+            a = ask(text, sheet, prev)
+            if "error" not in a and grade(a) is None:      # an answer without its overall grade: ask once more
+                b = ask(text, sheet, prev)
+                a = b if grade(b) or "error" in b else {**a, "error": "no overall grade in two answers"}
+            return a
+        return combine([one() for _ in range(max(1, votes))])
     return job
+
+
+WORST = {"glance": ("yes", "partly", "no"), "versus": ("better", "same", "worse")}
+
+
+def combine(answers: list[dict]) -> dict:
+    """Several answers about one plant as one: the worst grade (a plant passes only if every answer passes it), with
+    that answer's reasons and faults; the worst glance and comparison; every answer's earlier-fault statuses (a
+    fault closes only if no answer finds it still there). votes: each answer's grade."""
+    if len(answers) == 1:
+        return answers[0]
+    graded = [a for a in answers if grade(a)]
+    if not graded:
+        return {**answers[0], "votes": [None] * len(answers)}
+    worst = max(graded, key=lambda a: GRADES.index(grade(a)))
+    out = dict(worst)
+    out["votes"] = [grade(a) for a in answers]
+    gl = [str(a.get("glance", "")).strip().lower() for a in graded]
+    gl = [g for g in gl if g in WORST["glance"]]
+    if gl:
+        out["glance"] = max(gl, key=WORST["glance"].index)
+    vs = [a.get("versus_earlier") for a in graded if isinstance(a.get("versus_earlier"), dict)
+          and str(a["versus_earlier"].get("verdict", "")).strip().lower() in WORST["versus"]]
+    if vs:
+        out["versus_earlier"] = max(vs, key=lambda v: WORST["versus"].index(str(v["verdict"]).strip().lower()))
+    out["earlier"] = [x for a in graded for x in (a.get("earlier") or []) if isinstance(x, dict)]
+    return out
 
 
 def _save_look(sd: Path, rows: list[dict]) -> str | None:

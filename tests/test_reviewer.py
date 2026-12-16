@@ -59,6 +59,7 @@ def test_verdict_needs_naming_good_plants_and_a_calibrated_reviewer():
 
 
 def test_review_round(monkeypatch, tmp_path):
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)          # one answer per plant in this test
     sd = tmp_path / "set"
     sd.mkdir()
     r = rows()
@@ -228,6 +229,7 @@ def test_log_caps_faults_rewords_by_part_and_counts_versus():
 
 
 def test_the_next_review_compares_with_the_previous_one(monkeypatch, tmp_path):
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)          # one answer per plant in this test
     made = {"k": 0}
 
     def make_set(lib, out, n=6, tests=3, seed=1, plants=None):
@@ -267,8 +269,34 @@ def test_an_answer_without_its_overall_grade_is_asked_again(tmp_path):
     rs = {"units": {}, "plants": [{"label": "A", "kind": "library", "plant_type": "t", "measured": {}}]}
     replies = iter([{"glance": "partly", "faults": []}, {"glance": "partly", "overall": "wrong", "why": "w"}])
     ask = lambda text, image, extra=None: next(replies)
-    a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "")(rs["plants"][0])
+    a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "", votes=1)(rs["plants"][0])
     assert a["overall"] == "wrong"
     replies = iter([{"glance": "no"}, {"glance": "no"}])
-    a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "")(rs["plants"][0])
+    a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "", votes=1)(rs["plants"][0])
     assert a["error"] == "no overall grade in two answers"
+
+
+def test_votes_keep_the_worst_grade_and_every_status():
+    a = [{"overall": "possible", "glance": "yes", "why": "fine", "faults": [],
+          "earlier": [{"id": 1, "status": "fixed"}], "versus_earlier": {"verdict": "better"}},
+         {"overall": "doubtful", "glance": "partly", "why": "bare stalk", "faults": [{"part": "stalk", "problem": "bare"}],
+          "earlier": [{"id": 1, "status": "still there"}], "versus_earlier": {"verdict": "same"}},
+         {"error": "no answer"}]
+    c = reviewer.combine(a)
+    assert c["overall"] == "doubtful" and c["why"] == "bare stalk" and c["votes"] == ["possible", "doubtful", None]
+    assert c["glance"] == "partly" and c["versus_earlier"] == {"verdict": "same"}
+    assert [x["status"] for x in c["earlier"]] == ["fixed", "still there"]
+    e = reviewer.log_entry([{"crop": "W", "faults": [{"id": 1, "part": "p", "problem": "q"}]}], "W", "trial", "l",
+                           [{"label": "A", "kind": "library"}], [c], [{"id": 1, "part": "p", "problem": "q"}])
+    assert e["closed"] == [] and e["still_there"] == [1]          # one answer still sees it: not closed
+    assert reviewer.combine([{"error": "x"}, {"error": "y"}])["votes"] == [None, None]
+
+
+def test_a_plant_is_asked_votes_times(tmp_path):
+    for v in ("side", "top", "close"):
+        Image.new("RGB", (40, 60), (0, 120, 0)).save(tmp_path / f"A_{v}.png")
+    rs = {"units": {}, "plants": [{"label": "A", "kind": "library", "plant_type": "t", "measured": {}}]}
+    replies = iter([{"overall": "possible"}, {"overall": "wrong"}, {"overall": "unusual"}])
+    ask = lambda text, image, extra=None: next(replies)
+    a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "", votes=3)(rs["plants"][0])
+    assert a["overall"] == "wrong" and a["votes"] == ["possible", "wrong", "unusual"]
