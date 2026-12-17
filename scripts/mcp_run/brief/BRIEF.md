@@ -23,6 +23,7 @@ Each layer is built only from the layers before it, which are frozen while you w
 | knowledge base (`kb_search`, `kb_read`, `kb_name`, `papers_coverage`) | rebuilt between runs | read only |
 | vocabulary `memory/vocab/` (339 organs from the Plant Ontology, 210 traits from the Trait Ontology, 12 forms, BBCH stages: one name each, how to measure it) | a person, between runs | `vocab_search` (too large to read whole); a missing term goes in the card's `new_terms` |
 | Helios source (`helios_source_search`, `helios_source_read`; pinned v1.3.100) | nobody | read only |
+| **plant types** `memory/cards/<genus_species>/plant_types.yaml` | you (types session) | write, `plant_types_check`; the card uses exactly these types |
 | **card** `cards/crops/<family>/<genus_species>.yaml` | you (step 1) | write, `validate_card` |
 | **Helios map** `memory/sim/<genus_species>/helios_map.yaml` | you (study session) | write, `helios_map_check`; given to you in full in later sessions |
 | **build file** `memory/sim/<genus_species>/foundation.py` | you (step 2) | write, try, build |
@@ -32,10 +33,31 @@ Each layer is built only from the layers before it, which are frozen while you w
 | reviewer agent | the launcher, after the check (whether or not it passed); the builder any time with `plant_review` | views of each plant (side, above, in a row, close-up, its main shoot alone), hidden test plants, blind: what plant is it?, what is missing; the whole plant at a glance first, at most three faults, better or worse than its previous review; it remembers the faults it named and says when they are fixed |
 | questions about the card `handoff/card_questions.jsonl` | the builder asks (`card_question`), the reader answers (`card_answer`) | read with `card_questions` |
 
-Sessions per crop; the prompt says which: read (step 1, the card), study (the builder reads Helios and writes the
+Sessions per crop; the prompt says which: types (the reader chooses the plant types; no card yet), read (step 1, the card), study (the builder reads Helios and writes the
 Helios map; nothing is built), grow (steps 2 and 3, library and notes), fix sessions when the check or the reviewer
 finds faults, and, before a fix session, a reader session that answers the builder's questions about the card
 (`card_question`, `card_answer`).
+
+## The types session: the plant types
+Before the card, decide which forms the crop is grown in, and write them to
+`memory/cards/<genus_species>/plant_types.yaml`:
+
+```yaml
+crop: <Genus species>
+types:                       # each a form the crop is grown in that changes the plant's structure
+  <type_id>:                 # snake_case, e.g. semi_dwarf
+    description: what sets it apart in the plant's structure
+    sources: [{ref: <KB url or doi>, quote: <exact text at that source>, accessed: <date>}]
+considered:                  # every other split you found in the sources, and why it is not a type
+  <name>: {why: <reason>, sources: [...]}
+```
+
+Search for height classes, growth habit, branching, how the stem or shoot ends, and leaf, flower, ear or fruit forms.
+**Decide a type by whether the form exists, not by whether the knowledge base gives it its own ranges.** Ranges are
+the card's work: where no source separates the types, the card gives one shared row and says why in
+`same_for_types`. One type is a claim that the crop has no structural forms: then `considered` must say which splits
+you looked for and why none is one. `plant_types_check` checks the file (every quote is looked up in the knowledge
+base); the card session is given it in full.
 
 ## Step 1: the card
 Find the accepted name with `kb_name`. Find each organ, trait and form id with `vocab_search` ("fruit length",
@@ -52,10 +74,10 @@ and width, petiole length, bunch length, hands, fingers per hand, finger length)
 
 **Plant types.** A crop is grown as a few structurally different plants, as a vine is trained in different systems:
 determinate and indeterminate soybean, tall and semi-dwarf wheat, dwarf and tall banana cultivars. Each type is
-built and grown as its own part of the library, with its own ranges where the sources give them. Give the types the
-knowledge base names (`identity.plant_types`: an id, what sets the type apart in the plant's structure, and a
-source); rows that hold for one type only say so with `plant_type`. Sowing season, region or a single cultivar is
-`context`, not a type. A crop grown as one type has one entry.
+built and grown as its own part of the library, with its own ranges where the sources give them. The types are
+chosen before the card, in the types session (above), and the card uses exactly those (`identity.plant_types`: the
+same ids, what sets each apart in the plant's structure, and a source); rows that hold for one type only say so with
+`plant_type`. Sowing season, region or a single cultivar is `context`, not a type.
 
 **Many traits.** A plant is kept only if every measured trait with a range on the card is inside it, and the library
 is judged by how much of each real range its kept plants cover; so give every trait you can source a range (sizes,

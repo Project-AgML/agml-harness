@@ -364,6 +364,9 @@ def _writable(p: Path, run: Path) -> str | None:
         return err
     if rel and rel[0] == LOGS:
         return "logs/ is written with log_add (dated entries, appended), not replaced"
+    if rel and rel[0] == "cards" and os.environ.get("AGML_SESSION") == "types":
+        return ("this is the types session: choose the plant types (memory/cards/<genus_species>/plant_types.yaml, "
+                "plant_types_check); the card is written in the next session")
     if rel and rel[0] == HANDOFF:
         return "handoff/ is written with card_question and card_answer, not by file tools"
     if rel and rel[0] in PROTECTED:

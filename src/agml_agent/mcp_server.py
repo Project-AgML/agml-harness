@@ -299,6 +299,10 @@ def validate_card(card_path: str, vocab_dir: str | None = None, check_quotes: bo
     kbp = _root() / "kb.sqlite"
     errs = cards.validate_card(card, vocab, Path(card_path), build=True) + \
         (cards.check_quotes(card, kbp) if check_quotes else [])
+    if run is not None:   # the card uses exactly the plant types chosen in the reader's types session
+        from agml_agent import plant_types as pt
+        name = str(((card or {}).get("identity") or {}).get("accepted_name") or "")
+        errs += pt.card_mismatch(card, pt.load(run, name)) if name else []
     return {"ok": not errs, "errors": errs, "warnings": cards.build_problems(card)[1],
             "kb_release": cards.kb_release_of(kbp) if check_quotes else None}
 
@@ -430,6 +434,19 @@ def _study_only() -> dict | None:
         return {"ok": False, "error": "this is the study session: read the Helios source and write the Helios map "
                                       "(helios_map_check); plants are tried and grown in the next session"}
     return None
+
+
+@tool
+def plant_types_check(crop: str) -> dict:
+    """(Reader) Check the plant types of a crop, memory/cards/<genus_species>/plant_types.yaml, written in the
+    types session before the card: each type (a form the crop is grown in that changes the plant's structure) with
+    what sets it apart and a quote from the knowledge base; every other split you found in `considered` with why it
+    is not a type. The card must then use exactly these types."""
+    from agml_agent import plant_types as pt
+    run = runs.active()
+    if run is None:
+        return {"ok": False, "error": "not in a run (AGML_RUN_DIR is not set)"}
+    return pt.check(run, crop, _root() / "kb.sqlite")
 
 
 @tool

@@ -21,6 +21,11 @@
 # The builder may question the card (card_question: a row no real plant fits); before each fix session the reader
 # answers open questions in a session of its own ("read_answer<k>": card_answer, changing the card with sources if a
 # row is wrong), the card is checked again, and the answers go to the builder.
+# Types (added 2026-12-17, after the 17 Dec run merged tall and semi-dwarf wheat): the reader first has a session of
+# its own ("types") to choose the crop's plant types, memory/cards/<genus_species>/plant_types.yaml, each with a quote
+# from the knowledge base, and every other split it found under considered with why it is not a type (the MCP server
+# refuses card writes in it). Checked (traces/check_<n>_<crop>_types.txt; one types_fix session if it fails); the card
+# session is given the list and the card must use exactly these types (validate_card and check_card enforce it).
 # Study (added 2026-12-17): between read and grow the builder has a session of its own ("study") to read the Helios
 # source and write the Helios map, memory/sim/<genus_species>/helios_map.yaml (agml_agent.helios_map: every organ and
 # trait on the card with what Helios does about it, each claim citing a line of Helios source); it builds nothing
@@ -114,7 +119,7 @@ own_log() {   # the end of one agent's own log, for the start of its next sessio
 }
 run_session() {   # phase, the session's own instruction, max turns, [milestones: tool calls the session must reach]
   local o="$RUN/traces/agent_${n}_${slug}_$1" role=builder servers=agml
-  case "$1" in read*) role=reader ;; esac
+  case "$1" in read*|types*) role=reader ;; esac
   case "$1" in study*) ;; *) [ "$role" = builder ] && [ "$REVIEW" = 1 ] && servers=agml,reviewer ;; esac
   if done_session "$o"; then echo "== $crop: $1 done earlier: $(grep '"type": "result"' "$o.jsonl" | tail -1 | cut -c1-160)"; return 0; fi
   printf '%s\n\nYou are the %s agent.\n%s\n\n%s (crop %s of %s; earlier crops'"'"' cards, memory and notes are in the run.)\n' \
@@ -148,6 +153,9 @@ check_card() {   # writes traces/check_<n>_<crop>_<label>.txt: the crop's card m
     for c in $cards; do
       uv run python -m agml_agent.cards validate "$c" --vocab "$RUN/memory/vocab" --kb kb/kb.sqlite --build 2>&1 | tail -15
       uv run python -m agml_agent.cards validate "$c" --vocab "$RUN/memory/vocab" --kb kb/kb.sqlite --build > /dev/null 2>&1 || rc=1
+      .venv/bin/python -c "import sys, yaml; from pathlib import Path; from agml_agent import plant_types as pt
+e = pt.card_mismatch(yaml.safe_load(open(sys.argv[1])), pt.load(Path(sys.argv[2]), sys.argv[3]))
+print('\n'.join(e)); sys.exit(bool(e))" "$c" "$RUN" "$crop" || rc=1
     done
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
   echo "   check $1: $(tail -1 "$f")"
@@ -179,6 +187,18 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
 round_note() {   # after a recorded round: puts the best build file back if the last round was worse; the note for the builder
   local lib; lib=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | head -1)
   .venv/bin/python -m agml_agent.rounds after "$RUN" "$slug" ${lib:+--lib "$lib"} 2>&1
+}
+check_types() {   # writes traces/check_<n>_<crop>_<label>.txt: the plant types of the reader's types session
+  local f="$RUN/traces/check_${n}_${slug}_$1.txt" rc=0
+  if [ "$RESUME" = 1 ] && [ -f "$f" ]; then echo "   check $1 (earlier): $(head -1 "$f")"; head -1 "$f" | grep -q PASS; return; fi
+  .venv/bin/python -m agml_agent.plant_types "$RUN" "$crop" > "$f" 2>&1 || rc=1
+  echo "   check $1: $(head -1 "$f")"
+  return $rc
+}
+plant_types() {   # the chosen plant types, in full, for the reader's card session
+  local m="$RUN/memory/cards/$slug/plant_types.yaml"
+  [ -f "$m" ] || return 0
+  printf 'The plant types you chose in the types session (memory/cards/%s/plant_types.yaml). The card uses exactly these types (identity.plant_types, the same ids); give each type its own rows where the sources measured that type, and where no source separates them, one shared row with the reason in same_for_types:\n%s\n' "$slug" "$(head -c 12000 "$m")"
 }
 check_map() {   # writes traces/check_<n>_<crop>_<label>.txt: the Helios map of the study session
   local f="$RUN/traces/check_${n}_${slug}_$1.txt" rc=0
@@ -227,7 +247,16 @@ print(round(max(c.values(), default=2.5) + 0.2, 4))")}
     echo "== $crop: balance \$$room above the floor; a crop costs about \$$est"
   fi
   base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/BRIEF.md)
-  run_session read "This session: $crop, step 1 only, the reader agent's (the card; terms the vocabulary lacks go in its new_terms). Stop when the card validates." "$MAX_TURNS"
+  run_session types "This session: $crop, the plant types only, the reader agent's, before the card. A crop is grown as a few structurally different plants, as a vine is trained in different systems. Search the knowledge base (kb_search, kb_read) for the forms $crop is grown in that change the plant's structure: height classes, growth habit, branching, stem or shoot ending, leaf, flower, ear or fruit forms. Write memory/cards/$slug/plant_types.yaml (format in the brief): each type with what sets it apart and a quote that shows it; every other split you found under considered, with why it is not a type. Decide the types by whether the forms exist, not by whether the knowledge base gives each its own ranges: ranges are the card's work, next session. Check it with plant_types_check until it passes, note in your log what you are unsure of, and stop. Do not write the card in this session." "${TYPES_TURNS:-120}" \
+    "kb_search,plant_types_check,log_add"
+  if ! check_types types; then
+    run_session types_fix "This session: fix only, the reader agent's. The check of your plant types found:
+$(cat "$RUN/traces/check_${n}_${slug}_types.txt")
+Fix memory/cards/$slug/plant_types.yaml (plant_types_check) and stop." "$FIX_TURNS"
+    check_types types_after_fix
+  fi
+  run_session read "This session: $crop, step 1 only, the reader agent's (the card; terms the vocabulary lacks go in its new_terms). Stop when the card validates.
+$(plant_types)" "$MAX_TURNS"
   if ! check_card read; then
     run_session read_fix "This session: fix only. The run's independent check of the card found:
 $(cat "$RUN/traces/check_${n}_${slug}_read.txt")
