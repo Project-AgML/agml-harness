@@ -24,15 +24,18 @@ Each layer is built only from the layers before it, which are frozen while you w
 | vocabulary `memory/vocab/` (339 organs from the Plant Ontology, 210 traits from the Trait Ontology, 12 forms, BBCH stages: one name each, how to measure it) | a person, between runs | `vocab_search` (too large to read whole); a missing term goes in the card's `new_terms` |
 | Helios source (`helios_source_search`, `helios_source_read`; pinned v1.3.100) | nobody | read only |
 | **card** `cards/crops/<family>/<genus_species>.yaml` | you (step 1) | write, `validate_card` |
+| **Helios map** `memory/sim/<genus_species>/helios_map.yaml` | you (study session) | write, `helios_map_check`; given to you in full in later sessions |
 | **build file** `memory/sim/<genus_species>/foundation.py` | you (step 2) | write, try, build |
+| rounds `memory/sim/<genus_species>/rounds/` | the launcher, after each check and review | each round's build file and result (`rounds.yaml`); read only |
 | library `library/<family>/<genus_species>/` (batches, kept plants, coverage, manifest) | `library_batch` only | batches append-only |
 | independent check | the launcher, after your session | kept plants inside their ranges, rebuilds 3 of them, the card's rows on every plant |
 | reviewer agent | the launcher, after the check (whether or not it passed); the builder any time with `plant_review` | views of each plant (side, above, in a row, close-up, its main shoot alone), hidden test plants, blind: what plant is it?, what is missing; the whole plant at a glance first, at most three faults, better or worse than its previous review; it remembers the faults it named and says when they are fixed |
 | questions about the card `handoff/card_questions.jsonl` | the builder asks (`card_question`), the reader answers (`card_answer`) | read with `card_questions` |
 
-Sessions per crop; the prompt says which: read (step 1, the card), grow (steps 2 and 3, library and notes), fix
-sessions when the check or the reviewer finds faults, and, before a fix session, a reader session that answers the
-builder's questions about the card (`card_question`, `card_answer`).
+Sessions per crop; the prompt says which: read (step 1, the card), study (the builder reads Helios and writes the
+Helios map; nothing is built), grow (steps 2 and 3, library and notes), fix sessions when the check or the reviewer
+finds faults, and, before a fix session, a reader session that answers the builder's questions about the card
+(`card_question`, `card_answer`).
 
 ## Step 1: the card
 Find the accepted name with `kb_name`. Find each organ, trait and form id with `vocab_search` ("fruit length",
@@ -114,6 +117,33 @@ what they do not say. The library is checked against these rows on every built p
   makes the crop recognisable (its fruit, ear or head, its leaves): outline, curvature, how its parts sit, e.g.
   "fingers curved, turning upward, in two rows per hand". The rows above say where an organ is and which way it
   points; only `shape` says what it is. The reviewer compares the close-ups with it.
+
+## The study session: the Helios map
+Before building, learn what Helios can do for this crop, once, and write it down where your later sessions will see
+it: `memory/sim/<genus_species>/helios_map.yaml`. Read the card first, then the Helios source of the plant model you
+will start from (`helios_source_search`, `helios_source_read`). Every claim about Helios cites the line it comes
+from, as `<path>:<line>` (or `<path>:<first>-<last>`) in the Helios source; `helios_map_check` opens each line.
+
+```yaml
+crop: <Genus species>
+card: cards/crops/<family>/<genus_species>.yaml
+helios_model: wheat          # the model in Helios's plant library you start from, or none
+summary: >-
+  what Helios's model grows and how, in a few sentences
+organs:                      # every organ on the card
+  leaf: {helios: drawn, how: "one blade per phytomer, ...", source: "<path>:<line>"}
+  leaf_sheath: {helios: not_drawn, how: "what Helios draws there instead"}
+parameters:                  # the Helios parameters a build can set for this crop
+  - {name: internode_length_max, shoot: mainstem, default: 0.15, sets: "length of each internode", source: "<path>:<line>"}
+traits:                      # every trait on the card
+  plant_height: {status: parameter, parameter: internode_length_max, how: "...", source: "<path>:<line>"}
+  flag_leaf_angle: {status: fixed, value: "33 deg", source: "<path>:<line>"}
+  grain_number: {status: not_in_helios, how: "how your build will make it"}
+```
+
+A parameter's name must appear within a few lines of the source it cites. When Helios has no model of the crop,
+`helios_model: none`, every organ `not_drawn` and every trait `not_in_helios`. The map is a record of what you know,
+not a plan you must follow: when a build shows it wrong, correct the map and say so in your log.
 
 ## Step 2: the library
 Write `memory/sim/<genus_species>/foundation.py`, the build file. It builds one plant of a plant type from trait
@@ -236,7 +266,13 @@ its review and the faults it still has open. Put them in your log, change how th
 and ask `plant_review` whether each fault is fixed, and only then grow again. A fault stays open until the reviewer
 finds it fixed. Fix the cause, not the words: a fault such as "no visible nodes" or "no crown" is rarely fixed by
 adding a ring or a cone; ask what a real plant looks like there, and whether your geometry hides or replaces
-something Helios already draws. One change at a time, then look and ask.
+something Helios already draws. A size the card does not give (a stem's thickness, say) is not a free choice: keep
+Helios's, or find the real value in the knowledge base. One change at a time, then look and ask.
+
+**The best round is kept.** After each check and review the launcher records the round's build file and how many
+library plants the reviewer passed (`memory/sim/<genus_species>/rounds/rounds.yaml`). If your last round was worse
+than an earlier one, the earlier build file is put back (with its library) before your next session, and the prompt
+says so; your later file stays in `rounds/` to take from. At the end, the crop's library is the best round's.
 
 ## Step 3: notes
 `notes/<genus_species>.md`: what you found, what the knowledge base lacked, how each architecture row is built, the

@@ -40,6 +40,7 @@ command — see README "MCP server" for a Claude Desktop config example.
 from __future__ import annotations
 
 import functools
+import os
 import inspect
 import time
 
@@ -325,6 +326,8 @@ def library_batch(link_dir: str, library_dir: str, plant_type: str | None = None
     is the kept plants of every batch grown from the current build file and card: change either and the library
     restarts from the next batch. Background job (minutes); job_status returns the batch's verdicts, why plants
     were rejected, and the coverage with its gaps. One job at a time."""
+    if err := _study_only():
+        return err
     from agml_agent import helios_tools as ht
     return ht.grow(link_dir, library_dir, plant_type, n, seed, wide, render=render)
 
@@ -345,6 +348,8 @@ def plant_try(link_dir: str, n: int = 1, seed: int = 1, age: float | None = None
     plant with its targets before growing a batch (a library_batch of a few plants shows how each plant type
     builds). Background job; job_status returns targets against measured
     values when done, and plant_render shows the images."""
+    if err := _study_only():
+        return err
     from agml_agent import helios_tools as ht
     return ht.try_plants(link_dir, variant, n, seed, age, render)
 
@@ -417,6 +422,28 @@ def helios_source_read(path: str, start: int = 1, lines: int = 120) -> dict:
     """Read lines of one Helios source file (path relative to $HELIOS_SRC, as helios_source_search gives it)."""
     from agml_agent import helios_tools as ht
     return ht.source_read(path, start, lines)
+
+
+def _study_only() -> dict | None:
+    """The study session ($AGML_SESSION=study) reads Helios and writes the map; it builds nothing."""
+    if os.environ.get("AGML_SESSION") == "study":
+        return {"ok": False, "error": "this is the study session: read the Helios source and write the Helios map "
+                                      "(helios_map_check); plants are tried and grown in the next session"}
+    return None
+
+
+@tool
+def helios_map_check(crop: str) -> dict:
+    """(Builder) Check the Helios map of a crop, memory/sim/<genus_species>/helios_map.yaml: every organ and trait
+    on the card is there, each with what Helios does about it, and every source cites a real line of the Helios
+    source (a parameter's name must be near the line it cites). The map is given in full to your later sessions."""
+    from agml_agent import helios_map as hm
+    from agml_agent import helios_tools as ht
+    run = runs.active()
+    if run is None:
+        return {"ok": False, "error": "not in a run (AGML_RUN_DIR is not set)"}
+    p = hm.map_path(run, crop)
+    return {"map": p.relative_to(run).as_posix(), **hm.check(p, run, ht.helios_src())}
 
 
 # ---------------------------------------------------------------- the run: its record and its files

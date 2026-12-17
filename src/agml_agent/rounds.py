@@ -1,0 +1,151 @@
+"""The best build file so far: one record per reviewed round, and putting the best one back when a round is worse.
+
+After each full check and review (grow, fix1, fix2, ...) the launcher records the round: the build file as it was
+(memory/sim/<genus_species>/rounds/<label>.py) and how the round went (rounds/rounds.yaml): library plants the
+reviewer passed (possible or unusual), library plants, whether the library check passed. A round is worse than the
+best so far when the reviewer passed fewer library plants, or as many but the library check failed where the best's
+passed. Then the best round's build file is put back and its library re-assembled from its batches (they stay on
+disk: batch.py assemble), and the next session is told. At the end of a crop the run's library is the best round's.
+rounds/ is written only by the launcher (runs._writable refuses it to the agents).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import yaml
+
+PASS = ("possible", "unusual")
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def sim_dir(run: Path, slug: str) -> Path:
+    return run / "memory" / "sim" / slug
+
+
+def rounds_dir(run: Path, slug: str) -> Path:
+    return sim_dir(run, slug) / "rounds"
+
+
+def load(run: Path, slug: str) -> list[dict]:
+    f = rounds_dir(run, slug) / "rounds.yaml"
+    return (yaml.safe_load(f.read_text()) or []) if f.exists() else []
+
+
+def score(r: dict) -> tuple:
+    return (r.get("passed") or 0, bool(r.get("check_ok")))
+
+
+def best(rs: list[dict]) -> dict | None:
+    """The best round: most library plants passed by the reviewer, then a passing library check; the earlier of
+    equals (a later round must do better to replace it)."""
+    out = None
+    for r in rs:
+        if out is None or score(r) > score(out):
+            out = r
+    return out
+
+
+def _review(review_json: Path | None) -> tuple[int | None, int | None, str | None]:
+    """(library plants passed, library plants reviewed, verdict) from a review file."""
+    if not review_json or not review_json.is_file():
+        return None, None, None
+    d = json.loads(review_json.read_text())
+    lib = [p for p in d.get("plants") or [] if p.get("kind") == "library"]
+    passed = sum(1 for p in lib if ((p.get("answer") or {}).get("overall")) in PASS)
+    return passed, len(lib), d.get("verdict")
+
+
+def _check_ok(check_txt: Path | None, slug: str) -> bool:
+    """Whether the library check (check.py) passed, from the launcher's check file."""
+    if not check_txt or not check_txt.is_file():
+        return False
+    for line in check_txt.read_text().splitlines():
+        if line.rstrip().endswith(f"/{slug}: ok"):
+            return True
+    return False
+
+
+def _sha(p: Path) -> str | None:
+    import hashlib
+    return hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
+
+
+def record(run: Path, slug: str, label: str, check_txt: Path | None, review_json: Path | None,
+           lib: Path | None) -> dict:
+    """Record one reviewed round: its build file and its result."""
+    d = rounds_dir(run, slug)
+    d.mkdir(parents=True, exist_ok=True)
+    found = sim_dir(run, slug) / "foundation.py"
+    if found.is_file():
+        shutil.copyfile(found, d / f"{label}.py")
+    passed, reviewed, verdict = _review(review_json)
+    plants = None
+    if lib and (lib / "manifest.yaml").is_file():
+        plants = (yaml.safe_load((lib / "manifest.yaml").read_text()).get("plants") or {}).get("count")
+    r = {"round": label, "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "build_file": f"rounds/{label}.py",
+         "sha256": _sha(found), "passed": passed or 0, "reviewed": reviewed, "verdict": verdict,
+         "check_ok": _check_ok(check_txt, slug), "plants": plants}
+    rs = [x for x in load(run, slug) if x["round"] != label] + [r]
+    (d / "rounds.yaml").write_text("# reviewed rounds of the build file (written by the launcher, agml_agent.rounds)\n"
+                                   + yaml.safe_dump(rs, sort_keys=False))
+    return r
+
+
+def describe(r: dict) -> str:
+    return (f"{r['round']}: reviewer passed {r['passed']} of {r.get('reviewed') or 0} library plants, "
+            f"library check {'ok' if r.get('check_ok') else 'not ok'}, {r.get('plants') or 0} plants")
+
+
+def restore(run: Path, slug: str, r: dict, lib: Path | None) -> str:
+    """Put round r's build file back and re-assemble the library from the batches grown from it."""
+    src = rounds_dir(run, slug) / f"{r['round']}.py"
+    shutil.copyfile(src, sim_dir(run, slug) / "foundation.py")
+    msg = f"the build file of {r['round']} is back in memory/sim/{slug}/foundation.py"
+    if lib and (lib / "batches").is_dir():
+        p = subprocess.run([str(ROOT / "sim/.venv-helios/bin/python"), str(ROOT / "sim/library/batch.py"), "assemble",
+                            str(lib)], capture_output=True, text=True, cwd=ROOT)
+        out = (p.stdout or p.stderr).strip().splitlines()
+        msg += "; library: " + (out[-1] if out else f"assemble exited {p.returncode}")
+    return msg
+
+
+def after(run: Path, slug: str, lib: Path | None) -> str:
+    """After a round is recorded: if it is worse than the best, put the best back. Returns the note for the next
+    session (empty when the latest round is the best)."""
+    rs = load(run, slug)
+    if len(rs) < 2:
+        return ""
+    last, top = rs[-1], best(rs)
+    if score(last) >= score(top) or top is last:
+        return ""
+    msg = restore(run, slug, top, lib)
+    return (f"The last round was worse than an earlier one. {describe(last)}; best so far {describe(top)}. "
+            f"So {msg}. Your later build file is kept in memory/sim/{slug}/{last['build_file']} (and each round's in "
+            f"rounds/, with rounds.yaml): take from it only a change you can show makes the plants look more like "
+            f"the crop, one change at a time, and ask the reviewer before growing.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("record")
+    r.add_argument("run", type=Path); r.add_argument("slug"); r.add_argument("label")
+    r.add_argument("--check", type=Path); r.add_argument("--review", type=Path); r.add_argument("--lib", type=Path)
+    a_ = sub.add_parser("after")
+    a_.add_argument("run", type=Path); a_.add_argument("slug"); a_.add_argument("--lib", type=Path)
+    a = p.parse_args(argv)
+    if a.cmd == "record":
+        print(describe(record(a.run, a.slug, a.label, a.check, a.review, a.lib)))
+    else:
+        print(after(a.run, a.slug, a.lib))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

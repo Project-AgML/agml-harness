@@ -368,6 +368,9 @@ def _writable(p: Path, run: Path) -> str | None:
         return "handoff/ is written with card_question and card_answer, not by file tools"
     if rel and rel[0] in PROTECTED:
         return f"{rel[0]} is written by the harness, not by the agent"
+    if len(rel) >= 4 and rel[:2] == ("memory", "sim") and rel[3] == "rounds":
+        return ("rounds/ is the launcher's record of each reviewed round's build file (rounds.yaml); read it, "
+                "and change foundation.py instead")
     if rel[:2] == ("memory", "vocab") and ((info(run) or {}).get("vocab") or {}).get("fixed"):
         return ("memory/vocab is the shared vocabulary, fixed in this run: use its ids as they are; a term the card "
                 "needs that it lacks goes in the card's own new_terms section (same entry format, sourced)")

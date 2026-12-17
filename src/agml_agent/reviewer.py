@@ -711,7 +711,15 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--set", default=None, help="an existing review set (set.json and views) instead of a new one")
     a = p.parse_args()
-    out = review(a.library_dir, a.votes, a.plants, a.tests, a.seed, set_dir=a.set)
+    try:
+        out = review(a.library_dir, a.votes, a.plants, a.tests, a.seed, set_dir=a.set)
+    except RuntimeError as e:   # no review set: e.g. the build file changed after the last batch (nothing current)
+        why = str(e).replace("review-set failed: ", "").strip().splitlines()[-1]
+        out = {"verdict": "FAIL", "library": a.library_dir, "plants": [], "not_reviewed": why}
+        if a.out:
+            Path(a.out).write_text(json.dumps(out, indent=1, ensure_ascii=False))
+        print(f"reviewer: nothing reviewed: {why}")
+        sys.exit(1)
     out["usage"] = USAGE
     if a.out:
         Path(a.out).write_text(json.dumps(out, indent=1, ensure_ascii=False))

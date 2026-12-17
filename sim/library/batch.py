@@ -282,16 +282,24 @@ def renders_dir(lib: Path) -> Path:
     return ROOT / "sim/out" / (lib.relative_to(ROOT) if lib.is_relative_to(ROOT) else Path(lib.name))
 
 
-def assemble(lib: Path) -> dict:
+def inputs_now(inputs: dict) -> dict:
+    """The same inputs (paths) with the hashes of the files as they are now."""
+    return {k: {"path": v["path"], "sha256": core.sha256(ROOT / v["path"])} for k, v in inputs.items()}
+
+
+def assemble(lib: Path, now: bool = False) -> dict:
     """Write plants.jsonl, coverage.yaml and manifest.yaml from the batches: the library is the kept plants of the
-    batches grown from the latest batch's inputs. Kept plants' renders are copied to plants/plant_<i>.png (and
-    top_, close_) in the render cache, where the viewing tools look."""
+    batches grown from the latest batch's inputs (now=True: from the input files as they are now, e.g. after an
+    earlier build file was put back; batches grown from them still count). Kept plants' renders are copied to
+    plants/plant_<i>.png (and top_, close_) in the render cache, where the viewing tools look."""
     lib = lib.resolve()
     heads = [read_batch(f) for f in batch_files(lib)]
     if not heads:
         raise SystemExit(f"{lib}: no batches")
-    current = heads[-1][0]["inputs"]
+    current = inputs_now(heads[-1][0]["inputs"]) if now else heads[-1][0]["inputs"]
     use = [(h, ps) for h, ps in heads if same_inputs(h["inputs"], current)]
+    if not use:
+        raise SystemExit(f"{lib}: no batch was grown from the input files as they are now")
     old = [h for h, _ in heads if not same_inputs(h["inputs"], current)]
     kept = []
     for h, ps in use:
@@ -863,11 +871,16 @@ def main() -> None:
     r.add_argument("--plants", default=None, help="these plant ids, comma-separated, instead of a spread")
     c = sub.add_parser("coverage")
     c.add_argument("library", type=Path)
+    s_ = sub.add_parser("assemble", help="rewrite the library from the batches grown from the input files as they are now")
+    s_.add_argument("library", type=Path)
     a = ap.parse_args()
     if a.cmd == "grow":
         cmd_grow(a)
     elif a.cmd == "review-set":
         cmd_review_set(a)
+    elif a.cmd == "assemble":
+        man = assemble(a.library, now=True)
+        print(f"{man['library']}: {man['plants']['count']} plants from batches {', '.join(b['id'] for b in man['batches'])}")
     else:
         print(json.dumps(summary(a.library), indent=1))
 

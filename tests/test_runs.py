@@ -281,3 +281,11 @@ def test_the_builder_asks_about_the_card_and_the_reader_answers(tmp_path, monkey
     t = runs.questions_text(run, open_only=False)
     assert "question 1 (peduncle_length, semi_dwarf)" in t and "card changed" in t
     assert runs.questions_text(run, open_only=True) == ""
+
+
+def test_rounds_are_the_launchers(tmp_path, monkeypatch):
+    run = tmp_path / "runs" / "r"
+    (run / "memory/sim/x/rounds").mkdir(parents=True)
+    from agml_agent import runs as R
+    assert "launcher" in (R._writable(run / "memory/sim/x/rounds/rounds.yaml", run) or "")
+    assert R._writable(run / "memory/sim/x/helios_map.yaml", run) is None

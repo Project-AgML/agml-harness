@@ -308,7 +308,8 @@ REVIEWER_VARS = ("REVIEWER_API_KEY", "REVIEWER_BASE_URL", "REVIEWER_MODEL", "JUD
                  "JUDGE_MODEL", "PLANT_REVIEW_MAX")
 
 
-def server_params(conf: dict, role: str | None = None, only: list[str] | None = None) -> dict:
+def server_params(conf: dict, role: str | None = None, only: list[str] | None = None,
+                  session: str | None = None) -> dict:
     """StdioServerParameters per MCP server of the config (default: all; `only`: these names). Every server gets an
     environment without API keys or tokens (the agml server runs the agent's build code), plus its own `env`, plus
     AGML_ROLE (the agent this session is, for its own log). The `reviewer` server alone also gets the REVIEWER_*
@@ -322,6 +323,8 @@ def server_params(conf: dict, role: str | None = None, only: list[str] | None = 
         env = {**clean_env(), **srv.get("env", {})}
         if role:
             env["AGML_ROLE"] = role
+        if session:
+            env["AGML_SESSION"] = session      # the launcher's session name (study: no building tools)
         if name == "reviewer":
             env.update({k: os.environ[k] for k in REVIEWER_VARS if os.environ.get(k)})
         out[name] = StdioServerParameters(command=srv["command"], args=srv["args"], env=env)
@@ -336,7 +339,7 @@ async def _main(a: argparse.Namespace) -> int:
     from openai import AsyncOpenAI
 
     servers = server_params(json.loads(Path(a.mcp_config).read_text())["mcpServers"], a.role,
-                            [x.strip() for x in a.servers.split(",") if x.strip()] if a.servers else None)
+                            [x.strip() for x in a.servers.split(",") if x.strip()] if a.servers else None, a.session)
     client = AsyncOpenAI(base_url=a.base_url, api_key=os.environ.get("OPEN_AGENT_KEY", "none"), timeout=900)
     out = open(a.out, "a")
 
@@ -408,6 +411,7 @@ def main() -> None:
     p.add_argument("--remind-every", type=int, default=0, help="turns between reminders of milestones not reached")
     p.add_argument("--role", default=None, help="reader | builder: the agent this session is (its own log)")
     p.add_argument("--servers", default=None, help="MCP servers of the config to use, comma-separated (default all)")
+    p.add_argument("--session", default=None, help="the launcher's session name (study: the MCP server refuses builds)")
     sys.exit(asyncio.run(_main(p.parse_args())))
 
 

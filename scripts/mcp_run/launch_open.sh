@@ -21,6 +21,15 @@
 # The builder may question the card (card_question: a row no real plant fits); before each fix session the reader
 # answers open questions in a session of its own ("read_answer<k>": card_answer, changing the card with sources if a
 # row is wrong), the card is checked again, and the answers go to the builder.
+# Study (added 2026-12-17): between read and grow the builder has a session of its own ("study") to read the Helios
+# source and write the Helios map, memory/sim/<genus_species>/helios_map.yaml (agml_agent.helios_map: every organ and
+# trait on the card with what Helios does about it, each claim citing a line of Helios source); it builds nothing
+# (the MCP server refuses plant_try and library_batch in it). The map is checked (traces/check_<n>_<crop>_study.txt;
+# one study_fix session if it fails) and given in full to every later builder session.
+# Best round (added 2026-12-17): after each check and review the launcher records the round's build file and result
+# (memory/sim/<genus_species>/rounds/, agml_agent.rounds). When a round is worse than the best so far (the reviewer
+# passed fewer library plants), the best build file is put back, its library re-assembled from its batches, and the
+# next session told; at the end the crop's library is the best round's (traces/best_<n>_<crop>.txt).
 # HOURS sets a deadline for the whole launcher (default 7, the $10 ceiling on an A100 at $1.39/h); sessions stop
 # cleanly before it. MAX_TURNS (default 400), FIX_TURNS (default 150) and CONTEXT_CAP (default 100000 tokens) are
 # per session.
@@ -106,7 +115,7 @@ own_log() {   # the end of one agent's own log, for the start of its next sessio
 run_session() {   # phase, the session's own instruction, max turns, [milestones: tool calls the session must reach]
   local o="$RUN/traces/agent_${n}_${slug}_$1" role=builder servers=agml
   case "$1" in read*) role=reader ;; esac
-  [ "$role" = builder ] && [ "$REVIEW" = 1 ] && servers=agml,reviewer
+  case "$1" in study*) ;; *) [ "$role" = builder ] && [ "$REVIEW" = 1 ] && servers=agml,reviewer ;; esac
   if done_session "$o"; then echo "== $crop: $1 done earlier: $(grep '"type": "result"' "$o.jsonl" | tail -1 | cut -c1-160)"; return 0; fi
   printf '%s\n\nYou are the %s agent.\n%s\n\n%s (crop %s of %s; earlier crops'"'"' cards, memory and notes are in the run.)\n' \
     "$base" "$role" "$(own_log "$role")" "$2" "$n" "${#CROPS[@]}" > "$o.prompt.txt"
@@ -127,7 +136,7 @@ run_session() {   # phase, the session's own instruction, max turns, [milestones
   uv run python -m agml_agent.agent_loop --base-url "$OPEN_BASE_URL" --model "$OPEN_MODEL" --mcp-config "$CFG" \
     --prompt-file "$o.prompt.txt" --out "$o.jsonl" --max-turns "$3" --context-cap "$CONTEXT_CAP" \
     --deadline "$DEADLINE" "${money[@]}" ${4:+--milestones "$4" --remind-every "$REMIND_EVERY"} \
-    --role "$role" --servers "$servers" $OPEN_ARGS 2> "$o.err"
+    --role "$role" --servers "$servers" --session "${1%%_*}" $OPEN_ARGS 2> "$o.err"
   echo "   exit $? ($(date -Is)): $(tail -1 "$o.err")"
 }
 check_card() {   # writes traces/check_<n>_<crop>_<label>.txt: the crop's card must exist and validate
@@ -163,7 +172,25 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
     fi
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
   echo "   check $1: $(tail -1 "$f")"
+  echo "   round $(.venv/bin/python -m agml_agent.rounds record "$RUN" "$slug" "$1" --check "$f" \
+    --review "$RUN/traces/review_${n}_${slug}_$1.json" ${lib:+--lib "$lib"} 2>&1 | tail -1)"
   return $rc
+}
+round_note() {   # after a recorded round: puts the best build file back if the last round was worse; the note for the builder
+  local lib; lib=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | head -1)
+  .venv/bin/python -m agml_agent.rounds after "$RUN" "$slug" ${lib:+--lib "$lib"} 2>&1
+}
+check_map() {   # writes traces/check_<n>_<crop>_<label>.txt: the Helios map of the study session
+  local f="$RUN/traces/check_${n}_${slug}_$1.txt" rc=0
+  if [ "$RESUME" = 1 ] && [ -f "$f" ]; then echo "   check $1 (earlier): $(head -1 "$f")"; head -1 "$f" | grep -q PASS; return; fi
+  .venv/bin/python -m agml_agent.helios_map "$RUN" "$crop" > "$f" 2>&1 || rc=1
+  echo "   check $1: $(head -1 "$f")"
+  return $rc
+}
+helios_map() {   # the Helios map, in full, for the builder's sessions
+  local m="$RUN/memory/sim/$slug/helios_map.yaml"
+  [ -f "$m" ] || return 0
+  printf 'Your Helios map from the study session (memory/sim/%s/helios_map.yaml; correct it there if a build shows it wrong, and say so in your log):\n%s\n' "$slug" "$(head -c "${MAP_CHARS:-24000}" "$m")"
 }
 questions() {   # the builder's questions about the card: open (for the reader) or all, with answers (for the builder)
   .venv/bin/python -c "import sys; from pathlib import Path; from agml_agent import runs; print(runs.questions_text(Path(sys.argv[1]), sys.argv[2] == 'open'))" "$PWD/$RUN" "$1" 2>/dev/null
@@ -207,8 +234,17 @@ $(cat "$RUN/traces/check_${n}_${slug}_read.txt")
 Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete any test or placeholder files you made under cards/. Do not start other work." "$FIX_TURNS"
     check_card read_after_fix
   fi
+  run_session study "This session: $crop, study only, the builder agent's. Before you build anything, learn what Helios can do for this crop and write it down: read the card, then the Helios source (helios_source_search, helios_source_read) for the plant model you will start from (or none, if Helios has no model of this crop), and write the Helios map, memory/sim/$slug/helios_map.yaml (format in the brief): every organ on the card, drawn by Helios or not and how; the Helios parameters a build can set, each with its default and the line of source; every trait on the card as parameter, fixed or not_in_helios. Check it with helios_map_check until it passes, note in your log what you are unsure of, and stop. No plants are tried or grown in this session; the map is given to you in full in the next ones." "${STUDY_TURNS:-200}" \
+    "helios_source_read,helios_map_check,log_add"
+  if ! check_map study; then
+    run_session study_fix "This session: fix only, the builder agent's. The check of your Helios map found:
+$(cat "$RUN/traces/check_${n}_${slug}_study.txt")
+Fix memory/sim/$slug/helios_map.yaml until helios_map_check passes (read the source lines again where a citation is wrong). Do not start other work." "$FIX_TURNS" "helios_map_check"
+    check_map study_after_fix
+  fi
   RV=""; [ "$REVIEW" = 1 ] && RV="plant_review,"
-  run_session grow "This session: $crop, steps 2 and 3, the builder agent's (the build file, then the library grown in batches: grow, measure, compare; then the notes). The card is done: read it and memory/ first. Stop when every plant type has enough kept plants, the coverage gaps you can close are closed, library_check passes, the reviewer (plant_review) finds your plants look like the crop, you have looked at the library with library_view, and the notes are written." "$MAX_TURNS" \
+  run_session grow "This session: $crop, steps 2 and 3, the builder agent's (the build file, then the library grown in batches: grow, measure, compare; then the notes). The card is done: read it and memory/ first. Stop when every plant type has enough kept plants, the coverage gaps you can close are closed, library_check passes, the reviewer (plant_review) finds your plants look like the crop, you have looked at the library with library_view, and the notes are written.
+$(helios_map)" "$MAX_TURNS" \
     "plant_try,${RV}library_batch,library_coverage,library_view,log_add"
   label=grow
   [ "$FIX_ROUNDS" = 0 ] && check_crop grow
@@ -216,15 +252,22 @@ Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete 
     check_crop "$label" && break
     python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break 2; }
     answer_questions "$k"
-    run_session "fix$k" "This session: fix only, the builder agent's (round $k of $FIX_ROUNDS). The run's independent check and the reviewer agent's review of $crop's library found:
+    note=$(round_note); [ -n "$note" ] && echo "   best round: $note" | cut -c1-300
+    run_session "fix$k" "This session: fix only, the builder agent's (round $k of $FIX_ROUNDS).${note:+
+$note
+}The run's independent check and the reviewer agent's review of $crop's library found:
 $(cat "$RUN/traces/check_${n}_${slug}_$label.txt")
 $(open_faults)
 $(q=$(questions all); [ -n "$q" ] && printf 'Your questions about the card (card_question) and the reader agent'"'"'s answers:\n%s\n' "$q")
-Copy what you will act on into your log (log_add) first. How to fix it is yours to decide: what is built where, from Helios or your own geometry. A fault the reviewer names is a fault of how the plant is built. Try the change on a few plants (plant_try) and ask the reviewer (plant_review) whether the faults are fixed before you grow; then grow batches again (the library restarts from the changed build file) until library_check passes, look at it with library_view, and say in notes/ what you changed and why. Do not start other work." "$FIX_TURNS" \
+Copy what you will act on into your log (log_add) first. How to fix it is yours to decide: what is built where, from Helios or your own geometry. A fault the reviewer names is a fault of how the plant is built. Try the change on a few plants (plant_try) and ask the reviewer (plant_review) whether the faults are fixed before you grow; then grow batches again (the library restarts from the changed build file) until library_check passes, look at it with library_view, and say in notes/ what you changed and why. Do not start other work.
+$(helios_map)" "$FIX_TURNS" \
       "${RV}library_batch,library_check,library_view,log_add"
     label="fix$k"
     [ "$k" = "$FIX_ROUNDS" ] && check_crop "$label"
   done
+  note=$(round_note)   # the crop's library is the best round's
+  { [ -n "$note" ] && echo "$note"; cat "$RUN/memory/sim/$slug/rounds/rounds.yaml" 2>/dev/null; } > "$RUN/traces/best_${n}_${slug}.txt"
+  echo "   best round: $(.venv/bin/python -c "import sys; from pathlib import Path; from agml_agent import rounds as r; b = r.best(r.load(Path(sys.argv[1]), sys.argv[2])); print(r.describe(b) if b else 'none')" "$RUN" "$slug")"
   python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break; }
 done
 uv run agml-agent-run compare "$RUN" > /dev/null && echo "compare: $RUN/compare/compare.md"

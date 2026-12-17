@@ -168,3 +168,31 @@ def test_a_tiller_leaning_on_the_main_stem_keeps_its_own_parts():
     assert own[0] == 0 and own[2] == 1 and own[3] == 1
     assert batch.joined(prims, main, 0.08, others=[tiller]) == [i for i in range(4) if own[i] == 0]
     assert 2 not in batch.joined(prims, main, 0.08, others=[tiller])
+
+
+def test_assemble_now_takes_the_batches_of_the_files_as_they_are(tmp_path, monkeypatch):
+    import yaml
+    monkeypatch.setattr(batch, "ROOT", tmp_path)
+    monkeypatch.setattr(batch.core, "read_link", lambda d: {})
+    monkeypatch.setattr(batch, "load_card", lambda p: {})
+    monkeypatch.setattr(batch, "coverage", lambda card, link, kept: {})
+    monkeypatch.setattr(batch, "renders_dir", lambda lib: tmp_path / "renders")
+    f = tmp_path / "memory/sim/x/foundation.py"; f.parent.mkdir(parents=True); c = tmp_path / "card.yaml"; c.write_text("c")
+    lib = tmp_path / "library" / "poaceae" / "x"; (lib / "batches").mkdir(parents=True)
+    def grow(bid, code):
+        f.write_text(code)
+        inputs = {"foundation": {"path": "memory/sim/x/foundation.py", "sha256": batch.core.sha256(f)},
+                  "card": {"path": "card.yaml", "sha256": batch.core.sha256(c)}}
+        head = {"id": bid, "plant_type": "t", "n": 2, "seed": 1, "design": {}, "kept": 1, "finished": "now", "inputs": inputs}
+        (lib / "batches" / f"{bid}.yaml").write_text(yaml.safe_dump(head))
+        (lib / "batches" / f"{bid}.jsonl").write_text(json.dumps({"j": 0, "kept": True, "outside": [], "faults": []}) + "\n"
+                                                    + json.dumps({"j": 1, "kept": False, "outside": [], "faults": []}) + "\n")
+    grow("b01", "best"); grow("b02", "best"); grow("b03", "worse")
+    assert [b["id"] for b in batch.assemble(lib)["batches"]] == ["b03"]          # the latest batch's inputs
+    f.write_text("best")                                                            # the best build file put back
+    man = batch.assemble(lib, now=True)
+    assert [b["id"] for b in man["batches"]] == ["b01", "b02"] and man["plants"]["count"] == 2
+    assert [b["id"] for b in man["superseded"]] == ["b03"]
+    f.write_text("something else")
+    with pytest.raises(SystemExit, match="no batch"):
+        batch.assemble(lib, now=True)
