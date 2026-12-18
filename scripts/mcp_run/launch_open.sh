@@ -204,6 +204,10 @@ check_map() {   # writes traces/check_<n>_<crop>_<label>.txt: the Helios map of 
   local f="$RUN/traces/check_${n}_${slug}_$1.txt" rc=0
   if [ "$RESUME" = 1 ] && [ -f "$f" ]; then echo "   check $1 (earlier): $(head -1 "$f")"; head -1 "$f" | grep -q PASS; return; fi
   .venv/bin/python -m agml_agent.helios_map "$RUN" "$crop" > "$f" 2>&1 || rc=1
+  if [ $rc = 0 ]; then   # the checked map's model: builds must start from it (sim/library/build.py; not the builder's to change)
+    .venv/bin/python -c "import sys, yaml; print((yaml.safe_load(open(sys.argv[1])) or {}).get('helios_model') or 'none')" \
+      "$RUN/memory/sim/$slug/helios_map.yaml" > "$RUN/traces/helios_model_$slug.txt"
+  fi
   echo "   check $1: $(head -1 "$f")"
   return $rc
 }

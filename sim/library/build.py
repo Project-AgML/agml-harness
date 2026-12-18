@@ -154,6 +154,56 @@ def organ_close_up(points: np.ndarray) -> tuple[list, float]:
     return ((lo + hi) / 2).tolist(), max(0.12, 2.4 * float((hi - lo).max()))
 
 
+MIN_HELIOS_SHARE = 0.6   # when Helios has the crop: Helios's own plant must be at least this share of the surface
+
+
+def helios_model_for(fd) -> str | None:
+    """The Helios plant model this crop must be built from, or None. In a run, the launcher records it from the
+    checked Helios map of the study session (traces/helios_model_<crop>.txt, which the builder cannot write); else
+    the map next to the build file (memory/sim/<crop>/helios_map.yaml). No map: no rule (hand-made builds)."""
+    link_dir = Path(getattr(fd, "__file__", "") or ".").resolve().parent
+    lock = link_dir.parents[2] / "traces" / f"helios_model_{link_dir.name}.txt" if len(link_dir.parents) > 2 else None
+    if lock is not None and lock.is_file():
+        name = lock.read_text().strip()
+    elif (link_dir / "helios_map.yaml").is_file():
+        try:
+            name = str((yaml.safe_load((link_dir / "helios_map.yaml").read_text()) or {}).get("helios_model") or "")
+        except yaml.YAMLError:
+            name = ""
+    else:
+        return None
+    name = name.strip()
+    return None if name.lower() in ("", "none") else name
+
+
+def helios_share(built) -> float:
+    """Share of the plant's surface area that is Helios's own plant (its organs, tagged or not); the rest is the
+    build file's own geometry."""
+    ctx, pa, pid = built
+    total = ctx.sumPrimitiveSurfaceArea(list(ctx.getAllUUIDs()))
+    if pid is None or not total:
+        return 0.0
+    return float(ctx.sumPrimitiveSurfaceArea(list(pa.getAllPlantUUIDs(pid))) / total)
+
+
+def helios_rule(fd, share: float, model: str | None) -> str | None:
+    """Why this plant breaks the rule for crops Helios has (start from Helios's model; Python only for small
+    parts), or None."""
+    if not model:
+        return None
+    src = Path(fd.__file__).read_text() if getattr(fd, "__file__", None) else ""
+    loads = "loadPlantModelFromLibrary" in src or "buildPlantInstanceFromLibrary" in src
+    if loads and share >= MIN_HELIOS_SHARE:
+        return None
+    return (f"Helios has a model of this crop ({model!r}, from your Helios map), so the plant is built from it: "
+            f"load it (loadPlantModelFromLibrary / buildPlantInstanceFromLibrary), set and extend its shoots "
+            f"(child shoots for more tillers or branches), and draw in Python only small parts Helios cannot vary "
+            f"(at most one organ). This plant: "
+            + ("the build file does not load a Helios plant model; " if not loads else "")
+            + f"Helios's own plant is {share:.0%} of its surface (at least {MIN_HELIOS_SHARE:.0%}). "
+            f"Traits the Helios model cannot reach go in LINK as fixed or not built, with the reason.")
+
+
 def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: float) -> tuple[dict, object]:
     """Build, calibrate and measure one plant. Returns its record and the final build (for rendering)."""
     knob = fd.HEIGHT_KNOB
@@ -167,8 +217,12 @@ def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: 
     if hasattr(fd, "finish"):  # optional: settings that need the final knob (e.g. counts calibrated on the real plant)
         s = fd.finish(s, k, age, seed, variant)
     built = fd.build(s, k, age, seed, variant)
+    share = helios_share(built)
+    if why := helios_rule(fd, share, helios_model_for(fd)):
+        sys.exit(why)
     traits, extra = fd.measure(*built, s, variant)
     rec = {"i": i, "seed": seed, "group": p["group"], "targets": p["targets"], "card_rows": p["card_rows"],
+           "helios_share": round(share, 3),
            "settings": s, "height_knob": {knob["parameter"]: k, "trial_heights": h, "target": target},
            "measured": traits, "extra": extra}
     if link.get("_from") == "LINK":   # organ positions, checked against the card's architecture rows by check.py

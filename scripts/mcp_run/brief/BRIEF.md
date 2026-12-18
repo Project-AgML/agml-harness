@@ -190,7 +190,9 @@ with the row and what conflicts. Do not bend the plant out of shape to fit it; t
 session and may change the card.
 
 - **Helios has a model of the crop** (`PlantArchitecture.loadPlantModelFromLibrary`, e.g. wheat, soybean): start
-  from it. Read its source for every parameter that varies a card trait (organ sizes, e.g. a per-shoot scale for an
+  from it. This is enforced: when your checked Helios map names a model, every plant built (`plant_try`,
+  `library_batch`) must load it, and Helios's own plant must be at least 60% of the plant's surface; otherwise the
+  build stops with the reason. Python geometry is for small parts Helios cannot vary, never the whole plant. Read its source for every parameter that varies a card trait (organ sizes, e.g. a per-shoot scale for an
   ear or fruit mesh; leaf size and shape; counts) and set each from the targets. Where the model cannot reach a
   card value, go further, in this order:
   1. **Helios's own shoot system** (always allowed): change any shoot or phytomer parameter, add shoot types and
