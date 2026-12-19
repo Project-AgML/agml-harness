@@ -268,7 +268,7 @@ def test_an_answer_without_its_overall_grade_is_asked_again(tmp_path):
         Image.new("RGB", (40, 60), (0, 120, 0)).save(tmp_path / f"A_{v}.png")
     rs = {"units": {}, "plants": [{"label": "A", "kind": "library", "plant_type": "t", "measured": {}}]}
     replies = iter([{"glance": "partly", "faults": []}, {"glance": "partly", "overall": "wrong", "why": "w"}])
-    ask = lambda text, image, extra=None: next(replies)
+    ask = lambda text, image, *extras: next(replies)
     a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "", votes=1)(rs["plants"][0])
     assert a["overall"] == "wrong"
     replies = iter([{"glance": "no"}, {"glance": "no"}])
@@ -297,6 +297,52 @@ def test_a_plant_is_asked_votes_times(tmp_path):
         Image.new("RGB", (40, 60), (0, 120, 0)).save(tmp_path / f"A_{v}.png")
     rs = {"units": {}, "plants": [{"label": "A", "kind": "library", "plant_type": "t", "measured": {}}]}
     replies = iter([{"overall": "possible"}, {"overall": "wrong"}, {"overall": "unusual"}])
-    ask = lambda text, image, extra=None: next(replies)
+    ask = lambda text, image, *extras: next(replies)
     a = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), ["A"], "", votes=3)(rs["plants"][0])
     assert a["overall"] == "wrong" and a["votes"] == ["possible", "wrong", "unusual"]
+
+
+def test_the_standard_plant_is_shown_last_and_graded_against(monkeypatch, tmp_path):
+    """19 Dec: the reviewer graded plain Helios wheat 3 doubtful + 1 unusual, a bar above Helios itself. With an anchor
+    in the set it sees Helios's own plant as the standard, last, and says better / same / worse for each plant."""
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)
+    sd = tmp_path / "set"; sd.mkdir()
+    r = rows(2)[:2]
+    for x in r:
+        for v in ("side", "top", "close"):
+            Image.new("RGB", (40, 60), (0, 120, 0)).save(sd / f"{x['label']}_{v}.png")
+    for v in ("side", "top"):
+        Image.new("RGB", (40, 60), (0, 90, 0)).save(sd / f"anchor_{v}.png")
+    (sd / "anchor.json").write_text(json.dumps({"model": "banana", "build_parameters": {"leaf_count": 9}}))
+    (sd / "set.json").write_text(json.dumps({"library": "l", "units": {}, "plants": r}))
+    monkeypatch.setattr(reviewer, "_card", lambda lib: CARD)
+    seen = []
+
+    def complete(msgs):
+        c = msgs[0]["content"]; text = c[0]["text"]
+        if "views of plant" in text:
+            seen.append((text, len(c)))
+            v = "better" if "plant A" in text else "worse"
+            return json.dumps({**ans("possible"), "versus_standard": {"verdict": v, "why": "w"}}), None
+        return json.dumps({"guesses": [{"name": "banana"}], "missing": []}), None
+
+    out = reviewer.review(str(tmp_path / "lib"), votes=1, tests=0, complete=complete, set_dir=str(sd), workers=1, log=False)
+    assert all(n == 3 and "standard" in t and "versus_standard" in t for t, n in seen)   # plant sheet + standard
+    assert out["anchor"]["model"] == "banana" and out["versus_standard"] == {"better": 1, "same": 0, "worse": 1}
+    assert "standard plant: Helios's banana model unchanged" in reviewer.short(out)
+
+
+def test_no_anchor_unless_switched_on_or_already_in_the_set(monkeypatch, tmp_path):
+    called = []
+    monkeypatch.setattr(reviewer, "make_anchor", lambda lib, sd: called.append(1) or {"model": "m"})
+    monkeypatch.delenv("REVIEW_ANCHOR", raising=False)
+    assert reviewer._anchor(tmp_path, tmp_path) is None and called == []        # off by default
+    monkeypatch.setenv("REVIEW_ANCHOR", "1")
+    assert reviewer._anchor(tmp_path, tmp_path) == {"model": "m"} and called == [1]
+    assert reviewer.anchor_sheet(tmp_path) is None                              # no pictures: no standard image
+
+
+def test_worst_comparison_with_the_standard_counts():
+    a = [{"overall": "possible", "versus_standard": {"verdict": "better"}},
+         {"overall": "possible", "versus_standard": {"verdict": "worse"}}]
+    assert reviewer.combine(a)["versus_standard"] == {"verdict": "worse"}

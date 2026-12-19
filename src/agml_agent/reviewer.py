@@ -61,6 +61,12 @@ PANEL = 560
 PLANT_VOTES = int(os.environ.get("REVIEW_PLANT_VOTES", "3"))   # answers per plant: the worst grade counts
 FAULTS_MAX = 3          # faults per plant: the ones that most stop it looking like the crop
 
+
+def anchor_on() -> bool:
+    """REVIEW_ANCHOR=1: show the reviewer Helios's own plant of the crop (sim/library/helios_anchor.py) as the
+    standard to grade against. Off by default until the user switches it on (19 Dec, after the calibration)."""
+    return os.environ.get("REVIEW_ANCHOR", "0") == "1"
+
 BLIND = """These are six simulated 3D plants of one crop: side views in the top row, close-ups of each plant's main
 organ below. The rendering is simple untextured geometry. What crop plant is it? Judge from the structure: habit,
 stem, leaf shape and arrangement, inflorescence and fruit.
@@ -84,7 +90,7 @@ How the crop's card describes it:
 Architecture (organ, what it is attached to, where, which way it points):
 {rows}
 
-{earlier}{compare}First look at the whole plant, as someone who grows {common_one} would at a glance: would they take it
+{earlier}{compare}{anchor}First look at the whole plant, as someone who grows {common_one} would at a glance: would they take it
 for a {common_one} plant (habit, proportions, colour, how leaves and stems are held)? That first impression decides the
 grade more than any one part: a plant with every part present that does not look like the crop as a whole is
 "doubtful" or "wrong". Then grade each view and the plant as a whole: "possible" (a real {common_one} plant could look
@@ -99,7 +105,20 @@ Answer with JSON only:
   "views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}},
              "close": {{...}}, "shoot": {{...}} (only if there is a view 5)}},
   "faults": [{{"part": "...", "problem": "what is wrong, concretely"}}] (at most {faults_max}),
-  "earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any){compare_field}}}"""
+  "earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any){compare_field}{anchor_field}}}"""
+
+ANCHOR = """The last image shows the simulator's standard {common_one} plant: built from the simulator's own
+{common_one} model with nothing changed (from the side and from above; same renderer). Treat it as an acceptable
+{common_one} plant for this library: the standard every plant is measured against. Grade "possible" a plant that looks
+at least as much like a real {common_one} plant as the standard does, "unusual" one that is real but rare, and
+"doubtful" or "wrong" only one that looks clearly less like a real {common_one} plant than the standard. A fault the
+standard plant has too is a fault of this plant only where it is worse here; a fault the standard does not have
+counts as usual. Also say whether this plant looks more like a real {common_one} plant than the standard ("better"),
+about as much ("same") or less ("worse").
+
+"""
+ANCHOR_FIELD = """,
+  "versus_standard": {{"verdict": "better | same | worse", "why": "one sentence"}}"""
 
 COMPARE = """The second image shows plants of this crop from your previous review, before the builder's latest change
 (side views, a different build). Compared with them, does this plant look more like a real {common_one} plant
@@ -258,6 +277,42 @@ def group_sheet(set_dir: Path, labels: list[str]):
         c = _open(set_dir / f"{lab}_close.png"); c.thumbnail((W, W))
         sheet.paste(c, (k * W + (W - c.width) // 2, H))
     return sheet
+
+
+def anchor_sheet(set_dir: Path):
+    """The standard plant (Helios's own, helios_anchor.py): side and above, labelled as the standard; None when the
+    set has no anchor."""
+    from PIL import Image, ImageDraw
+    if not (set_dir / "anchor_side.png").exists():
+        return None
+    LAB = 20
+    panels = [("standard plant: side", _tight(_open(set_dir / "anchor_side.png"))),
+              ("standard plant: from above", _tight(_open(set_dir / "anchor_top.png")))]
+    sheet = Image.new("RGB", (2 * PANEL, PANEL + LAB), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, (title, im) in enumerate(panels):
+        im = im.copy(); im.thumbnail((PANEL, PANEL))
+        sheet.paste(im, (k * PANEL + (PANEL - im.width) // 2, LAB))
+        d.text((k * PANEL + 4, 3), title, fill=(20, 20, 20))
+    return sheet
+
+
+def make_anchor(lib: Path, out: Path) -> dict | None:
+    """Helios's own plant of the crop into the review set (helios_anchor.py, Helios environment, no API keys), from
+    the build file the plants were grown from. None when the crop has no Helios model or the anchor failed."""
+    from agml_agent import helios_tools as ht
+    try:
+        man = yaml.safe_load((lib / "manifest.yaml").read_text())
+        link_dir = (_root() / man["inputs"]["foundation"]["path"]).parent
+    except (OSError, KeyError, TypeError, yaml.YAMLError):
+        return None
+    r = subprocess.run([str(ht.HELIOS_PY), str(ht.LIB / "helios_anchor.py"), str(link_dir), str(out)],
+                       capture_output=True, text=True, cwd=_root(), env=ht.clean_env(), timeout=1800)
+    if r.returncode != 0:
+        print("anchor failed: " + (r.stdout + r.stderr)[-500:], file=sys.stderr)
+        return None
+    f = out / "anchor.json"
+    return json.loads(f.read_text()) if f.exists() else None
 
 
 def look_sheet(set_dir: Path, rows: list[dict]):
@@ -477,11 +532,12 @@ def _setup(library_dir: str) -> tuple[Path, Path, dict, dict]:
 def _asker(complete):
     complete = complete or _openai_complete
 
-    def ask(text, image, extra=None):
+    def ask(text, image, *extras):
         content = [{"type": "text", "text": text},
                    {"type": "image_url", "image_url": {"url": "data:image/png;base64," + _b64(image)}}]
-        if extra is not None:
-            content.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + _b64(extra)}})
+        for extra in extras:      # the previous review's plants, then the standard plant (each only when there is one)
+            if extra is not None:
+                content.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + _b64(extra)}})
         for attempt in range(2):                                   # one retry: an empty answer happens
             try:
                 out, reasoning = complete([{"role": "user", "content": content}])
@@ -497,9 +553,11 @@ def _asker(complete):
 def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str, before: str | None = None,
                votes: int | None = None):
     """before: the previous review's side views (a path), shown as a second image to compare against. votes: answers
-    per plant (default PLANT_VOTES), combined by combine()."""
+    per plant (default PLANT_VOTES), combined by combine(). The standard plant (anchor_sheet), when the set has one,
+    is the last image."""
     votes = PLANT_VOTES if votes is None else votes
     prev = _open(Path(before)) if before else None
+    std = anchor_sheet(sd)
     def job(r):
         pool = libs or [x["label"] for x in rs["plants"]]
         others = [x for x in pool if x != r["label"]] or [r["label"]]
@@ -507,13 +565,14 @@ def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str
         nb = [others[k % len(others)], others[(k + 1) % len(others)]]
         text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier=earlier,
                             compare=COMPARE.format(**ctx) if prev else "", compare_field=COMPARE_FIELD if prev else "",
+                            anchor=ANCHOR.format(**ctx) if std else "", anchor_field=ANCHOR_FIELD if std else "",
                             faults_max=FAULTS_MAX, **ctx)
         sheet = plant_sheet(sd, r["label"], nb)
 
         def one():
-            a = ask(text, sheet, prev)
+            a = ask(text, sheet, prev, std)
             if "error" not in a and grade(a) is None:      # an answer without its overall grade: ask once more
-                b = ask(text, sheet, prev)
+                b = ask(text, sheet, prev, std)
                 a = b if grade(b) or "error" in b else {**a, "error": "no overall grade in two answers"}
             return a
         return combine([one() for _ in range(max(1, votes))])
@@ -543,6 +602,10 @@ def combine(answers: list[dict]) -> dict:
           and str(a["versus_earlier"].get("verdict", "")).strip().lower() in WORST["versus"]]
     if vs:
         out["versus_earlier"] = max(vs, key=lambda v: WORST["versus"].index(str(v["verdict"]).strip().lower()))
+    st = [a.get("versus_standard") for a in graded if isinstance(a.get("versus_standard"), dict)
+          and str(a["versus_standard"].get("verdict", "")).strip().lower() in WORST["versus"]]
+    if st:
+        out["versus_standard"] = max(st, key=lambda v: WORST["versus"].index(str(v["verdict"]).strip().lower()))
     out["earlier"] = [x for a in graded for x in (a.get("earlier") or []) if isinstance(x, dict)]
     return out
 
@@ -571,6 +634,7 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         rel = lib.resolve().relative_to(root) if lib.resolve().is_relative_to(root) else Path(lib.name)
         sd = root / "sim/out/review" / rel / time.strftime("%Y%m%d-%H%M%S")
         rs = make_set(lib, sd, n, tests, seed)
+    anchor = _anchor(lib, sd)
     rows = rs["plants"]
     ask = _asker(complete)
     libs = [r["label"] for r in rows if r["kind"] == "library"]
@@ -604,8 +668,24 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
                 "earlier": {"shown": shown, "closed": entry["closed"], "still_there": entry["still_there"]},
                 "versus_earlier": entry["versus"], "compared_with": before,
                 "open_faults": open_faults(entries + [entry], ctx["name"]),
-                "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING}})
+                "anchor": anchor, "versus_standard": _versus_standard(plants, rows),
+                "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING, "anchor": ANCHOR}})
     return out
+
+
+def _anchor(lib: Path, sd: Path) -> dict | None:
+    """The standard plant of the set: the one already in it (anchor.json), else built when REVIEW_ANCHOR=1."""
+    if (sd / "anchor.json").exists():
+        return json.loads((sd / "anchor.json").read_text())
+    return make_anchor(lib, sd) if anchor_on() else None
+
+
+def _versus_standard(answers: list[dict], rows: list[dict]) -> dict | None:
+    """Library plants against the standard: how many better, same, worse (None without a standard)."""
+    vs = [str(((a or {}).get("versus_standard") or {}).get("verdict", "")).strip().lower()
+          for a, r in zip(answers, rows) if r.get("kind", "library") == "library"]
+    c = {k: vs.count(k) for k in VERSUS}
+    return c if any(c.values()) else None
 
 
 TRIAL_MAX = 4
@@ -624,6 +704,7 @@ def review_plants(library_dir: str, plants: list[int] | None = None, complete=No
     rel = lib.resolve().relative_to(root) if lib.resolve().is_relative_to(root) else Path(lib.name)
     sd = root / "sim/out/review" / rel / ("trial-" + time.strftime("%Y%m%d-%H%M%S"))
     rs = make_set(lib, sd, n=len(ids) or 2, tests=0, plants=ids or None)
+    anchor = _anchor(lib, sd)
     rows = rs["plants"]
     before = last_look(entries, ctx["name"])
     job = _plant_job(_asker(complete), sd, rs, ctx, [r["label"] for r in rows], earlier_text(shown), before)
@@ -636,12 +717,13 @@ def review_plants(library_dir: str, plants: list[int] | None = None, complete=No
     return {"crop": ctx["name"], "set": str(sd),
             "plants": [{"plant": r["plant"], "plant_type": r.get("plant_type"), "label": r["label"],
                         "overall": grade(a), "glance": a.get("glance"), "why": a.get("why"), "error": a.get("error"),
-                        "versus_earlier": a.get("versus_earlier"),
+                        "versus_earlier": a.get("versus_earlier"), "versus_standard": a.get("versus_standard"),
                         "views": {k: v for k, v in (a.get("views") or {}).items() if isinstance(v, dict)},
                         "faults": a.get("faults") or []} for r, a in zip(rows, answers)],
             "earlier_faults": [{**by_id[i], "status": "fixed"} for i in entry["closed"]]
                               + [{**by_id[i], "status": "still there"} for i in entry["still_there"]],
-            "versus_earlier": entry["versus"],
+            "versus_earlier": entry["versus"], "anchor": anchor,
+            "versus_standard": _versus_standard(answers, [dict(r, kind="library") for r in rows]),
             "open_faults": open_faults(entries + [entry], ctx["name"])}
 
 
@@ -682,6 +764,11 @@ def short(out: dict) -> str:
     for p in wrong_tests:
         lines.append(f"  hidden test {p['label']} ({p['kind']}{', ' + p['pushed'] + ' pushed' if p.get('pushed') else ''}) "
                      f"graded {grade(p['answer'])}, expected to {p['expect']}")
+    if out.get("anchor"):
+        v = out.get("versus_standard") or {}
+        lines.append(f"  standard plant: Helios's {out['anchor'].get('model')} model unchanged "
+                     f"({out['anchor'].get('build_parameters') or 'defaults'}); library plants against it: "
+                     f"{v.get('better', 0)} better, {v.get('same', 0)} the same, {v.get('worse', 0)} worse")
     if out.get("versus_earlier"):
         v = out["versus_earlier"]
         lines.append(f"  compared with the previous review's plants: {v['better']} better, {v['same']} the same, "
