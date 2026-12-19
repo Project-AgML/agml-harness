@@ -101,6 +101,7 @@ def seed(src: Path, run_id: str, crop: str, root: Path = runs.ROOT, new=runs.new
         j = src / "traces" / f"agent_1_{s}_{k}.jsonl"
         (d / "traces" / j.name).write_text("\n".join(zero_costs(j.read_text().splitlines(), src.name)) + "\n")
         shutil.copy2(src / "traces" / f"check_1_{s}_{k}.txt", d / "traces" / f"check_1_{s}_{k}.txt")
+    (d / "logs").mkdir(exist_ok=True)        # a new run has no logs/ until an agent writes one
     for who in ("reader", "builder"):
         f = src / "logs" / f"{who}.md"
         if f.exists():

@@ -35,7 +35,7 @@ def _src(tmp_path, study_ok=True):
 def _new(root):
     def new(run_id, start, crops, agent="", notes=""):
         d = root / "runs" / run_id
-        for s in ("traces", "logs", "memory"):
+        for s in ("traces", "memory"):          # like runs.new: no logs/ yet
             (d / s).mkdir(parents=True)
         (d / "run.yaml").write_text(yaml.safe_dump({"id": run_id, "notes": notes}))
         return d
