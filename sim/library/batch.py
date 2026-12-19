@@ -26,6 +26,9 @@ Batches are append-only. When the inputs change (a fix to the build file or the 
 disk, listed as superseded, and the library restarts from the next batch: every kept plant was grown by the code
 recorded with it, so `check.py --rebuild` can rebuild any of them.
 
+finish: if the build file or card changed after the last batch (a session that ended on an edit), grow one batch
+  of each plant type from the files as they are now (the launcher does this before each check).
+
 review-set: the plants the reviewer sees. N library plants spread over the plant types, each rebuilt as recorded,
   plus hidden test plants: one from the middle of the library (should pass) and copies of it with one build size
   pushed far out of its real range (should fail). Shuffled under neutral labels; set.json keeps the key.
@@ -849,6 +852,35 @@ def cmd_review_set(a) -> None:
     print(out / "set.json")
 
 
+def stale_inputs(lib: Path) -> list[str]:
+    """The input files (build file, card, ...) changed since the library's last batch: the session ended on an edit
+    no batch has grown yet. Empty when the library is current (or has no batches)."""
+    files = batch_files(lib.resolve())
+    if not files:
+        return []
+    inputs = read_batch(files[-1])[0]["inputs"]
+    return [v["path"] for k, v in inputs.items() if (ROOT / v["path"]).is_file()
+            and core.sha256(ROOT / v["path"]) != v["sha256"]]
+
+
+def cmd_finish(a) -> None:
+    """Finish the build: if the build file or card changed after the last batch, grow one batch of each plant type
+    from the files as they are now (the builder's last edit, untested by a batch), so the library and its check
+    describe the code the session ended with. Grown by the launcher, not the agent (built_by says so)."""
+    lib = a.library.resolve()
+    changed = stale_inputs(lib)
+    if not changed:
+        print(f"finish: {lib.name}: the library is current (no input changed since the last batch)")
+        return
+    link_dir = (ROOT / read_batch(batch_files(lib)[-1])[0]["inputs"]["foundation"]["path"]).parent
+    types = list(_cards().plant_types(load_card(ROOT / read_batch(batch_files(lib)[-1])[0]["inputs"]["card"]["path"])))
+    print(f"finish: changed since the last batch: {', '.join(changed)}; growing {a.n} plants of each type "
+          f"{types or ['(no types)']} from the files as they are now", flush=True)
+    for t in types or [None]:
+        cmd_grow(argparse.Namespace(link_dir=link_dir, library=lib, type=t, n=a.n, seed=None, wide=False, age=None,
+                                    built_by="launcher: finish (the builder's last edit)", no_render=False))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -873,11 +905,16 @@ def main() -> None:
     c.add_argument("library", type=Path)
     s_ = sub.add_parser("assemble", help="rewrite the library from the batches grown from the input files as they are now")
     s_.add_argument("library", type=Path)
+    f_ = sub.add_parser("finish", help="grow one batch per plant type if an input changed since the last batch")
+    f_.add_argument("library", type=Path)
+    f_.add_argument("--n", type=int, default=100)
     a = ap.parse_args()
     if a.cmd == "grow":
         cmd_grow(a)
     elif a.cmd == "review-set":
         cmd_review_set(a)
+    elif a.cmd == "finish":
+        cmd_finish(a)
     elif a.cmd == "assemble":
         man = assemble(a.library, now=True)
         print(f"{man['library']}: {man['plants']['count']} plants from batches {', '.join(b['id'] for b in man['batches'])}")

@@ -154,7 +154,7 @@ def organ_close_up(points: np.ndarray) -> tuple[list, float]:
     return ((lo + hi) / 2).tolist(), max(0.12, 2.4 * float((hi - lo).max()))
 
 
-MIN_HELIOS_SHARE = 0.6   # when Helios has the crop: Helios's own plant must be at least this share of the surface
+MIN_HELIOS_SHARE = 0.75  # when Helios has the crop: Helios's own plant must be at least this share of the surface
 
 
 def helios_model_for(fd) -> str | None:

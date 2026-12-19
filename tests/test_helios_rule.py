@@ -72,6 +72,7 @@ def test_helios_with_a_python_organ_passes_and_mostly_python_does_not(tmp_path):
     fd = _fd(tmp_path, HELIOS_SRC, lock="wheat")
     assert bld.helios_rule(fd, 0.76, "wheat") is None          # Helios plant, Python ear (~24%)
     assert bld.helios_rule(fd, 0.30, "wheat")                  # 16 Dec: Python sheaths and ear over Helios
+    assert bld.helios_rule(fd, 0.69, "wheat")                  # 18 Dec night: Python sheaths over every stem
     assert bld.helios_rule(fd, 0.0, None) is None              # Helios has no model of the crop: any build
 
 

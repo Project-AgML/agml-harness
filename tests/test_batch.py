@@ -196,3 +196,30 @@ def test_assemble_now_takes_the_batches_of_the_files_as_they_are(tmp_path, monke
     f.write_text("something else")
     with pytest.raises(SystemExit, match="no batch"):
         batch.assemble(lib, now=True)
+
+
+def test_finish_grows_one_batch_per_type_only_when_an_input_changed(tmp_path, monkeypatch):
+    """18 Dec night run: grow and fix 1 both ended on an edit no batch had grown, so neither round had a library to
+    check. finish grows it (each plant type, from the files as they are now); a current library is left alone."""
+    import argparse
+    import yaml
+    monkeypatch.setattr(batch, "ROOT", tmp_path)
+    monkeypatch.setattr(batch, "load_card", lambda p: {})
+    monkeypatch.setattr(batch, "_cards", lambda: argparse.Namespace(plant_types=lambda card: {"tall": {}, "semi_dwarf": {}}))
+    grown = []
+    monkeypatch.setattr(batch, "cmd_grow", lambda a: grown.append((a.type, a.n, a.built_by, a.link_dir)))
+    f = tmp_path / "memory/sim/x/foundation.py"; f.parent.mkdir(parents=True); f.write_text("v1")
+    c = tmp_path / "card.yaml"; c.write_text("c")
+    lib = tmp_path / "library" / "poaceae" / "x"; (lib / "batches").mkdir(parents=True)
+    assert batch.stale_inputs(lib) == []                                          # no batches: nothing to finish
+    inputs = {"foundation": {"path": "memory/sim/x/foundation.py", "sha256": batch.core.sha256(f)},
+              "card": {"path": "card.yaml", "sha256": batch.core.sha256(c)}}
+    (lib / "batches" / "b01.yaml").write_text(yaml.safe_dump({"id": "b01", "inputs": inputs}))
+    (lib / "batches" / "b01.jsonl").write_text("")
+    batch.cmd_finish(argparse.Namespace(library=lib, n=100))
+    assert grown == []                                                            # current: no batch grown
+    f.write_text("v2, the builder's last edit")
+    assert batch.stale_inputs(lib) == ["memory/sim/x/foundation.py"]
+    batch.cmd_finish(argparse.Namespace(library=lib, n=100))
+    assert [(t, n) for t, n, _, _ in grown] == [("tall", 100), ("semi_dwarf", 100)]
+    assert all("launcher" in b for _, _, b, _ in grown) and grown[0][3] == f.parent

@@ -12,7 +12,9 @@
 # checks it (check.py: kept plants inside their ranges, rebuilds 3) and the reviewer agent reviews it (views at every
 # scale, hidden test plants, blind naming, what is missing); a failed check or review goes back to the builder as a
 # "fix" session, up to FIX_ROUNDS (default 2) times, each checked and reviewed again. Verdicts: traces/check_*.txt,
-# reviews: traces/review_*.json. The reviewer reviews every round whether or not the check passed (how the plants
+# reviews: traces/review_*.json. Before each check, a library whose build file or card changed after its last
+# batch (the session ended on an edit) gets one batch per plant type grown by the launcher (batch.py finish,
+# FINISH_N plants each, default 100; no agent turns). The reviewer reviews every round whether or not the check passed (how the plants
 # look decides the library, not the numbers alone); the builder can also ask it any time (plant_review, the
 # `reviewer` MCP server, which alone holds the reviewer's key).
 # Each agent keeps its own log (logs/reader.md, logs/builder.md, logs/reviewer.jsonl), never merged: a session is told
@@ -60,7 +62,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 RUN_ID=${1:?run id}; shift; CROPS=("$@"); [ ${#CROPS[@]} -gt 0 ] || { echo "name at least one crop"; exit 1; }
 : "${OPEN_BASE_URL:?}" "${OPEN_MODEL:?}"
-HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS:-}; MAX_TURNS=${MAX_TURNS:-400}; REMIND_EVERY=${REMIND_EVERY:-50}; FIX_TURNS=${FIX_TURNS:-150}; FIX_ROUNDS=${FIX_ROUNDS:-2}; CONTEXT_CAP=${CONTEXT_CAP:-100000}
+HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS:-}; MAX_TURNS=${MAX_TURNS:-400}; REMIND_EVERY=${REMIND_EVERY:-50}; FIX_TURNS=${FIX_TURNS:-150}; FIX_ROUNDS=${FIX_ROUNDS:-2}; CONTEXT_CAP=${CONTEXT_CAP:-100000}; FINISH_N=${FINISH_N:-100}
 DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
 [ -n "$BUDGET" ] && [ -z "$PRICES" ] && { echo "BUDGET needs PRICES"; exit 1; }
 REVIEW=${REVIEW:-${JUDGE:-1}}; export REVIEWER_API_KEY=${REVIEWER_API_KEY:-${JUDGE_API_KEY:-}}
@@ -168,7 +170,10 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
   { echo "independent check after $1 ($(date -Is))"
     if [ -z "$lib" ] || [ ! -f "$lib/manifest.yaml" ]; then
       echo "no library of $crop yet (library/<family>/$slug, grown with library_batch)"; rc=1
-    else   # rebuilds 3 kept plants: hashes alone can be rewritten
+    else   # finish the build: a session that ended on an edit no batch grew gets one batch per type (no agent turns)
+      sim/.venv-helios/bin/python sim/library/batch.py finish "$lib" --n "$FINISH_N" 2>&1 \
+        | grep -E "^finish|^SUMMARY|plants in the library" | cut -c1-400
+      # rebuilds 3 kept plants: hashes alone can be rewritten
       out=$(sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 "$lib" 2>&1) || rc=1
       echo "$out" | tr '\r' '\n' | grep -v "^plant \|^writing\|^note:\|^\[measure\]\|Advancing time\|^ *$"
       if [ "$REVIEW" = 1 ] && ! python3 -c "import sys; sys.exit(not $(above_floor) > $REVIEW_RESERVE)"; then

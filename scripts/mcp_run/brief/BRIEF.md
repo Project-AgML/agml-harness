@@ -191,14 +191,18 @@ session and may change the card.
 
 - **Helios has a model of the crop** (`PlantArchitecture.loadPlantModelFromLibrary`, e.g. wheat, soybean): start
   from it. This is enforced: when your checked Helios map names a model, every plant built (`plant_try`,
-  `library_batch`) must load it, and Helios's own plant must be at least 60% of the plant's surface; otherwise the
-  build stops with the reason. Python geometry is for small parts Helios cannot vary, never the whole plant. Read its source for every parameter that varies a card trait (organ sizes, e.g. a per-shoot scale for an
+  `library_batch`) must load it, and Helios's own plant must be at least 75% of the plant's surface; otherwise the
+  build stops with the reason. Python geometry is for one small part Helios cannot vary (an ear, a pod), never the
+  whole plant and never a layer over every stem or leaf. Read its source for every parameter that varies a card trait (organ sizes, e.g. a per-shoot scale for an
   ear or fruit mesh; leaf size and shape; counts) and set each from the targets. Where the model cannot reach a
   card value, go further, in this order:
   1. **Helios's own shoot system** (always allowed): change any shoot or phytomer parameter, add shoot types and
-     child shoots. For example, the wheat model caps `tiller_count` at 4; tillers on tillers reach the card's
-     count: copy the `tiller` parameters (`getCurrentShootParameters`) to a new type, `defineShootType`, set the
-     tiller's `child_shoot_types` to it, and solve the bud-break probability so the plant's shoots hit the target.
+     child shoots. More side shoots than the model allows (e.g. the wheat model caps `tiller_count` at 4) is
+     already written: `sim/library/helios_shoots.py` (import it in the build file: `from helios_shoots import
+     set_param, quiet_buds, add_side_shoots`). Load the model, `quiet_buds` each shoot type so no bud breaks on its
+     own, `defineShootType`, `addPlantInstance` + `addBaseStemShoot`, then `add_side_shoots(pa, pid, main, n=...,
+     shoot_type=...)` places exactly n child shoots (on the lowest nodes, then on those shoots), and
+     `advanceTime`. Read its docstring; n, the shoot type and the angles come from your targets.
   2. **One organ in Python geometry** (only when the Helios organ cannot vary a card trait, e.g. the ear mesh has
      no spikelet count or awn length): build that organ's parts yourself, tag them (primitive data `part` = the
      card's organ id, `instance` = an int per instance), keep everything else Helios's, and say in LINK which card
