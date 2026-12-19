@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import re
 import shutil
@@ -863,11 +864,38 @@ def stale_inputs(lib: Path) -> list[str]:
             and core.sha256(ROOT / v["path"]) != v["sha256"]]
 
 
+def growing(lib: Path) -> list[int]:
+    """Process ids of other `batch.py grow` runs into this library (a session's batch job can outlive the session;
+    18 Dec: fix 1 ended with its batch still growing and finish started a second one, both writing the same bNN)."""
+    lib, out = lib.resolve(), []
+    for d in Path("/proc").glob("[0-9]*"):
+        try:
+            args = (d / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        a = [x.decode(errors="replace") for x in args if x]
+        if int(d.name) == os.getpid() or not any(x.endswith("batch.py") for x in a) or "grow" not in a:
+            continue
+        cwd = d / "cwd"
+        try:
+            base = Path(os.readlink(cwd))
+        except OSError:
+            base = ROOT
+        if any((base / x).resolve() == lib for x in a if "/" in x):
+            out.append(int(d.name))
+    return out
+
+
 def cmd_finish(a) -> None:
     """Finish the build: if the build file or card changed after the last batch, grow one batch of each plant type
     from the files as they are now (the builder's last edit, untested by a batch), so the library and its check
     describe the code the session ended with. Grown by the launcher, not the agent (built_by says so)."""
     lib = a.library.resolve()
+    t0 = time.time()
+    while running := growing(lib):   # a batch the session started may still be growing: it counts, wait for it
+        if time.time() - t0 > a.wait:
+            sys.exit(f"finish: batches still growing on {lib.name} after {a.wait} s (pids {running}); not finished")
+        time.sleep(20)
     changed = stale_inputs(lib)
     if not changed:
         print(f"finish: {lib.name}: the library is current (no input changed since the last batch)")
@@ -908,6 +936,7 @@ def main() -> None:
     f_ = sub.add_parser("finish", help="grow one batch per plant type if an input changed since the last batch")
     f_.add_argument("library", type=Path)
     f_.add_argument("--n", type=int, default=100)
+    f_.add_argument("--wait", type=int, default=7200, help="seconds to wait for batches still growing (default 2 h)")
     a = ap.parse_args()
     if a.cmd == "grow":
         cmd_grow(a)

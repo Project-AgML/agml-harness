@@ -223,3 +223,24 @@ def test_finish_grows_one_batch_per_type_only_when_an_input_changed(tmp_path, mo
     batch.cmd_finish(argparse.Namespace(library=lib, n=100))
     assert [(t, n) for t, n, _, _ in grown] == [("tall", 100), ("semi_dwarf", 100)]
     assert all("launcher" in b for _, _, b, _ in grown) and grown[0][3] == f.parent
+
+
+def test_finish_waits_for_a_batch_still_growing_and_then_counts_it(tmp_path, monkeypatch):
+    """18 Dec: fix 1 ended with its batch still growing; finish started a second batch into the same library (both
+    would write the same bNN). finish now waits for it; that batch makes the library current, so nothing is grown."""
+    import argparse
+    seen = iter([[123], [123], []])
+    monkeypatch.setattr(batch, "growing", lambda lib: next(seen))
+    monkeypatch.setattr(batch.time, "sleep", lambda s: None)
+    monkeypatch.setattr(batch, "stale_inputs", lambda lib: [])            # the session's batch grew the last edit
+    monkeypatch.setattr(batch, "cmd_grow", lambda a: pytest.fail("grew a second batch"))
+    batch.cmd_finish(argparse.Namespace(library=tmp_path, n=100, wait=60))
+    monkeypatch.setattr(batch, "growing", lambda lib: [123])
+    clock = iter(range(0, 10**6, 100))
+    monkeypatch.setattr(batch.time, "time", lambda: next(clock))
+    with pytest.raises(SystemExit, match="still growing"):
+        batch.cmd_finish(argparse.Namespace(library=tmp_path, n=100, wait=60))
+
+
+def test_growing_ignores_other_libraries_and_itself(tmp_path):
+    assert batch.growing(tmp_path / "library" / "poaceae" / "nothing_grows_here") == []
