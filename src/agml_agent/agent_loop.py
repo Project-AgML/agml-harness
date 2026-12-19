@@ -305,7 +305,7 @@ def _result_parts(result) -> tuple[str, list]:
 
 
 REVIEWER_VARS = ("REVIEWER_API_KEY", "REVIEWER_BASE_URL", "REVIEWER_MODEL", "JUDGE_API_KEY", "JUDGE_BASE_URL",
-                 "JUDGE_MODEL", "PLANT_REVIEW_MAX")
+                 "JUDGE_MODEL", "PLANT_REVIEW_MAX", "REVIEW_ANCHOR", "REVIEW_PLANT_VOTES")
 
 
 def server_params(conf: dict, role: str | None = None, only: list[str] | None = None,
@@ -362,12 +362,15 @@ async def _main(a: argparse.Namespace) -> int:
                 tools.append({"type": "function", "function": {"name": t.name, "description": t.description or "",
                                                                "parameters": t.input_schema}})
 
-        async def complete(messages, tools_):
+        async def complete_once(messages, tools_):
             # streamed, so a long reply keeps the connection busy (RunPod's proxy drops idle requests at ~100 s)
             kw = {"tools": tools_} if tools_ else {}
             stream = await client.chat.completions.create(model=a.model, messages=messages, max_tokens=a.max_tokens,
                                                           stream=True, stream_options={"include_usage": True}, **kw)
             return await collect(stream)
+
+        async def complete(messages, tools_):
+            return await with_retries(lambda: complete_once(messages, tools_), log=log)
 
         async def call_tool(name, args):
             ses = sessions.get(owner.get(name, ""))
@@ -390,6 +393,36 @@ async def _main(a: argparse.Namespace) -> int:
                             images=not a.no_images, milestones=milestones).run(Path(a.prompt_file).read_text())
     out.close()
     return 0 if res["stop"] == "done" else 1
+
+
+RETRY_WAITS = (10, 30, 60, 120, 240)   # seconds before each new try of a model call that failed in transit
+
+
+def transient(e: Exception) -> bool:
+    """A failure of the connection or the server, not of the request: worth trying the same call again (19 Dec: a
+    grow session died after 73 minutes on one APIConnectionError)."""
+    try:
+        import openai
+    except ImportError:
+        return False
+    if isinstance(e, (openai.APIConnectionError, openai.APITimeoutError, openai.RateLimitError,
+                      openai.InternalServerError)):
+        return True
+    return isinstance(e, openai.APIStatusError) and getattr(e, "status_code", 0) in (408, 409, 429, 500, 502, 503, 504)
+
+
+async def with_retries(call, log=None, waits=RETRY_WAITS, sleep=asyncio.sleep):
+    """await call(), trying again after each wait when it fails in transit; the last failure is raised. Each retry is
+    logged ({"type": "retry"}), so the trace shows the gap."""
+    for k in range(len(waits) + 1):
+        try:
+            return await call()
+        except Exception as e:  # noqa: BLE001 - anything not transient is raised at once
+            if k == len(waits) or not transient(e):
+                raise
+            if log:
+                log({"type": "retry", "attempt": k + 1, "wait_s": waits[k], "error": f"{type(e).__name__}: {str(e)[:200]}"})
+            await sleep(waits[k])
 
 
 def main() -> None:

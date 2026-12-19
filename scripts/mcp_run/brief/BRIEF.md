@@ -175,7 +175,10 @@ plant reaches yet), builds each with your file, solves its height, measures it, 
 measured trait is inside its real range and no architecture row is broken), renders the kept plants and records
 which organ sits where. The plants must look like the crop: that, more than numbers in range, decides the library.
 The reviewer sees them from the side, from above, in a row, close up and as the main shoot alone, and is first asked,
-without the crop's name, what plant they are.
+without the crop's name, what plant they are. When Helios has a model of the crop, the reviewer also sees Helios's own
+plant of it (the model unchanged, its count parameters such as tillers at their maximum) as the standard: a plant
+passes when it looks at least as much like the crop as that one. Helios is the standard; your changes should match it
+or improve on it, never look less like the crop than Helios alone.
 
 How each trait is reached is yours to decide: a Helios parameter, your own geometry for an organ, or neither
 (`fixed` in LINK with the reason, when nothing you can build varies it). Say in LINK which it is, truthfully: a trait

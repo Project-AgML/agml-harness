@@ -268,3 +268,43 @@ def test_server_params_give_the_reviewer_key_only_to_the_reviewer_server(monkeyp
     assert p["agml"].env["AGML_ROLE"] == "builder" and p["agml"].env["AGML_RUN_DIR"] == "runs/r"
     only = server_params(conf, "reader", ["agml"])
     assert set(only) == {"agml"} and only["agml"].env["AGML_ROLE"] == "reader"
+
+
+def test_a_call_that_fails_in_transit_is_tried_again_and_others_are_not():
+    """19 Dec: a grow session died after 73 minutes on one APIConnectionError. Transient failures are retried after
+    a wait (logged); a bad request is raised at once; the last transient failure is raised when the waits run out."""
+    import asyncio
+    import httpx
+    import openai
+    from agml_agent import agent_loop as al
+    req = httpx.Request("POST", "https://x")
+    logged, slept = [], []
+
+    async def nosleep(s):
+        slept.append(s)
+
+    calls = {"n": 0}
+    async def flaky():
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise openai.APIConnectionError(request=req)
+        return "ok"
+    assert asyncio.run(al.with_retries(flaky, log=logged.append, waits=(1, 2, 3), sleep=nosleep)) == "ok"
+    assert slept == [1, 2] and [e["type"] for e in logged] == ["retry", "retry"]
+
+    async def bad():
+        raise openai.BadRequestError("no", response=httpx.Response(400, request=req), body=None)
+    slept.clear()
+    try:
+        asyncio.run(al.with_retries(bad, waits=(1,), sleep=nosleep))
+        raise AssertionError("a bad request was retried")
+    except openai.BadRequestError:
+        assert slept == []
+
+    async def down():
+        raise openai.APIConnectionError(request=req)
+    try:
+        asyncio.run(al.with_retries(down, waits=(1, 1), sleep=nosleep))
+        raise AssertionError("no error after the waits")
+    except openai.APIConnectionError:
+        pass
