@@ -346,3 +346,14 @@ def test_worst_comparison_with_the_standard_counts():
     a = [{"overall": "possible", "versus_standard": {"verdict": "better"}},
          {"overall": "possible", "versus_standard": {"verdict": "worse"}}]
     assert reviewer.combine(a)["versus_standard"] == {"verdict": "worse"}
+
+
+def test_colour_and_surface_are_judged_not_excused():
+    """19 Dec calibration: told to ignore missing texture, the reviewer ranked the 17 Dec whole-plant Python wheat
+    (flat colours, no texture) above Helios's textured wheat. Colour and surface are now part of what it judges."""
+    ctx = reviewer._context(CARD)
+    p = reviewer.PLANT.format(label="A", measured="", earlier="", compare="", compare_field="", anchor="", anchor_field="",
+                              faults_max=3, **ctx)
+    for text in (p, reviewer.BLIND, reviewer.MISSING.format(**ctx)):
+        assert "untextured" not in text and "do not mark down missing texture" not in text
+        assert "colour and surface" in text

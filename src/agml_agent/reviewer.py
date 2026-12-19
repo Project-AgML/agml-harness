@@ -68,15 +68,16 @@ def anchor_on() -> bool:
     return os.environ.get("REVIEW_ANCHOR", "0") == "1"
 
 BLIND = """These are six simulated 3D plants of one crop: side views in the top row, close-ups of each plant's main
-organ below. The rendering is simple untextured geometry. What crop plant is it? Judge from the structure: habit,
-stem, leaf shape and arrangement, inflorescence and fruit.
+organ below. What crop plant is it? Judge from what you see: habit, stem, leaf shape and arrangement,
+inflorescence and fruit, colour and surface.
 Answer with JSON only: {"guesses": [{"name": "common name (Genus species)", "confidence": 0-1}, ... three],
 "why": "one sentence"}"""
 
 PLANT = """You are an agronomist who knows {common} ({name}) in the field. You are reviewing one simulated 3D plant
-before it goes into a library used to train vision models. You are not told how it was made. Rendering is simple
-flat-coloured geometry: do not mark down missing texture, veins or surface detail; judge shape, number, size,
-position and how the parts are held.
+before it goes into a library used to train vision models. You are not told how it was made. Judge shape, number,
+size, position and how the parts are held, and also colour and surface: organs drawn as flat single colours with no
+surface detail, where a real {common_one} plant (and the standard plant, when one is shown) has them, make the plant
+look less like the crop, and vision models trained on it learn the wrong look.
 
 The image has views of plant {label}: 1 the whole plant from the side; 2 from above; 3 in a row, the middle
 plant, with two neighbours from the same library on either side (same scale); 4 a close-up of its main organ;
@@ -136,9 +137,9 @@ at this plant and say whether it is fixed, still there, or cannot be told from t
 """
 
 MISSING = """You are an agronomist who knows {common} ({name}) in the field. These are six simulated 3D plants of a
-library meant to show {common_one} as grown (side views in the top row, close-ups of the main organ below; simple
-untextured geometry). What is missing from these plants, or wrong with them, that an expert would notice first?
-Think about parts, numbers, sizes, positions and how parts are held, not rendering or texture.
+library meant to show {common_one} as grown (side views in the top row, close-ups of the main organ below).
+What is missing from these plants, or wrong with them, that an expert would notice first? Think about parts, numbers,
+sizes, positions and how parts are held, and colour and surface.
 Answer with JSON only: {{"missing": [{{"part": "...", "what": "...", "importance": "high | medium | low"}}, ... up to
 five, most important first]}}"""
 
