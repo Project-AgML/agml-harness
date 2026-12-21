@@ -373,31 +373,73 @@ def view_sheet(library_dir: str, ids: list[int] | None = None, close: bool = Tru
 VIEWS = ROOT / "sim/out/views"
 
 
-def organ_view(library_dir: str, organ: str, ids: list[int] | None = None, timeout: int = 900) -> dict:
-    """Close-ups framed on one card organ (e.g. berry_fruit, inflorescence), for up to 4 plants of a library or a
-    trial: build.py rebuilds each plant exactly as recorded and aims the camera at the primitives tagged with that
-    organ (or the Helios organs LINK maps to it). Returns the sheet (one labelled close-up per plant) and the log."""
-    ids = list(ids or [0, 1, 2])[:4]
+def _plant_tag(i) -> str:
+    """As views.file_tag: library plants 003, batch plants b24_3."""
+    i = str(i)
+    return f"{int(i):03d}" if i.isdigit() else i.replace(":", "_")
+
+
+def _views(cmd: list[str], library_dir: str, ids: list, out: Path, timeout: int) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """Run sim/library/views.py (rebuilds each plant as recorded) and keep the lines worth showing."""
     lib = _rel(library_dir).resolve()
-    out = VIEWS / (lib.relative_to(ROOT) if _inside(lib, ROOT) else Path(lib.name)) / organ
-    r = subprocess.run([str(HELIOS_PY), str(LIB / "build.py"), "view", str(lib), "--organ", organ,
+    r = subprocess.run([str(HELIOS_PY), str(LIB / "views.py"), cmd[0], str(lib), *cmd[1:],
                         "--plants", ",".join(map(str, ids)), "--out", str(out)],
                        capture_output=True, text=True, timeout=timeout, cwd=ROOT, env=clean_env())
-    log = [x for x in (r.stdout + r.stderr).splitlines() if x.startswith(("plant ", "inputs changed", "Traceback", "Error"))
+    log = [x for x in (r.stdout + r.stderr).splitlines() if x.startswith(("plant ", "Traceback", "Error"))
            or "Error" in x][-12:]
-    shots = [(i, out / f"organ_{organ}_{i:03d}.png") for i in ids if (out / f"organ_{organ}_{i:03d}.png").exists()]
-    if r.returncode != 0 or not shots:
-        return {"ok": False, "error": "; ".join(log) or f"no close-up of {organ}", "sheet": None}
+    return r, log
+
+
+def _sheet(shots: list, path: Path, box: tuple[int, int], label) -> Path:
+    """One image of the pictures side by side, each with a line of text above it."""
     from PIL import Image as PImage, ImageDraw
-    W, LAB = 400, 22
-    sheet = PImage.new("RGB", (W * len(shots), LAB + W), "white")
+    W, H = box
+    LAB = 22
+    sheet = PImage.new("RGB", (W * len(shots), LAB + H), "white")
     d = ImageDraw.Draw(sheet)
     for k, (i, f) in enumerate(shots):
-        im = PImage.open(f).convert("RGB"); im.thumbnail((W, W))
+        im = PImage.open(f).convert("RGB"); im.thumbnail((W, H))
         sheet.paste(im, (k * W + (W - im.width) // 2, LAB))
-        d.text((k * W + 4, 4), f"plant {i}: {organ}", fill=(20, 20, 20))
-    path = out / f"view_{organ}_{'_'.join(str(i) for i, _ in shots)}.png"
+        d.text((k * W + 4, 4), label(i), fill=(20, 20, 20))
     sheet.save(path)
+    return path
+
+
+def _out_dir(library_dir: str, what: str) -> Path:
+    lib = _rel(library_dir).resolve()
+    return VIEWS / (lib.relative_to(ROOT) if _inside(lib, ROOT) else Path(lib.name)) / what
+
+
+def organ_view(library_dir: str, organ: str, ids: list | None = None, timeout: int = 900) -> dict:
+    """Close-ups framed on one card organ (e.g. berry_fruit, inflorescence), for up to 4 plants of a library or a
+    trial: views.py rebuilds each plant as recorded and aims the camera at the primitives tagged with that organ (or
+    the Helios organs LINK maps to it). Plants: library numbers, or `b24:3` for plant 3 of batch b24. Returns the
+    sheet (one labelled close-up per plant) and the log."""
+    ids = list(ids or [0, 1, 2])[:4]
+    out = _out_dir(library_dir, organ)
+    r, log = _views(["organ", "--organ", organ], library_dir, ids, out, timeout)
+    shots = [(i, out / f"organ_{organ}_{_plant_tag(i)}.png") for i in ids]
+    shots = [(i, f) for i, f in shots if f.exists()]
+    if r.returncode != 0 or not shots:
+        return {"ok": False, "error": "; ".join(log) or f"no close-up of {organ}", "sheet": None}
+    path = _sheet(shots, out / f"view_{organ}_{'_'.join(_plant_tag(i) for i, _ in shots)}.png", (400, 400),
+                  lambda i: f"plant {i}: {organ}")
+    return {"ok": True, "sheet": path, "log": log}
+
+
+def organs_view(library_dir: str, ids: list | None = None, timeout: int = 900) -> dict:
+    """Side views of up to 4 plants with every organ in its own flat colour and a legend (organ, how many, share of
+    the surface): which surface is which card organ, Helios's own organs named as LINK `organs` maps them and
+    tagged parts as tagged. Plants: library numbers, or `b24:3` for plant 3 of batch b24 (kept or rejected)."""
+    ids = list(ids or [0, 1, 2])[:4]
+    out = _out_dir(library_dir, "organs")
+    r, log = _views(["organs"], library_dir, ids, out, timeout)
+    shots = [(i, out / f"organs_{_plant_tag(i)}.png") for i in ids]
+    shots = [(i, f) for i, f in shots if f.exists()]
+    if r.returncode != 0 or not shots:
+        return {"ok": False, "error": "; ".join(log) or "no organ view", "sheet": None}
+    path = _sheet(shots, out / f"organs_{'_'.join(_plant_tag(i) for i, _ in shots)}.png", (480, 1100),
+                  lambda i: f"plant {i}: organs")
     return {"ok": True, "sheet": path, "log": log}
 
 

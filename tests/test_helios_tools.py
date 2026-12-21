@@ -175,7 +175,8 @@ def test_build_wants_a_version_folder_not_inside_another_library(tmp_path):
 
 
 def test_organ_view_sheet_and_errors(tmp_path, monkeypatch):
-    """organ_view runs build.py view and puts the close-ups in one labelled sheet; a failure returns its message."""
+    """organ_view runs views.py organ (batch libraries and trials alike) and puts the close-ups in one labelled sheet;
+    a failure returns its message."""
     import subprocess as sp
     from pathlib import Path
     from PIL import Image
@@ -191,11 +192,36 @@ def test_organ_view_sheet_and_errors(tmp_path, monkeypatch):
         return sp.CompletedProcess(argv, 0, "plant 0: ok\nplant 1: ok\n", "")
     monkeypatch.setattr(ht.subprocess, "run", fake_run)
     r = ht.organ_view("sim/out/try/x", "berry_fruit", [0, 1, 2, 3, 4, 5])
-    assert r["ok"] and calls[0][2:4] == ["view", str(ht.ROOT / "sim/out/try/x")]
+    assert r["ok"] and calls[0][1].endswith("views.py") and calls[0][2:4] == ["organ", str(ht.ROOT / "sim/out/try/x")]
     assert calls[0][calls[0].index("--plants") + 1] == "0,1,2,3"                # at most 4 plants
     assert Image.open(r["sheet"]).size == (1600, 422)
 
     monkeypatch.setattr(ht.subprocess, "run", lambda argv, **k: sp.CompletedProcess(
-        argv, 1, "", "inputs changed since these plants were built, so the view would show other plants: x.py"))
+        argv, 0, "plant 0: plant 0 does not rebuild to its record (its build file or card changed since)\n", ""))
     r = ht.organ_view("sim/out/try/y", "berry_fruit")
-    assert not r["ok"] and "inputs changed" in r["error"]
+    assert not r["ok"] and "does not rebuild to its record" in r["error"]
+
+
+def test_organs_view_takes_batch_plants_and_makes_one_sheet(tmp_path, monkeypatch):
+    """organs_view runs views.py organs for up to 4 plants, library numbers or batch plants (b24:3), and joins the
+    coloured side views into one sheet."""
+    import subprocess as sp
+    from pathlib import Path
+    from PIL import Image
+    from agml_agent import helios_tools as ht
+    monkeypatch.setattr(ht, "VIEWS", tmp_path / "views")
+    calls = []
+
+    def fake_run(argv, **k):
+        calls.append(argv)
+        out = Path(argv[argv.index("--out") + 1]); out.mkdir(parents=True, exist_ok=True)
+        for i in argv[argv.index("--plants") + 1].split(","):
+            tag = f"{int(i):03d}" if i.isdigit() else i.replace(":", "_")
+            Image.new("RGB", (500, 1200), "purple").save(out / f"organs_{tag}.png")
+        return sp.CompletedProcess(argv, 0, "plant 3: ok\n", "")
+    monkeypatch.setattr(ht.subprocess, "run", fake_run)
+    r = ht.organs_view("runs/r/library/poaceae/triticum_aestivum", [3, "b24:11", 5, 6, 7])
+    assert r["ok"] and calls[0][2] == "organs"
+    assert calls[0][calls[0].index("--plants") + 1] == "3,b24:11,5,6"           # at most 4 plants
+    assert Image.open(r["sheet"]).size == (4 * 480, 22 + 1100)
+    assert r["sheet"].name == "organs_003_b24_11_005_006.png"

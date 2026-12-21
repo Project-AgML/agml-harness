@@ -293,7 +293,9 @@ look at teaches more than more source reading.
 
 **Fix sessions.** The reviewer grades each plant's views possible, unusual, doubtful or wrong and says why; a fault
 it names (a part missing, too large, held wrongly) is a fault of the build file, like a rejection. The prompt gives
-its review and the faults it still has open. Put them in your log, change how the plant is built, try a few plants
+its review and the faults it still has open. To see which organ a named part is (a bare stalk: the peduncle or the
+stem? a stub: which leaf?), `library_view` with `organs: true` on the plants it graded doubtful or wrong (the
+review lists them by number) draws each organ in its own colour. Put them in your log, change how the plant is built, try a few plants
 and ask `plant_review` whether each fault is fixed, and only then grow again. A fault stays open until the reviewer
 finds it fixed. Fix the cause, not the words: a fault such as "no visible nodes" or "no crown" is rarely fixed by
 adding a ring or a cone; ask what a real plant looks like there, and whether your geometry hides or replaces
