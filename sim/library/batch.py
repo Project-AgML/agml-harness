@@ -854,12 +854,16 @@ def cmd_review_set(a) -> None:
 
 
 def stale_inputs(lib: Path) -> list[str]:
-    """The input files (build file, card, ...) changed since the library's last batch: the session ended on an edit
-    no batch has grown yet. Empty when the library is current (or has no batches)."""
+    """The input files (build file, card, ...) changed since the library was assembled (its manifest; else its last
+    batch): the session ended on an edit no batch has grown yet, or an earlier build file was put back and no batch
+    was grown from it with today's card (20 Dec: the best round's file came back, its batches predated a card fix, and
+    the library stayed the worse round's). Empty when the library is current (or has no batches)."""
     files = batch_files(lib.resolve())
     if not files:
         return []
-    inputs = read_batch(files[-1])[0]["inputs"]
+    man = lib / "manifest.yaml"
+    inputs = (yaml.safe_load(man.read_text()) or {}).get("inputs") if man.is_file() else None
+    inputs = inputs or read_batch(files[-1])[0]["inputs"]
     return [v["path"] for k, v in inputs.items() if (ROOT / v["path"]).is_file()
             and core.sha256(ROOT / v["path"]) != v["sha256"]]
 

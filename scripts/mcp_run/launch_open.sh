@@ -309,6 +309,11 @@ $(helios_map)" "$FIX_TURNS" \
     [ "$k" = "$FIX_ROUNDS" ] && check_crop "$label"
   done
   note=$(round_note)   # the crop's library is the best round's
+  if [ -n "$note" ]; then   # the best build file is back; when no batch was grown from it with today's card, grow one
+    lib=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | head -1)
+    [ -n "$lib" ] && sim/.venv-helios/bin/python sim/library/batch.py finish "$lib" --n "$FINISH_N" 2>&1 \
+      | grep -E "^finish|plants in the library" | cut -c1-300 | sed 's/^/   best round: /'
+  fi
   { [ -n "$note" ] && echo "$note"; cat "$RUN/memory/sim/$slug/rounds/rounds.yaml" 2>/dev/null; } > "$RUN/traces/best_${n}_${slug}.txt"
   echo "   best round: $(.venv/bin/python -c "import sys; from pathlib import Path; from agml_agent import rounds as r; b = r.best(r.load(Path(sys.argv[1]), sys.argv[2])); print(r.describe(b) if b else 'none')" "$RUN" "$slug")"
   python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break; }

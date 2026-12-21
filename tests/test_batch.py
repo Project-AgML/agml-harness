@@ -225,6 +225,24 @@ def test_finish_grows_one_batch_per_type_only_when_an_input_changed(tmp_path, mo
     assert all("launcher" in b for _, _, b, _ in grown) and grown[0][3] == f.parent
 
 
+def test_stale_is_measured_against_what_the_library_was_assembled_from(tmp_path, monkeypatch):
+    """20 Dec: the best round's build file was put back, but its batches predated a card fix, so assembling found none
+    and the library stayed the worse round's. Against the manifest the library is stale and finish grows it; after a
+    restore that did assemble (manifest = files now) nothing is grown, even though the last batch is the worse round's."""
+    import yaml
+    monkeypatch.setattr(batch, "ROOT", tmp_path)
+    f = tmp_path / "memory/sim/x/foundation.py"; f.parent.mkdir(parents=True); f.write_text("best")
+    lib = tmp_path / "library" / "poaceae" / "x"; (lib / "batches").mkdir(parents=True)
+    now = {"foundation": {"path": "memory/sim/x/foundation.py", "sha256": batch.core.sha256(f)}}
+    worse = {"foundation": {"path": "memory/sim/x/foundation.py", "sha256": "worse"}}
+    (lib / "batches" / "b02.yaml").write_text(yaml.safe_dump({"id": "b02", "inputs": worse}))
+    (lib / "batches" / "b02.jsonl").write_text("")
+    (lib / "manifest.yaml").write_text(yaml.safe_dump({"inputs": worse}))
+    assert batch.stale_inputs(lib) == ["memory/sim/x/foundation.py"]            # assembling failed: grow
+    (lib / "manifest.yaml").write_text(yaml.safe_dump({"inputs": now}))
+    assert batch.stale_inputs(lib) == []                                        # assembled from the best: current
+
+
 def test_finish_waits_for_a_batch_still_growing_and_then_counts_it(tmp_path, monkeypatch):
     """18 Dec: fix 1 ended with its batch still growing; finish started a second batch into the same library (both
     would write the same bNN). finish now waits for it; that batch makes the library current, so nothing is grown."""
