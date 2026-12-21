@@ -377,6 +377,48 @@ def type_split_problems(card: dict) -> list[str]:
     return errs
 
 
+AXIS = ("stem", "pseudostem")             # organs the plant's height is made of, with their parts below
+LATERAL = ("leaf", "flag_leaf", "branch")  # parts of the stem that grow out from it, not along it
+PART_OF_HEIGHT = 0.5                       # a segment that can reach this share of the shortest plant needs a relation
+
+
+def stem_part_problems(card: dict, vocab: Vocab) -> list[str]:
+    """A length along the stem (the stem, the pseudostem, or a part of the stem that is not a leaf or branch:
+    internode, peduncle, inflorescence...) whose max reaches half the shortest plant of its type, with no relation
+    (ratio or correlation) to plant_height. The library draws traits independently unless the card relates them,
+    so such a card makes short plants with a segment that takes most of their height (20 Dec: semi-dwarf wheat
+    0.58 m tall with 0.43 m peduncles; the reviewer read every one as ears on bare whips). A harness rule about
+    lengths and heights, not about any crop."""
+    organs = vocab.organs
+    def on_axis(o):
+        return o in AXIS or ((organs.get(o) or {}).get("part_of") in AXIS and o not in LATERAL)
+    linked = set()
+    for r in card.get("relations") or []:
+        ts = list(r.get("traits") or []) + list(r.get("of") or []) + ([r["trait"]] if r.get("trait") else [])
+        if "plant_height" in ts:
+            linked |= set(ts)
+    rows = [r for r in card.get("traits") or [] if isinstance(r, dict)]
+    hrows = [r for r in rows if r.get("trait") == "plant_height" and r.get("min") is not None]
+    errs = []
+    for r in rows:
+        t = r.get("trait")
+        if t == "plant_height" or t in linked or r.get("unit") != "m" or r.get("max") is None:
+            continue
+        if not t.endswith("_length") or not on_axis((vocab.traits.get(t) or {}).get("organ")):
+            continue
+        k = _row_type(r)
+        hs = [h for h in hrows if k is None or _row_type(h) in (k, None)] or hrows
+        if not hs:
+            continue
+        low = min(h["min"] for h in hs)
+        if r["max"] >= PART_OF_HEIGHT * low:
+            errs.append(f"{t}{f' ({k})' if k else ''}: up to {r['max']} m along the stem, but the shortest plant"
+                        f"{f' of {k}' if k else ''} is {low} m, and the two are drawn independently: give a "
+                        f"relation between {t} and plant_height from sources (ratio or correlation), or ranges that "
+                        f"come from the same plants")
+    return errs
+
+
 TYPE_ROWS = ("traits", "architecture")
 
 
@@ -464,7 +506,7 @@ def validate_card(card: dict, vocab: Vocab, path: Path | None = None, build: boo
 
     errs += _architecture(card, present, groups, set(vocab.organs))
     if build:
-        errs += build_problems(card, vocab)[0]
+        errs += build_problems(card, vocab)[0] + stem_part_problems(card, vocab)
 
     dev = card.get("development") or {}
     for i, st in enumerate(dev.get("stages") or []):

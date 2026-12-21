@@ -332,3 +332,20 @@ def test_a_length_shared_by_types_of_different_height_must_say_why():
     flat["traits"] = [r for r in flat["traits"] if r.get("plant_type") != "short"]      # one height for both types
     assert cards.type_split_problems(flat) == []
     assert "peduncle_length" in " ".join(cards.build_problems(one)[0])
+
+
+def test_a_long_stem_segment_drawn_apart_from_height_is_an_error_until_related():
+    """20 Dec: semi-dwarf wheat 0.58 m tall with 0.43 m peduncles, drawn independently, read as ears on bare whips.
+    A length along the stem reaching half the shortest plant needs a relation to plant_height; leaves are exempt."""
+    from agml_agent import cards as C
+    vocab = C.load_vocab()
+    src = [{"ref": "doi:10.1/x", "quote": "q", "accessed": "2026-12-20"}]
+    card = {"traits": [
+        {"trait": "plant_height", "min": 0.58, "max": 1.4, "unit": "m", "plant_type": "short", "sources": src},
+        {"trait": "peduncle_length", "min": 0.25, "max": 0.43, "unit": "m", "plant_type": "short", "sources": src},
+        {"trait": "internode_length", "min": 0.05, "max": 0.2, "unit": "m", "sources": src},
+        {"trait": "flag_leaf_length", "min": 0.2, "max": 0.35, "unit": "m", "sources": src}]}
+    errs = C.stem_part_problems(card, vocab)
+    assert len(errs) == 1 and errs[0].startswith("peduncle_length (short)")
+    card["relations"] = [{"kind": "correlation", "traits": ["plant_height", "peduncle_length"], "r": 0.6}]
+    assert C.stem_part_problems(card, vocab) == []
