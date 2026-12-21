@@ -53,7 +53,8 @@ def test_cut_jsonl_and_brief_sentence():
 def src_run(root):
     s = root / "runs/src"
     touch(s / "traces/agent_1_triticum_aestivum_fix4.jsonl", trace({"ts": T, "type": "start"}), T + 900)
-    touch(s / "traces/agent_1_triticum_aestivum_fix3.jsonl", trace({"ts": T - 9000}), T - 8000)
+    touch(s / "traces/agent_1_triticum_aestivum_fix3.jsonl", trace({"ts": T - 9000}, {
+        "ts": T - 8000, "type": "result", "usage": {"cost_usd": 0.7}}), T - 8000)
     touch(s / "traces/check_1_triticum_aestivum_fix4.txt", "PASS", T + 900)
     touch(s / "traces/mcp_config.json", json.dumps({"mcpServers": {"agml": {"env": {"AGML_RUN_DIR": str(s)}}}}), T - 9e4)
     touch(s / "traces/mcp.jsonl", trace(
@@ -93,7 +94,8 @@ def test_fork_is_the_run_before_the_session(tmp_path):
     assert len((d / "logs/reviewer.jsonl").read_text().splitlines()) == 1
     assert (d / "try/20261220-130532").is_dir() and not (d / "try/20261220-205117").exists()
     assert not (d / "traces/agent_1_triticum_aestivum_fix4.jsonl").exists()   # RESUME=1 starts at fix4
-    assert (d / "traces/agent_1_triticum_aestivum_fix3.jsonl").exists()
+    res = json.loads((d / "traces/agent_1_triticum_aestivum_fix3.jsonl").read_text().splitlines()[-1])
+    assert res["usage"] == {"cost_usd": 0, "seeded_cost_usd": 0.7}               # BUDGET counts this run's sessions
     assert "reports/triticum_aestivum/coverage.md" in left
     cfg = json.loads((d / "traces/mcp_config.json").read_text())
     assert cfg["mcpServers"]["agml"]["env"] == {"AGML_RUN_DIR": str(d.resolve()), "AGML_ORGAN_VIEW": "0"}
