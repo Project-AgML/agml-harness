@@ -58,6 +58,8 @@
 # budget is cut to what the balance allows, the reviewer is skipped when less than REVIEW_RESERVE ($0.2) is left, and a
 # crop is not started when the balance is less than one crop's cost (CROP_EST, default: the dearest crop done so far)
 # above the floor. RESUME=1 continues an existing run: sessions with a result and checks already written are kept.
+# ORGAN_VIEW=0 (a new run): the builder's organ-coloured view (library_view organs) is off; written into the run's
+# traces/mcp_config.json, which a resumed run keeps, and the brief's sentence about it is left out.
 # RECHECK=1 (with RESUME=1 and more FIX_ROUNDS): the first fix round not yet run starts from a new check and review of
 # the library as it is now (after a card fix or a regrow outside the rounds), not from the last round's check.
 set -uo pipefail
@@ -81,7 +83,7 @@ print(round(t, 4))" "$RUN"
 }
 export HELIOS_SRC=$PWD/sim/helios-src
 RUN=runs/$RUN_ID
-RESUME=${RESUME:-0}; RECHECK=${RECHECK:-0}; BALANCE_FLOOR=${BALANCE_FLOOR:-}; REVIEW_RESERVE=${REVIEW_RESERVE:-0.2}; CROP_EST=${CROP_EST:-}
+RESUME=${RESUME:-0}; RECHECK=${RECHECK:-0}; ORGAN_VIEW=${ORGAN_VIEW:-1}; BALANCE_FLOOR=${BALANCE_FLOOR:-}; REVIEW_RESERVE=${REVIEW_RESERVE:-0.2}; CROP_EST=${CROP_EST:-}
 balance() {   # the DeepSeek account balance in USD (the key is read from the environment, never printed)
   OPEN_AGENT_KEY="${OPEN_AGENT_KEY:-}" python3 -c "
 import json, os, urllib.request
@@ -107,7 +109,7 @@ CFG=$RUN/traces/mcp_config.json
 # no keys in this file: agent_loop gives the reviewer server its REVIEWER_* variables from this script's environment
 [ "$RESUME" = 1 ] || cat > "$CFG" <<JSON
 {"mcpServers": {"agml": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.mcp_server"],
-  "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}},
+  "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC", "AGML_ORGAN_VIEW": "$ORGAN_VIEW"}},
  "reviewer": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.reviewer_server"],
   "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}}}}
 JSON
@@ -258,6 +260,10 @@ print(round(max(c.values(), default=2.5) + 0.2, 4))")}
     echo "== $crop: balance \$$room above the floor; a crop costs about \$$est"
   fi
   base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/BRIEF.md)
+  # the organ-coloured view switched off in this run's tool config (a comparison arm): its sentence leaves the brief
+  if grep -q '"AGML_ORGAN_VIEW": "0"' "$CFG"; then
+    base=$(printf '%s\n' "$base" | sed '/^To see which organ a named part is/,/draws each organ in its own colour\.$/d')
+  fi
   run_session types "This session: $crop, the plant types only, the reader agent's, before the card. A crop is grown as a few structurally different plants, as a vine is trained in different systems. Search the knowledge base (kb_search, kb_read) for the forms $crop is grown in that change the plant's structure: height classes, growth habit, branching, stem or shoot ending, leaf, flower, ear or fruit forms. Write memory/cards/$slug/plant_types.yaml (format in the brief): each type with what sets it apart and a quote that shows it; every other split you found under considered, with why it is not a type. Decide the types by whether the forms exist, not by whether the knowledge base gives each its own ranges: ranges are the card's work, next session. Check it with plant_types_check until it passes, note in your log what you are unsure of, and stop. Do not write the card in this session." "${TYPES_TURNS:-120}" \
     "kb_search,plant_types_check,log_add"
   if ! check_types types; then

@@ -167,3 +167,23 @@ def test_build_file_found_by_hash_among_round_copies(tmp_path):
     assert vw.build_file_for(d, sha) == d / "rounds/fix1.py"
     assert vw.build_file_for(d, vw.core.sha256(d / "foundation.py")) == d / "foundation.py"
     assert vw.build_file_for(d, "unknown") == d / "foundation.py"       # the record check then decides
+
+
+@pytest.mark.parametrize("on", ["1", "0"])
+def test_organ_view_switch_for_a_comparison_arm(on):
+    """AGML_ORGAN_VIEW=0 (a run's mcp_config.json) leaves `organs` out of library_view's description and refuses it;
+    the close-ups (organ=) stay in both arms."""
+    import os
+    import subprocess
+    code = ("import asyncio, json; from agml_agent import mcp_server as m; "
+            "t = {x.name: x for x in asyncio.run(m.mcp.list_tools())}['library_view']; "
+            "r = m.library_view('library/x', None, True, None, True); "
+            "print(json.dumps({'doc': t.description, 'refused': isinstance(r, dict) and 'not available' in r.get('error', '')}))")
+    env = {**os.environ, "AGML_ORGAN_VIEW": on, "PYTHONPATH": str(ROOT / "src")}
+    env.pop("AGML_RUN_DIR", None)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=ROOT, timeout=120)
+    assert out.returncode == 0, out.stderr[-800:]
+    d = json.loads(out.stdout.strip().splitlines()[-1])
+    assert ("organs: true" in d["doc"]) == (on == "1")
+    assert "organ: a card organ id" in d["doc"] and "{organs}" not in d["doc"] and "{which}" not in d["doc"]
+    assert d["refused"] == (on == "0")

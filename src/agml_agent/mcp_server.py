@@ -376,7 +376,15 @@ def library_plants(library_dir: str, plants: list[int] | None = None, traits: li
     return ht.plants(library_dir, plants, traits)
 
 
-@tool
+# the organ-coloured view can be switched off for a comparison arm: AGML_ORGAN_VIEW=0 in the run's mcp_config.json
+# (the launcher then also leaves its sentence out of the brief)
+ORGAN_VIEW = os.environ.get("AGML_ORGAN_VIEW", "1") != "0"
+ORGANS_DOC = """    organs: true: instead, side views of up to 4 plants with every organ in its own flat colour and a legend (organ,
+    how many, share of the surface), rebuilt as recorded: which surface is which organ, Helios's own and yours. Use
+    it when a review names a part (a bare stalk, a stub leaf) to see which organ it is and where it sits.
+"""
+
+
 def library_view(library_dir: str, plants: list[int | str] | None = None, close: bool = True, organ: str | None = None,
                  organs: bool = False):
     """One image of up to 6 plants of a library or a trial, side views (labelled: plant id, plant type, measured height)
@@ -386,12 +394,11 @@ def library_view(library_dir: str, plants: list[int | str] | None = None, close:
     organ: a card organ id (e.g. berry_fruit): instead, close-ups framed on that organ for up to 4 plants (default
     0, 1, 2), rebuilt as recorded (about a minute). Use it on each organ the card gives a `shape` and compare what
     you see with that sentence, word by word.
-    organs: true: instead, side views of up to 4 plants with every organ in its own flat colour and a legend (organ,
-    how many, share of the surface), rebuilt as recorded: which surface is which organ, Helios's own and yours. Use
-    it when a review names a part (a bare stalk, a stub leaf) to see which organ it is and where it sits.
-    With organ or organs, plants may also be `b24:3` (plant 3 of batch b24, kept or rejected, in the library or not)."""
+{organs}    With {which}, plants may also be `b24:3` (plant 3 of batch b24, kept or rejected, in the library or not)."""
     from mcp.server.mcpserver import Image
     from agml_agent import helios_tools as ht
+    if organs and not ORGAN_VIEW:
+        return {"ok": False, "error": "the organ view is not available in this run"}
     if organs:
         r = ht.organs_view(library_dir, plants)
         return Image(path=r["sheet"]) if r["ok"] else {"ok": False, "error": r["error"]}
@@ -403,6 +410,11 @@ def library_view(library_dir: str, plants: list[int | str] | None = None, close:
                                       "plants by number"}
     p = ht.view_sheet(library_dir, [int(x) for x in plants] if plants else None, close)
     return Image(path=p) if p else {"ok": False, "error": "no renders for those plants (built with render=False?)"}
+
+
+library_view.__doc__ = library_view.__doc__.format(organs=ORGANS_DOC if ORGAN_VIEW else "",
+                                                   which="organ or organs" if ORGAN_VIEW else "organ")
+library_view = tool(library_view)
 
 
 @tool
