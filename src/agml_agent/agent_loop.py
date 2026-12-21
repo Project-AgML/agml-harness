@@ -305,7 +305,7 @@ def _result_parts(result) -> tuple[str, list]:
 
 
 REVIEWER_VARS = ("REVIEWER_API_KEY", "REVIEWER_BASE_URL", "REVIEWER_MODEL", "JUDGE_API_KEY", "JUDGE_BASE_URL",
-                 "JUDGE_MODEL", "PLANT_REVIEW_MAX", "REVIEW_ANCHOR", "REVIEW_PLANT_VOTES")
+                 "JUDGE_MODEL", "PLANT_REVIEW_MAX", "REVIEW_ANCHOR", "REVIEW_PLANT_VOTES", "REVIEW_PLANTS")
 
 
 def server_params(conf: dict, role: str | None = None, only: list[str] | None = None,

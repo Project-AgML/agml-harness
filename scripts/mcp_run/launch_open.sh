@@ -58,6 +58,8 @@
 # budget is cut to what the balance allows, the reviewer is skipped when less than REVIEW_RESERVE ($0.2) is left, and a
 # crop is not started when the balance is less than one crop's cost (CROP_EST, default: the dearest crop done so far)
 # above the floor. RESUME=1 continues an existing run: sessions with a result and checks already written are kept.
+# RECHECK=1 (with RESUME=1 and more FIX_ROUNDS): the first fix round not yet run starts from a new check and review of
+# the library as it is now (after a card fix or a regrow outside the rounds), not from the last round's check.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 RUN_ID=${1:?run id}; shift; CROPS=("$@"); [ ${#CROPS[@]} -gt 0 ] || { echo "name at least one crop"; exit 1; }
@@ -79,7 +81,7 @@ print(round(t, 4))" "$RUN"
 }
 export HELIOS_SRC=$PWD/sim/helios-src
 RUN=runs/$RUN_ID
-RESUME=${RESUME:-0}; BALANCE_FLOOR=${BALANCE_FLOOR:-}; REVIEW_RESERVE=${REVIEW_RESERVE:-0.2}; CROP_EST=${CROP_EST:-}
+RESUME=${RESUME:-0}; RECHECK=${RECHECK:-0}; BALANCE_FLOOR=${BALANCE_FLOOR:-}; REVIEW_RESERVE=${REVIEW_RESERVE:-0.2}; CROP_EST=${CROP_EST:-}
 balance() {   # the DeepSeek account balance in USD (the key is read from the environment, never printed)
   OPEN_AGENT_KEY="${OPEN_AGENT_KEY:-}" python3 -c "
 import json, os, urllib.request
@@ -287,6 +289,9 @@ $(helios_map)" "$MAX_TURNS" \
   label=grow
   [ "$FIX_ROUNDS" = 0 ] && check_crop grow
   for k in $(seq 1 "$FIX_ROUNDS"); do
+    if [ "$RECHECK" = 1 ] && ! done_session "$RUN/traces/agent_${n}_${slug}_fix$k"; then
+      RECHECK=0; label="recheck_before_fix$k"   # the library changed outside the rounds (a card fix, a regrow): check it as it is
+    fi
     check_crop "$label" && break
     python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break 2; }
     answer_questions "$k"

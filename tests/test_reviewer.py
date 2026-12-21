@@ -93,6 +93,7 @@ def test_review_round(monkeypatch, tmp_path):
     assert out["verdict"] == "PASS" and out["missing"][0]["part"] == "bunch"
     assert out["plants"][0]["answer"]["reasoning"] == "thinking"
     assert "PASS" in reviewer.short(out) and "what is missing: bunch" in reviewer.short(out)
+    assert "every library plant reviewed, by grade" in reviewer.short(out)   # the builder can compare pass and fail
 
 
 def test_plant_sheet_has_four_panels(tmp_path):

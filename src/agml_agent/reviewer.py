@@ -51,7 +51,8 @@ from pathlib import Path
 import yaml
 
 VOTES = 3
-PLANTS = 6
+PLANTS = int(os.environ.get("REVIEW_PLANTS", "12"))   # library plants per review: 20 Dec, the same build reviewed on four
+# samples of 6 passed 0, 1, 3 and 4 of them; on the same 6 plants the grades hardly moved, so 6 plants measured the draw
 TESTS = 3
 GRADES = ("possible", "unusual", "doubtful", "wrong")
 OK = {"possible", "unusual"}
@@ -760,6 +761,13 @@ def short(out: dict) -> str:
             lines.append(f"    {v}: {g.get('grade')}: {g.get('why')}")
         for x in f["faults"][:FAULTS_MAX]:
             lines.append(f"    fault: {x.get('part')}: {x.get('problem')}")
+    lib = [p for p in out["plants"] if p["kind"] == "library"]
+    if lib:                  # every reviewed plant by its number, so the builder can compare those that pass with those that do not
+        by = {}
+        for p in lib:
+            by.setdefault(grade(p["answer"]) or "no answer", []).append(f"{p['plant']} ({p['plant_type']})")
+        lines.append("  every library plant reviewed, by grade (numbers as in the library's plants.jsonl): "
+                     + "; ".join(f"{g}: {', '.join(v)}" for g, v in sorted(by.items())))
     wrong_tests = [p for p in out["plants"] if p["kind"] != "library" and p.get("valid", True)
                    and grade(p["answer"]) and ((grade(p["answer"]) in OK) != (p["expect"] == "pass"))]
     for p in wrong_tests:
