@@ -112,3 +112,20 @@ def test_fork_refuses_a_file_it_cannot_restore(tmp_path):
     with pytest.raises(SystemExit, match="not restorable: memory/cards"):
         fr.fork(s, "arm-x", "Triticum aestivum", "fix4", root=tmp_path)
     assert not (tmp_path / "runs/arm-x").exists()
+
+
+def test_a_file_first_written_after_the_cut_is_left_out(tmp_path):
+    s = src_run(tmp_path)
+    (s / "memory/sim/triticum_aestivum/rounds").rename(tmp_path / "no_rounds")         # before the first round
+    touch(s / "traces/mcp.jsonl", trace(
+        {"ts": iso(T + 60), "tool": "file_write", "args": {"path": "runs/src/memory/sim/triticum_aestivum/foundation.py",
+                                                          "content": "LINK = {}"}, "result": {"ok": True}},
+        {"ts": iso(T + 90), "tool": "file_write", "args": {"path": "notes/new.md", "content": "x"},
+         "result": {"ok": True}}), T + 900)
+    touch(s / "notes/new.md", "x", T + 90)
+    (s / "notes/w.md").unlink()
+    assert fr.created_after((s / "traces/mcp.jsonl").read_text(), T, "src") == {
+        "memory/sim/triticum_aestivum/foundation.py", "notes/new.md"}
+    d, _ = fr.fork(s, "arm-g", "Triticum aestivum", "fix4", root=tmp_path)
+    assert not (d / "memory/sim/triticum_aestivum/foundation.py").exists()
+    assert not (d / "notes/new.md").exists()

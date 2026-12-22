@@ -102,6 +102,22 @@ def replay(trace: str, cutoff: float, run_name: str = "") -> dict[str, str | Non
     return files
 
 
+def created_after(trace: str, cutoff: float, run_name: str = "") -> set[str]:
+    """The agent files whose first file_write / file_edit in the trace is a file_write at or after the cut: they
+    did not exist before it (e.g. the build file, first written in the grow session) and are left out."""
+    limit, first = iso(cutoff), {}
+    for line in trace.splitlines():
+        if not line.strip():
+            continue
+        e = json.loads(line)
+        if e.get("tool") not in REPLAYED or e.get("error"):
+            continue
+        p = str((e.get("args") or {}).get("path", "")).removeprefix(f"runs/{run_name}/") if run_name \
+            else (e.get("args") or {}).get("path")
+        first.setdefault(p, (str(e.get("ts", "")), e["tool"]))
+    return {p for p, (ts, tool) in first.items() if ts >= limit and tool == "file_write"}
+
+
 def fork(src: Path, run_id: str, crop: str, before: str, organ_view: bool = True, root: Path = runs.ROOT,
          helios_py: Path | None = None) -> tuple[Path, list[str]]:
     s = slug(crop)
@@ -112,6 +128,7 @@ def fork(src: Path, run_id: str, crop: str, before: str, organ_view: bool = True
         raise SystemExit(f"{d} exists; a run is never reused")
     trace = (src / "traces/mcp.jsonl").read_text() if (src / "traces/mcp.jsonl").exists() else ""
     written = replay(trace, t, src.name)
+    new = created_after(trace, t, src.name)
     left_out = []
 
     def after(f: Path) -> bool:
@@ -129,6 +146,8 @@ def fork(src: Path, run_id: str, crop: str, before: str, organ_view: bool = True
             lib_rel = f.parent.relative_to(src)
         if rel.startswith("try/") and _try_time(rel.split("/")[1]) >= t:
             continue                                     # a trial made in or after the session (named by its time)
+        if after(f) and rel in new:
+            continue                                     # first written in or after the session: did not exist
         if not after(f) and rel.startswith("traces/agent_") and rel.endswith(".jsonl"):
             _write(d / rel, "\n".join(zero_costs(f.read_text().splitlines(), src.name)) + "\n")   # BUDGET: this run's own
         elif not after(f):
@@ -166,7 +185,7 @@ def fork(src: Path, run_id: str, crop: str, before: str, organ_view: bool = True
             _copy(rd / Path(r["build_file"]).name, d / "memory/sim" / s / "rounds" / Path(r["build_file"]).name)
         if rounds:
             _copy(rd / Path(rounds[-1]["build_file"]).name, d / "memory/sim" / s / "foundation.py")
-    if not (d / "memory/sim" / s / "foundation.py").exists():
+    if not (d / "memory/sim" / s / "foundation.py").exists() and f"memory/sim/{s}/foundation.py" not in new:
         _copy(src / "memory/sim" / s / "foundation.py", d / "memory/sim" / s / "foundation.py")
         if after(src / "memory/sim" / s / "foundation.py"):
             shutil.rmtree(d)
