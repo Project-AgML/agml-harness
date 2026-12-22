@@ -60,6 +60,8 @@
 # above the floor. RESUME=1 continues an existing run: sessions with a result and checks already written are kept.
 # ORGAN_VIEW=0 (a new run): the builder's organ-coloured view (library_view organs) is off; written into the run's
 # traces/mcp_config.json, which a resumed run keeps, and the brief's sentence about it is left out.
+# STOP_AFTER=read: stop after the reader's types and card sessions and their checks, so a person can review the
+# card before the builder starts; the same run goes on with RESUME=1 (the reader's sessions are kept).
 # RECHECK=1 (with RESUME=1 and more FIX_ROUNDS): the first fix round not yet run starts from a new check and review of
 # the library as it is now (after a card fix or a regrow outside the rounds), not from the last round's check.
 set -uo pipefail
@@ -281,6 +283,10 @@ $(plant_types)" "$MAX_TURNS"
 $(cat "$RUN/traces/check_${n}_${slug}_read.txt")
 Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete any test or placeholder files you made under cards/. Do not start other work." "$FIX_TURNS"
     check_card read_after_fix
+  fi
+  if [ "${STOP_AFTER:-}" = read ]; then   # stop after the reader's sessions, for a person to review the card;
+    echo "   STOP_AFTER=read: stopping after the reader (resume with RESUME=1 and no STOP_AFTER)"   # RESUME=1 goes on
+    break
   fi
   run_session study "This session: $crop, study only, the builder agent's. Before you build anything, learn what Helios can do for this crop and write it down: read the card, then the Helios source (helios_source_search, helios_source_read) for the plant model you will start from (or none, if Helios has no model of this crop), and write the Helios map, memory/sim/$slug/helios_map.yaml (format in the brief): every organ on the card, drawn by Helios or not and how; the Helios parameters a build can set, each with its default and the line of source; every build parameter the model accepts (helios_build_parameters: per-plant values such as tiller count or an organ's size and shape, how Helios varies one organ between plants), what it sets and its line of source; for every organ form on the card, what will show it (a Helios parameter or build parameter first, else a colour, a small piece of your own geometry on a Helios organ, or not_built when it would need a Helios organ replaced or a part its geometry always draws removed); every trait on the card as parameter, fixed or not_in_helios. Check it with helios_map_check until it passes, note in your log what you are unsure of, and stop. No plants are tried or grown in this session; the map is given to you in full in the next ones." "${STUDY_TURNS:-200}" \
     "helios_source_read,helios_build_parameters,helios_map_check,log_add"
