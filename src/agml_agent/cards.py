@@ -256,7 +256,8 @@ def _architecture(card: dict, present: set, groups: set, known: set | None = Non
         if True in r:                       # YAML 1.1 reads a bare `on:` key as true
             errs.append(f"{w}: write attached_to:, not on: (YAML reads on: as true)")
         unknown = {k for k in r if k is not True} - {"organ", "attached_to", "position", "direction", "arrangement",
-                                                     "posture", "ends_in", "shape", "group", "context", "sources"}
+                                                     "posture", "ends_in", "shape", "group", "organ_form", "context",
+                                                     "sources"}
         if unknown:
             errs.append(f"{w}: unknown keys {sorted(unknown)}")
         errs += _sources(r.get("sources"), w)
@@ -445,6 +446,87 @@ def normalise(card: dict) -> dict:
     return c
 
 
+def organ_forms(card: dict) -> dict:
+    """identity.organ_forms: {organ: {form_id: {description, types, sources}}}: the forms one organ takes within the
+    crop (awned or awnless ear, erect or drooping leaves), where the rest of the plant stays the same. Unlike a plant
+    type, a form changes one organ; it occurs in the plant types `types` names (all of them when it names none)."""
+    v = (card.get("identity") or {}).get("organ_forms") or {}
+    return v if isinstance(v, dict) else {}
+
+
+def forms_for_type(card: dict, ptype: str | None) -> dict[str, list[str]]:
+    """The forms each organ may take in plants of one plant type: {organ: [form_id, ...]} (organs with forms only)."""
+    out = {}
+    for organ, forms in organ_forms(card).items():
+        ok = [f for f, v in (forms or {}).items()
+              if isinstance(v, dict) and (not v.get("types") or ptype is None or ptype in v["types"])]
+        if ok:
+            out[organ] = ok
+    return out
+
+
+def form_ids(card: dict) -> dict[str, str]:
+    """{form_id: organ} over every organ's forms."""
+    return {f: organ for organ, forms in organ_forms(card).items() if isinstance(forms, dict) for f in forms}
+
+
+def _organ_form_errs(card: dict, present: set, groups: set) -> list[str]:
+    """identity.organ_forms and the rows that name one (organ_form: <form_id>): each organ an organ of the card
+    with at least two forms (one form is no variation), form ids unique across organs, each form with a
+    description and a source, its types among the plant types, every plant type with at least one form of each
+    organ; a row's organ_form a known form that occurs in the row's plant type."""
+    ident = card.get("identity") or {}
+    raw = ident.get("organ_forms")
+    if raw is None:
+        bad = [f"{sec}[{i}]" for sec in TYPE_ROWS for i, r in enumerate(card.get(sec) or [])
+               if isinstance(r, dict) and r.get("organ_form") is not None]
+        return [f"{w}: organ_form names a form, but identity.organ_forms gives none" for w in bad]
+    if not isinstance(raw, dict) or not raw:
+        return ["identity.organ_forms: a mapping {organ: {form_id: {description, types, sources}}} (leave it out "
+                "when no organ takes forms)"]
+    errs, seen = [], {}
+    for organ, forms in raw.items():
+        w = f"identity.organ_forms.{organ}"
+        if organ not in present - {"plant"}:
+            errs.append(f"{w}: {organ!r} is not an organ of this card")
+        if not isinstance(forms, dict) or len(forms) < 2:
+            errs.append(f"{w}: give at least two forms ({{form_id: {{description, types, sources}}}}); one form is "
+                        "no variation")
+            continue
+        for f, v in forms.items():
+            fw = f"{w}.{f}"
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", str(f)):
+                errs.append(f"{fw}: the id is lower_case_with_underscores")
+            if f in seen:
+                errs.append(f"{fw}: form id also used for {seen[f]}; form ids are unique across organs")
+            seen[f] = organ
+            if not isinstance(v, dict):
+                errs.append(f"{fw}: a mapping with description, types and sources")
+                continue
+            if not (isinstance(v.get("description"), str) and len(v["description"].split()) >= 3):
+                errs.append(f"{fw}: description, a sentence on what this form of the {organ} looks like")
+            ts = v.get("types")
+            if ts is not None and (not isinstance(ts, list) or not ts):
+                errs.append(f"{fw}: types is a list of the plant types it occurs in (leave it out for all)")
+            elif ts and groups and (unknown := [t for t in ts if t not in groups]):
+                errs.append(f"{fw}: types {unknown} not in identity.plant_types")
+            errs += _sources(v.get("sources"), fw)
+        for g in sorted(groups):
+            if not forms_for_type(card, g).get(organ):
+                errs.append(f"{w}: no form occurs in plant type {g!r}; every plant type needs at least one form of "
+                            f"the {organ}")
+    for sec in TYPE_ROWS:
+        for i, r in enumerate(card.get(sec) or []):
+            if not isinstance(r, dict) or r.get("organ_form") is None:
+                continue
+            f, w = r["organ_form"], f"{sec}[{i}]"
+            if f not in seen:
+                errs.append(f"{w}: organ_form {f!r} is not a form in identity.organ_forms")
+            elif r.get("group") and r["group"] not in (raw[seen[f]][f].get("types") or [r["group"]]):
+                errs.append(f"{w}: organ_form {f!r} does not occur in plant type {r['group']!r}")
+    return errs
+
+
 def _plant_type_errs(card: dict) -> list[str]:
     """identity.plant_types: the plant's structural types (like a vine's training systems: determinate and
     indeterminate soybean, tall and semi-dwarf wheat), each with what sets it apart and a source; rows name
@@ -534,6 +616,7 @@ def validate_card(card: dict, vocab: Vocab, path: Path | None = None, build: boo
             errs.append(f"{w}: plant type {v['group']!r} not in identity.plant_types")
         errs += _sources(v.get("sources"), w)
 
+    errs += _organ_form_errs(card, present, groups)
     errs += _relations(card, vocab)
 
     for i, c in enumerate(card.get("conditions") or []):

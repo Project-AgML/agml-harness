@@ -256,7 +256,8 @@ def rebuild(lib: Path, spec):
         ptype, age, j = man["variant"], man["build"]["age_days"], row.get("i", int(name))
     link_dir = (ROOT / inp["path"]).parent if inp.get("path") else core.link_dir_of(man)
     fd, link = load_build_file(link_dir, build_file_for(link_dir, inp.get("sha256")))
-    p = {"group": row["group"], "targets": row["targets"], "card_rows": row.get("card_rows", {})}
+    p = {"group": row["group"], "targets": row["targets"], "card_rows": row.get("card_rows", {}),
+         "forms": row.get("forms")}
     rec, built = bld.plant_record(fd, link, p, j, row["seed"], ptype, age)
     skip = ("i", "j", "card_rows", "batch", "batch_plant")
     d = bld.differences({k: v for k, v in row.items() if k in rec and k not in skip},

@@ -22,6 +22,7 @@ re-sampled from the card and seed) and compares them with plants.jsonl. Exit 1 o
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import platform
 import subprocess
@@ -207,7 +208,12 @@ def helios_rule(fd, share: float, model: str | None) -> str | None:
 def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: float) -> tuple[dict, object]:
     """Build, calibrate and measure one plant. Returns its record and the final build (for rendering)."""
     knob = fd.HEIGHT_KNOB
-    s = fd.prepare(fd.settings(p["targets"], variant), age, seed, variant)
+    forms = p.get("forms")
+    if forms and "forms" not in inspect.signature(fd.settings).parameters:
+        sys.exit("the card gives organ forms, but the build file's settings(t, variant) takes no forms: write "
+                 "settings(t, variant=None, forms=None), forms {organ: form_id} of the plant")
+    s = fd.prepare(fd.settings(p["targets"], variant, forms=forms) if forms else fd.settings(p["targets"], variant),
+                   age, seed, variant)
     target = fd.height_target(p["targets"], variant)
     (k0, k1), (lo, hi) = knob["trials"], knob["range"]
     h = []
@@ -221,7 +227,8 @@ def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: 
     if why := helios_rule(fd, share, helios_model_for(fd)):
         sys.exit(why)
     traits, extra = fd.measure(*built, s, variant)
-    rec = {"i": i, "seed": seed, "group": p["group"], "targets": p["targets"], "card_rows": p["card_rows"],
+    rec = {"i": i, "seed": seed, "group": p["group"], **({"forms": forms} if forms else {}),
+           "targets": p["targets"], "card_rows": p["card_rows"],
            "helios_share": round(share, 3),
            "settings": s, "height_knob": {knob["parameter"]: k, "trial_heights": h, "target": target},
            "measured": traits, "extra": extra}

@@ -14,8 +14,19 @@ The file: memory/cards/<genus_species>/plant_types.yaml in the run
       <type_id>:
         description: what sets it apart in the plant's structure
         sources: [{ref: <KB url or doi>, quote: <exact text at that source>, accessed: <date>}]
+    organ_forms:                # optional: forms of one organ within the crop, the rest of the plant the same
+      <organ>:                  # an organ id of the vocabulary, e.g. inflorescence
+        <form_id>:              # e.g. awned, awnless; ids unique across organs
+          description: what this form of the organ looks like
+          types: [<type_id>, ...]                  # the plant types it occurs in; leave out for all
+          sources: [{ref, quote, accessed}]
     considered:                 # every other split found in the sources, and why it is not a type
       <name>: {why: <reason>, sources: [...]}      # sources optional
+
+A form of one organ (awned or awnless ear, erect or drooping leaves) is not a plant type: the plant's structure is
+the same. It goes in organ_forms, which the card copies to identity.organ_forms and the library varies within each
+type. Checked for organ_forms: each organ in the vocabulary, at least two forms, ids unique, a description and a
+source for each form (quotes looked up), its types among the plant types, and every type with a form of each organ.
 
 Checked here: at least one type; ids are snake_case; every type has a description and a source; every quote is
 found at its source in the knowledge base; every considered split has a reason; and a crop with one type must say
@@ -81,11 +92,63 @@ def problems(doc: dict) -> list[str]:
     for k, e in considered.items():
         if not isinstance(e, dict) or not str(e.get("why") or "").strip():
             errs.append(f"considered.{k}: why: the reason this split is not a plant type")
+    errs += form_problems(doc.get("organ_forms"), set(types))
     if len(types) == 1 and not considered:
         errs.append("one plant type: say in considered which splits of the crop you looked for in the sources "
                     "(height classes, growth habit, branching, flower or fruit forms, ...) and why none is a "
                     "structural type; one type is a claim, not a default")
     return errs
+
+
+def form_problems(forms, types: set, organs: set | None = None) -> list[str]:
+    """organ_forms of a plant types file (None: the crop has none, which is allowed)."""
+    if forms is None:
+        return []
+    if not isinstance(forms, dict) or not forms:
+        return ["organ_forms: a mapping {<organ>: {<form_id>: {description, types, sources}}}; leave it out when "
+                "no organ of the crop takes forms"]
+    errs, seen = [], {}
+    for organ, fs in forms.items():
+        w = f"organ_forms.{organ}"
+        if organs is not None and organ not in organs:
+            errs.append(f"{w}: {organ!r} is not an organ of the vocabulary (vocab_search kind organs)")
+        if not isinstance(fs, dict) or len(fs) < 2:
+            errs.append(f"{w}: give at least two forms; one form is no variation")
+            continue
+        for f, e in fs.items():
+            fw = f"{w}.{f}"
+            if not ID.match(str(f)):
+                errs.append(f"{fw}: the id must be snake_case, e.g. awnless")
+            if f in seen:
+                errs.append(f"{fw}: id also used under {seen[f]}; form ids are unique across organs")
+            if f in types:
+                errs.append(f"{fw}: id is also a plant type; use another name")
+            seen[f] = organ
+            if not isinstance(e, dict):
+                errs.append(f"{fw}: give description, types and sources")
+                continue
+            if not str(e.get("description") or "").strip():
+                errs.append(f"{fw}: description: what this form of the {organ} looks like")
+            ts = e.get("types")
+            if ts is not None and (not isinstance(ts, list) or not ts or any(t not in types for t in ts)):
+                errs.append(f"{fw}: types: a list of plant types it occurs in ({', '.join(sorted(types))}); leave it "
+                            "out when it occurs in all of them")
+            src = e.get("sources")
+            if not isinstance(src, list) or not any(isinstance(x, dict) and x.get("ref") and x.get("quote") for x in src):
+                errs.append(f"{fw}: sources: at least one {{ref, quote, accessed}} that shows this form in the crop")
+        for t in sorted(types):
+            if not any(isinstance(e, dict) and (not e.get("types") or t in (e.get("types") or [])) for e in fs.values()):
+                errs.append(f"{w}: no form occurs in plant type {t!r}; every type needs a form of each organ "
+                            f"(give the form's types, or leave types out when it occurs in all)")
+    return errs
+
+
+def vocab_organs(run: Path) -> set | None:
+    from agml_agent import cards
+    for d in (run / "memory" / "vocab", Path(__file__).resolve().parents[2] / "cards" / "vocab"):
+        if (d / "organs.yaml").is_file():
+            return set(cards.load_vocab(d).organs)
+    return None
 
 
 def check(run: Path, crop: str, kb_path: Path | None) -> dict:
@@ -102,10 +165,17 @@ def check(run: Path, crop: str, kb_path: Path | None) -> dict:
         return {"ok": False, "file": rel, "errors": [f"not valid YAML (quote strings that contain ': '): {e}"],
                 "types": []}
     errs = problems(doc)
+    organs = vocab_organs(run)
+    if organs is not None and isinstance(doc, dict) and isinstance(doc.get("organ_forms"), dict):
+        errs += [e for e in form_problems(doc["organ_forms"], set(doc.get("types") or {}), organs)
+                 if "not an organ of the vocabulary" in e]
     if kb_path is not None and isinstance(doc, dict) and isinstance(doc.get("types"), dict):
-        errs += cards.check_quotes({"types": doc["types"], "considered": doc.get("considered") or {}}, kb_path)
+        errs += cards.check_quotes({"types": doc["types"], "considered": doc.get("considered") or {},
+                                    "organ_forms": doc.get("organ_forms") or {}}, kb_path)
     types = list(doc["types"]) if isinstance(doc, dict) and isinstance(doc.get("types"), dict) else []
+    forms = doc.get("organ_forms") if isinstance(doc, dict) and isinstance(doc.get("organ_forms"), dict) else {}
     return {"ok": not errs, "file": rel, "errors": errs, "types": types,
+            "organ_forms": {o: list(f) for o, f in forms.items() if isinstance(f, dict)},
             "considered": list((doc or {}).get("considered") or {}) if isinstance(doc, dict) else []}
 
 
@@ -127,11 +197,22 @@ def card_mismatch(card: dict, doc: dict | None) -> list[str]:
         errs.append(f"identity.plant_types: {', '.join(extra)} is not one of the chosen plant types "
                     f"({', '.join(want)}); change memory/cards/<genus_species>/plant_types.yaml only with a source, "
                     f"and say why in your log")
+    want_f = {o: sorted(f) for o, f in (doc.get("organ_forms") or {}).items() if isinstance(f, dict)}
+    from agml_agent import cards
+    have_f = {o: sorted(f) for o, f in cards.organ_forms(card).items() if isinstance(f, dict)}
+    if want_f != have_f:
+        errs.append(f"identity.organ_forms: must be the organ forms chosen in the types session ("
+                    f"{'; '.join(f'{o}: {chr(44).join(f)}' for o, f in want_f.items()) or 'none'}), each with its "
+                    f"description, types and sources; the card has "
+                    f"{'; '.join(f'{o}: {chr(44).join(f)}' for o, f in have_f.items()) or 'none'}")
     return errs
 
 
 def text(r: dict) -> str:
     head = f"plant types: {'PASS' if r['ok'] else 'FAIL'} ({r.get('file')}; types: {', '.join(r.get('types') or []) or 'none'}"
+    of = r.get("organ_forms") or {}
+    if of:
+        head += "; organ forms: " + "; ".join(f"{o}: {', '.join(f)}" for o, f in of.items())
     head += f"; considered: {', '.join(r.get('considered') or []) or 'none'})"
     return "\n".join([head] + [f"  error: {e}" for e in r.get("errors") or []])
 

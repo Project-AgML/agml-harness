@@ -349,3 +349,50 @@ def test_a_long_stem_segment_drawn_apart_from_height_is_an_error_until_related()
     assert len(errs) == 1 and errs[0].startswith("peduncle_length (short)")
     card["relations"] = [{"kind": "correlation", "traits": ["plant_height", "peduncle_length"], "r": 0.6}]
     assert C.stem_part_problems(card, vocab) == []
+
+
+FORM_SRC = [{"ref": "https://example.org/wheat", "quote": "Awned and awnless.", "accessed": "2026-12-21"}]
+
+
+def with_forms(**over):
+    c = copy.deepcopy(CARD)
+    c["identity"]["groups"] = {"semi_dwarf": "carries Rht dwarfing alleles", "tall": "no Rht alleles"}
+    c["identity"]["organ_forms"] = {"inflorescence": {
+        "awned": {"description": "ear with long awns", "sources": FORM_SRC},
+        "awnless": {"description": "ear without any awns", "types": ["semi_dwarf"], "sources": FORM_SRC}}}
+    for k, v in over.items():
+        v(c)
+    return c
+
+
+def test_organ_forms_on_the_card():
+    assert errs(with_forms()) == []
+    assert cards.forms_for_type(with_forms(), "tall") == {"inflorescence": ["awned"]}
+    assert cards.forms_for_type(with_forms(), "semi_dwarf") == {"inflorescence": ["awned", "awnless"]}
+    assert cards.form_ids(with_forms()) == {"awned": "inflorescence", "awnless": "inflorescence"}
+    row = with_forms(a=lambda c: c["traits"].append(dict(c["traits"][0], organ_form="awnless")))
+    assert errs(row) == []
+
+
+@pytest.mark.parametrize("fn, expect", [
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"].pop("awnless"), "at least two forms"),
+    (lambda c: c["identity"]["organ_forms"].update(root=c["identity"]["organ_forms"]["inflorescence"]),
+     "not an organ of this card"),
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"]["awned"].update(types=["landrace"]),
+     "not in identity.plant_types"),
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"]["awned"].update(types=["semi_dwarf"]),
+     "no form occurs in plant type 'tall'"),
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"]["awned"].update(sources=[]), "no sources"),
+    (lambda c: c["traits"].append(dict(c["traits"][0], organ_form="hooded")), "not a form in identity.organ_forms"),
+    (lambda c: c["traits"].append(dict(c["traits"][0], group="tall", organ_form="awnless")),
+     "does not occur in plant type 'tall'"),
+])
+def test_organ_form_problems_on_the_card(fn, expect):
+    found = errs(with_forms(a=fn))
+    assert any(expect in e for e in found), found
+
+
+def test_organ_form_named_without_forms():
+    c = copy.deepcopy(CARD)
+    c["traits"][0]["organ_form"] = "awned"
+    assert any("identity.organ_forms gives none" in e for e in errs(c))

@@ -58,6 +58,7 @@ MARGIN = 0.15        # wide batches sample each trait over its real range widene
 BINS = 10            # coverage: a range is cut into this many equal parts; a part no kept plant reaches is a gap
 TURN_MAX = 100.0     # degrees: a main stem turning sharper than this between two segments is a fault (a fold)
 WORST_RENDERED = 4   # rejected plants rendered per batch (farthest out first)
+MIN_FORM_KEPT = 5    # check: fewer kept plants of an organ form within a plant type is an error
 MIN_KEPT = 20        # check: fewer kept plants of a plant type that has batches is an error
 LOW_COVERAGE = 0.5   # check: a trait whose kept plants span less of its real range is a warning
 
@@ -76,10 +77,21 @@ def load_card(path: Path) -> dict:
 
 # ---- real ranges -------------------------------------------------------------------------------------------------
 
-def type_rows(card: dict, trait: str, ptype: str | None) -> list[dict]:
-    """The card rows that give a trait's real range for a plant type: the type's own rows, else the rows that name
-    no type, else every row of the trait."""
+def form_rows(card: dict, trait: str, forms: dict | None) -> list[dict]:
+    """A trait's card rows for a plant with organ forms {organ: form_id}: rows of another form are left out, and
+    when rows of the plant's own form remain, only those (a plant without forms: every row)."""
     rows = core.trait_rows(card, trait)
+    if not forms:
+        return rows
+    mine = set(forms.values())
+    rows = [r for r in rows if not r.get("organ_form") or r["organ_form"] in mine]
+    return [r for r in rows if r.get("organ_form")] or rows
+
+
+def type_rows(card: dict, trait: str, ptype: str | None, forms: dict | None = None) -> list[dict]:
+    """The card rows that give a trait's real range for a plant type (and its organ forms, see form_rows): the
+    type's own rows, else the rows that name no type, else every row of the trait."""
+    rows = form_rows(card, trait, forms)
     own = [r for r in rows if ptype is not None and r.get("group") == ptype]
     if own:
         return own
@@ -87,8 +99,8 @@ def type_rows(card: dict, trait: str, ptype: str | None) -> list[dict]:
     return untyped or rows
 
 
-def real_range(card: dict, trait: str, ptype: str | None) -> tuple[float, float] | None:
-    rows = [r for r in type_rows(card, trait, ptype) if r.get("min") is not None and r.get("max") is not None]
+def real_range(card: dict, trait: str, ptype: str | None, forms: dict | None = None) -> tuple[float, float] | None:
+    rows = [r for r in type_rows(card, trait, ptype, forms) if r.get("min") is not None and r.get("max") is not None]
     if not rows:
         return None
     return float(min(r["min"] for r in rows)), float(max(r["max"] for r in rows))
@@ -104,13 +116,30 @@ def ranged_traits(card: dict, link: dict, measured: dict) -> list[str]:
 
 # ---- sampling ----------------------------------------------------------------------------------------------------
 
-def sample_row(card: dict, trait: str, how, ptype: str | None) -> dict:
+def sample_row(card: dict, trait: str, how, ptype: str | None, forms: dict | None = None) -> dict:
     rows = core.trait_rows(card, trait)
+    if forms and any(r.get("organ_form") for r in rows):
+        return type_rows(card, trait, ptype, forms)[0]
     own = [r for r in rows if ptype is not None and r.get("group") == ptype]
     if own:
         return own[0]
     return core.pick_row(card, trait, group=ptype if how == "group" else None,
                          context=how if how not in (None, "group") else None)
+
+
+def draw_forms(card: dict, ptype: str | None, n: int, seed: int) -> list[dict | None]:
+    """The organ forms of n plants of one plant type, {organ: form_id} each (None when the card gives no forms for
+    the type): every combination of the forms that occur in the type, in turn from a seeded start, so a batch of
+    at least as many plants as combinations has each one. Its own generator: the targets do not change."""
+    per = _cards().forms_for_type(card, ptype)
+    if not per:
+        return [None] * n
+    organs = sorted(per)
+    combos = [{}]
+    for o in organs:
+        combos = [dict(c, **{o: f}) for c in combos for f in per[o]]
+    start = int(np.random.default_rng([seed, 7]).integers(len(combos)))
+    return [dict(combos[(start + i) % len(combos)]) for i in range(n)]
 
 
 def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: int, margin: float = MARGIN,
@@ -123,13 +152,14 @@ def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: i
     traits = list(sampled)
     u = core.lhs(n, len(traits), rng)
     aimed = [t for t in traits if (aim or {}).get(t)]
+    forms_of = draw_forms(card, ptype, n, seed)
     plants = []
     for i in range(n):
-        t, rows, target = {}, {}, None
+        t, rows, target, forms = {}, {}, None, forms_of[i]
         if aimed:
             target = aimed[i % len(aimed)]
         for j, trait in enumerate(traits):
-            row = sample_row(card, trait, sampled[trait], ptype)
+            row = sample_row(card, trait, sampled[trait], ptype, forms)
             lo, hi = float(row["min"]), float(row["max"])
             if target == trait:
                 gaps = aim[trait]
@@ -144,8 +174,11 @@ def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: i
                 v = a + u[i, j] * (b - a)
             t[trait] = float(v)
             rows[trait] = {k: row.get(k) for k in ("group", "context", "min", "typical", "max")}
+            if row.get("organ_form"):
+                rows[trait]["organ_form"] = row["organ_form"]
         core.limit(card, t, rows, ptype)
-        plants.append({"group": ptype, "targets": t, "card_rows": rows, "aimed": target})
+        plants.append({"group": ptype, **({"forms": forms} if forms else {}), "targets": t, "card_rows": rows,
+                       "aimed": target})
     return plants
 
 
@@ -186,8 +219,9 @@ def compare(card: dict, rec: dict, link: dict, ptype: str | None, turn: float | 
     import check
     outside, not_set = [], []
     status = check.link_status(link, None)
+    forms = rec.get("forms")
     for t in ranged_traits(card, link, rec.get("measured") or {}):
-        lo, hi = real_range(card, t, ptype)
+        lo, hi = real_range(card, t, ptype, forms)
         v = float(rec["measured"][t])
         if not lo <= v <= hi:
             far = (lo - v if v < lo else v - hi) / max(hi - lo, 1e-12)
@@ -200,7 +234,8 @@ def compare(card: dict, rec: dict, link: dict, ptype: str | None, turn: float | 
         faults.append(st["error"])
     elif st:
         for r in card.get("architecture") or []:
-            if isinstance(r, dict) and (not r.get("group") or r.get("group") == ptype):
+            if isinstance(r, dict) and (not r.get("group") or r.get("group") == ptype) and (
+                    not r.get("organ_form") or r["organ_form"] in (forms or {}).values()):
                 faults += [q for q in check.row_problems(r, st) if not q.startswith("unchecked")]
         faults += check.general_problems(st)
     if turn is not None and turn > TURN_MAX:
@@ -255,7 +290,16 @@ def coverage(card: dict, link: dict, plants: list[dict]) -> dict:
                        "kept_min": c["min"], "kept_max": c["max"], "gaps": gaps}
         out[str(ptype)] = {"kept": len(mine), "traits": rows,
                            "mean_spanned": round(float(np.mean([r["spanned"] for r in rows.values()])), 3) if rows else 0.0}
+        cells = form_cells(card, ptype, mine)
+        if cells:
+            out[str(ptype)]["forms"] = cells
     return out
+
+
+def form_cells(card: dict, ptype: str | None, plants: list[dict]) -> dict:
+    """{organ: {form_id: plants of this type with that form}} for the forms that occur in the type."""
+    return {o: {f: sum((p.get("forms") or {}).get(o) == f for p in plants) for f in fs}
+            for o, fs in _cards().forms_for_type(card, ptype).items()}
 
 
 def aim_from(cov: dict, ptype: str, sampled: dict, card: dict) -> dict:
@@ -419,7 +463,8 @@ def cmd_grow(a) -> None:
         why = "kept" if res["kept"] else (
             f"{res['outside'][0]['trait']} {res['outside'][0]['value']:.3g} outside {res['outside'][0]['range']}"
             if res["outside"] else res["faults"][0][:90])
-        print(f"plant {j:3d} {a.type}: {why}", flush=True)
+        form = f" ({', '.join(p['forms'].values())})" if p.get("forms") else ""
+        print(f"plant {j:3d} {a.type}{form}: {why}", flush=True)
         if built is not None and not a.no_render and res["kept"]:
             frame = side_frame(fd, top_of(built))
             bld.render(built, rd / f"side_{j:03d}.png", height_m=frame)
@@ -558,7 +603,8 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         again = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"],
                                h["design"]["margin"], h["design"]["aim"])
         bad = [p["j"] for p, q in zip(ps, again)
-               if any(abs(p["targets"][t] - q["targets"][t]) > 1e-12 for t in q["targets"])]
+               if any(abs(p["targets"][t] - q["targets"][t]) > 1e-12 for t in q["targets"])
+               or p.get("forms") != q.get("forms")]
         if bad or len(ps) != h["n"]:
             err.append(f"batch {b['id']}: targets of plants {bad[:10]} do not regenerate from its seed and design")
     for p in plants:
@@ -576,6 +622,11 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         if n < MIN_KEPT:
             err.append(f"plant type {t}: {n} kept plants, fewer than {MIN_KEPT} (grow more batches, or fix what "
                        "rejects them)")
+        for organ, fs in form_cells(card, t, [p for p in plants if p["group"] == t]).items():
+            for f, k in fs.items():
+                if k < MIN_FORM_KEPT:
+                    err.append(f"plant type {t}, {organ} form {f}: {k} kept plants, fewer than {MIN_FORM_KEPT} (grow "
+                               "more batches of the type: each draws every form in turn; or fix what rejects them)")
     cov = coverage(card, link, plants)
     for t, c in cov.items():
         low = [f"{k} {v['spanned']:.0%}" for k, v in c["traits"].items() if v["spanned"] < LOW_COVERAGE]
@@ -823,7 +874,7 @@ def cmd_review_set(a) -> None:
     rows, made = [], []
     for e_i in order:   # build every plant first: the side views share one frame, so the row view is at one scale
         p = entries[e_i]["plant"]
-        made.append(bld.plant_record(fd, link, {"group": p["group"], "targets": p["targets"],
+        made.append(bld.plant_record(fd, link, {"group": p["group"], "targets": p["targets"], "forms": p.get("forms"),
                                                 "card_rows": p["card_rows"]}, p["i"], p["seed"], variant(p), age(p)))
     frame = side_frame(fd, max(top_of(b) for _, b in made))
     for lab_i, e_i in enumerate(order):

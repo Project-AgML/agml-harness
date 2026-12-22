@@ -111,3 +111,67 @@ def test_the_types_session_writes_no_card(tmp_path, monkeypatch):
     assert runs._writable(pt.types_path(tmp_path, "Triticum aestivum"), tmp_path) is None
     monkeypatch.setenv("AGML_SESSION", "read")
     assert runs._writable(p, tmp_path) is None
+
+
+Q_AW = "awned and awnless cultivars are grown"
+FORMS = {"inflorescence": {
+    "awned": {"description": "ear with long awns", "sources": [{"ref": "https://doi.org/10.1/x", "quote": Q_AW,
+                                                              "accessed": "2026-12-21"}]},
+    "awnless": {"description": "ear without awns", "types": ["semi_dwarf"],
+                "sources": [{"ref": "https://doi.org/10.1/x", "quote": Q_AW, "accessed": "2026-12-21"}]}}}
+
+
+def _kb_forms(tmp_path) -> Path:
+    p = _kb(tmp_path)
+    con = sqlite3.connect(p)
+    con.execute("UPDATE docs SET text = text || ?", (f" In both, {Q_AW}.",))
+    con.commit()
+    con.close()
+    return p
+
+
+def test_organ_forms_pass_and_are_listed(tmp_path):
+    _write(tmp_path, dict(TWO, organ_forms=FORMS))
+    r = pt.check(tmp_path, "Triticum aestivum", _kb_forms(tmp_path))
+    assert r["ok"], r["errors"]
+    assert r["organ_forms"] == {"inflorescence": ["awned", "awnless"]}
+    assert "organ forms: inflorescence: awned, awnless" in pt.text(r)
+
+
+def test_organ_form_quotes_are_looked_up(tmp_path):
+    bad = yaml.safe_load(yaml.safe_dump(dict(TWO, organ_forms=FORMS)))
+    bad["organ_forms"]["inflorescence"]["awned"]["sources"][0]["quote"] = "awns are 10 cm long"
+    _write(tmp_path, bad)
+    r = pt.check(tmp_path, "Triticum aestivum", _kb_forms(tmp_path))
+    assert not r["ok"] and any("quote not found" in e for e in r["errors"])
+
+
+def test_organ_form_problems_are_named():
+    types = {"semi_dwarf", "tall"}
+    one = {"inflorescence": {"awned": FORMS["inflorescence"]["awned"]}}
+    assert any("at least two forms" in e for e in pt.form_problems(one, types))
+    only_sd = {"inflorescence": {f: dict(v, types=["semi_dwarf"]) for f, v in FORMS["inflorescence"].items()}}
+    assert any("no form occurs in plant type 'tall'" in e for e in pt.form_problems(only_sd, types))
+    wrong = {"inflorescence": {f: dict(v, types=["landrace"]) for f, v in FORMS["inflorescence"].items()}}
+    assert any("types: a list of plant types" in e for e in pt.form_problems(wrong, types))
+    dup = {"inflorescence": FORMS["inflorescence"], "leaf": {"awned": FORMS["inflorescence"]["awned"],
+                                                            "erect": FORMS["inflorescence"]["awned"]}}
+    assert any("unique across organs" in e for e in pt.form_problems(dup, types))
+    clash = {"inflorescence": {"tall": FORMS["inflorescence"]["awned"], "awnless": FORMS["inflorescence"]["awnless"]}}
+    assert any("also a plant type" in e for e in pt.form_problems(clash, types))
+    nosrc = {"inflorescence": {f: {"description": "x"} for f in ("awned", "awnless")}}
+    assert any("sources" in e for e in pt.form_problems(nosrc, types))
+    assert any("not an organ of the vocabulary" in e for e in pt.form_problems({"ear": FORMS["inflorescence"]},
+                                                                                types, {"inflorescence"}))
+    assert pt.form_problems(None, types) == []                          # no organ forms is allowed
+    assert any("leave it out" in e for e in pt.form_problems({}, types))
+
+
+def test_the_card_must_copy_the_chosen_organ_forms():
+    doc = dict(TWO, organ_forms=FORMS)
+    card = {"identity": {"plant_types": {"tall": {}, "semi_dwarf": {}}}}
+    assert any("organ forms chosen in the types session" in e for e in pt.card_mismatch(card, doc))
+    card["identity"]["organ_forms"] = FORMS
+    assert pt.card_mismatch(card, doc) == []
+    assert pt.card_mismatch({"identity": {"plant_types": {"tall": {}, "semi_dwarf": {}}, "organ_forms": FORMS}},
+                            TWO)                                        # forms the types session did not choose

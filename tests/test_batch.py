@@ -262,3 +262,78 @@ def test_finish_waits_for_a_batch_still_growing_and_then_counts_it(tmp_path, mon
 
 def test_growing_ignores_other_libraries_and_itself(tmp_path):
     assert batch.growing(tmp_path / "library" / "poaceae" / "nothing_grows_here") == []
+
+
+# ---- organ forms ---------------------------------------------------------------------------------------------------
+
+FCARD = {"identity": {"accepted_name": "Triticum aestivum", "form": "tillering_grass",
+                      "groups": {"tall": "no Rht", "semi_dwarf": "Rht"},
+                      "organ_forms": {"inflorescence": {"awned": {"description": "awns"},
+                                                        "awnless": {"description": "none", "types": ["semi_dwarf"]}},
+                                      "leaf": {"erect": {"description": "up"}, "drooping": {"description": "down"}}}},
+         "traits": [{"trait": "plant_height", "min": 0.5, "max": 1.0, "unit": "m", "sources": SRC},
+                    {"trait": "awn_length", "min": 0.03, "max": 0.10, "unit": "m", "organ_form": "awned", "sources": SRC},
+                    {"trait": "inflorescence_length", "min": 0.08, "max": 0.12, "unit": "m", "sources": SRC},
+                    {"trait": "inflorescence_length", "min": 0.06, "max": 0.09, "unit": "m", "organ_form": "awnless",
+                     "sources": SRC}],
+         "architecture": [{"organ": "awn", "attached_to": "spikelet", "direction": "upward", "organ_form": "awned",
+                           "sources": SRC}]}
+
+
+def test_forms_are_drawn_in_turn_and_regenerate():
+    ps = batch.sample_targets(FCARD, {"plant_height": None}, "semi_dwarf", 8, seed=4)
+    combos = [tuple(sorted(p["forms"].items())) for p in ps]
+    assert len(set(combos)) == 4 and all(combos.count(c) == 2 for c in set(combos))   # 2 ear x 2 leaf forms
+    assert [p["forms"] for p in batch.sample_targets(FCARD, {"plant_height": None}, "semi_dwarf", 8, seed=4)] == \
+        [p["forms"] for p in ps]
+    tall = batch.sample_targets(FCARD, {"plant_height": None}, "tall", 6, seed=4)
+    assert {p["forms"]["inflorescence"] for p in tall} == {"awned"}                   # awnless: semi-dwarf only
+    plain = batch.sample_targets(CARD, SAMPLED, "determinate", 5, seed=3)
+    assert all("forms" not in p for p in plain)                                         # no forms: records unchanged
+
+
+def test_targets_do_not_change_when_forms_are_added():
+    nof = {k: v for k, v in FCARD["identity"].items() if k != "organ_forms"}
+    a = batch.sample_targets(dict(FCARD, identity=nof), {"plant_height": None}, "tall", 10, seed=9)
+    b = batch.sample_targets(FCARD, {"plant_height": None}, "tall", 10, seed=9)
+    assert [p["targets"] for p in a] == [p["targets"] for p in b]
+
+
+def test_a_plant_takes_its_own_forms_rows():
+    awnless, awned = {"inflorescence": "awnless", "leaf": "erect"}, {"inflorescence": "awned", "leaf": "erect"}
+    assert batch.real_range(FCARD, "inflorescence_length", "semi_dwarf", awnless) == (0.06, 0.09)
+    assert batch.real_range(FCARD, "inflorescence_length", "semi_dwarf", awned) == (0.08, 0.12)
+    assert batch.real_range(FCARD, "awn_length", "semi_dwarf", awnless) is None
+    assert batch.real_range(FCARD, "awn_length", "tall", awned) == (0.03, 0.10)
+    ps = batch.sample_targets(FCARD, {"inflorescence_length": None}, "semi_dwarf", 12, seed=2)
+    for p in ps:
+        lo, hi = (0.06, 0.09) if p["forms"]["inflorescence"] == "awnless" else (0.08, 0.12)
+        w = hi - lo
+        assert lo - 0.15 * w - 1e-9 <= p["targets"]["inflorescence_length"] <= hi + 0.15 * w + 1e-9
+
+
+def test_compare_uses_the_plants_forms():
+    rec = {"group": "semi_dwarf", "forms": {"inflorescence": "awnless", "leaf": "erect"},
+           "measured": {"plant_height": 0.8, "inflorescence_length": 0.07}}
+    assert batch.compare(FCARD, rec, {}, "semi_dwarf")["kept"]
+    rec["forms"]["inflorescence"] = "awned"
+    out = batch.compare(FCARD, rec, {}, "semi_dwarf")
+    assert not out["kept"] and out["outside"][0]["trait"] == "inflorescence_length"
+
+
+def test_form_cells_count_kept_plants_per_type_and_form():
+    ps = [{"group": "semi_dwarf", "forms": {"inflorescence": f, "leaf": "erect"}, "measured": {"plant_height": 0.7}}
+          for f in ("awned", "awned", "awnless")]
+    assert batch.form_cells(FCARD, "semi_dwarf", ps) == {"inflorescence": {"awned": 2, "awnless": 1},
+                                                          "leaf": {"erect": 3, "drooping": 0}}
+    assert batch.coverage(FCARD, {}, ps)["semi_dwarf"]["forms"]["leaf"]["drooping"] == 0
+    assert batch.form_cells(CARD, "determinate", ps) == {}
+
+
+def test_a_build_file_without_forms_is_told_to_take_them():
+    import types
+    import build as bld
+    fd = types.SimpleNamespace(HEIGHT_KNOB={}, settings=lambda t, variant=None: {})
+    with pytest.raises(SystemExit, match="takes no forms"):
+        bld.plant_record(fd, {}, {"group": "tall", "targets": {}, "card_rows": {}, "forms": {"leaf": "erect"}},
+                         0, 1, "tall", 30)

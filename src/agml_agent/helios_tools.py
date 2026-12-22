@@ -319,7 +319,8 @@ def plants(library_dir: str, ids: list[int] | None = None, traits: list[str] | N
             tg, m = p.get("targets", {}).get(t), p.get("measured", {}).get(t)
             miss = (m / tg - 1) if isinstance(tg, (int, float)) and isinstance(m, (int, float)) and tg else None
             tr[t] = {"target": tg, "measured": m, "miss": None if miss is None else round(miss, 4)}
-        rows.append({"i": p["i"], "group": p.get("group"), "traits": tr})
+        rows.append({"i": p["i"], "group": p.get("group"), **({"forms": p["forms"]} if p.get("forms") else {}),
+                     "traits": tr})
     return rows
 
 
@@ -359,7 +360,9 @@ def view_sheet(library_dir: str, ids: list[int] | None = None, close: bool = Tru
         sheet.paste(im, (k * W + (W - im.width) // 2, LAB))
         r = rows.get(i, {})
         h = next((v["measured"] for t, v in r.get("traits", {}).items() if t.endswith("height") and v.get("measured")), None)
-        d.text((k * W + 4, 4), f"plant {i} {r.get('group') or ''}" + (f" h {h:.2f} m" if h else ""), fill=(20, 20, 20))
+        form = " " + "/".join((r.get("forms") or {}).values()) if r.get("forms") else ""
+        d.text((k * W + 4, 4), f"plant {i} {r.get('group') or ''}{form}" + (f" h {h:.2f} m" if h else ""),
+               fill=(20, 20, 20))
         if c:
             ci = PImage.open(c).convert("RGB"); ci.thumbnail((W, W))
             sheet.paste(ci, (k * W + (W - ci.width) // 2, LAB + H))
