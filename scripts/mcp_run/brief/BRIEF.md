@@ -280,12 +280,14 @@ def build(s, knob, age, seed, variant=None)    # -> (ctx, plant_architecture, pl
 def height(ctx, pa, pid) -> float              # by the card's convention
 def measure(ctx, pa, pid, s, variant=None)     # -> ({card trait: value}, {"close_up": [x, y, z] of the main organ})
 ```
-**Organ forms must show on the plant.** Each form must change the plant the way its card description says: a leaf
-angle or curvature in Helios, a colour, or a small piece of your own geometry (awns, a bend) on the Helios plant. A
-form that is only a label is not a form. Each batch builds one plant once per form (`form_test` in its summary): forms
-that build the identical plant fail library_check. The reviewer is shown one plant of each form, unlabelled, and must
-tell them apart. `not_built` only for a form nothing in Helios or a small geometry change can show, with the reason;
-it is reported to the reviewer and in the check.
+**Organ forms must show on the plant, built on Helios's own plant.** Each form must change the plant the way its card
+description says, by what Helios offers or a small addition to its plant: a leaf angle or curvature parameter, a
+colour, a small piece of your own geometry added to a Helios organ. Never replace or hide a Helios organ to make a form
+(a Python ear in place of Helios's, a Helios part shrunk out of sight): Helios's organs are the standard the plant is
+judged by. A form that would need that goes in LINK `forms` as `not_built`, with the reason; a not_built form is never
+drawn on a plant, so no plant carries a form it does not show. A form that is only a label is not a form: each batch
+builds one plant once per form (`form_test` in its summary), and forms that build the identical plant fail
+library_check. The reviewer is shown one plant of each form, unlabelled, and must tell them apart.
 Model choices that are not card values are named constants at the top, each with a comment. Organ colours: set
 them on anything you add (the default is plain green).
 
@@ -338,5 +340,7 @@ says so; your later file stays in `rounds/` to take from. At the end, the crop's
 shape comparison for each organ with a `shape`, the batches (kept of grown, what you fixed between them), the coverage
 gaps left and why, what the model could not do, and what you would do next.
 
-Read what is already in the run before searching again. One job runs at a time (`job_status` waits for it).
+Read what is already in the run before searching again. One job runs at a time (`job_status` waits for it). The build file cannot be changed while a batch grows from it (the
+batch would not be recorded): wait for the batch, or stop it with `job_stop` when you have found a fault it would
+only repeat.
 Stop when the session's step is done.

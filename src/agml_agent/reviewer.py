@@ -325,6 +325,19 @@ def make_anchor(lib: Path, out: Path) -> dict | None:
     return json.loads(f.read_text()) if f.exists() else None
 
 
+def not_built_forms(lib: Path) -> set[str]:
+    """Forms the build file does not build (recorded in the library's batches as forms_not_built): not drawn on any
+    plant, so not part of the blind test."""
+    man = lib / "manifest.yaml"
+    ids = [b["id"] for b in (yaml.safe_load(man.read_text()) or {}).get("batches") or []] if man.exists() else []
+    out = set()
+    for i in ids:
+        f = lib / "batches" / f"{i}.yaml"
+        if f.exists():
+            out |= set(((yaml.safe_load(f.read_text()) or {}).get("design") or {}).get("forms_not_built") or [])
+    return out
+
+
 def form_tasks(lib: Path, card: dict, seed: int = 1) -> list[dict]:
     """The blind form test: for each organ with forms, one kept library plant of each form (of the plant type with
     the most forms of that organ), in a seeded order. A form with no plant is listed under missing."""
@@ -332,11 +345,12 @@ def form_tasks(lib: Path, card: dict, seed: int = 1) -> list[dict]:
     from agml_agent import cards
     pf = lib / "plants.jsonl"
     plants = [json.loads(x) for x in pf.read_text().splitlines() if x.strip()] if pf.exists() else []
+    skip = not_built_forms(lib)
     types = list(cards.plant_types(card)) or [None]
     out = []
     for organ in cards.organ_forms(card):
         ptype = max(types, key=lambda t: len(cards.forms_for_type(card, t).get(organ, [])))
-        fs = cards.forms_for_type(card, ptype).get(organ, [])
+        fs = [f for f in cards.forms_for_type(card, ptype).get(organ, []) if f not in skip]
         if len(fs) < 2:
             continue
         rng = random.Random(f"{seed}:{organ}")

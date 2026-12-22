@@ -71,6 +71,25 @@ def running(jobs: Path | None = None) -> list[dict]:
     return [s for d in sorted(jobs.iterdir()) if (d / "job.json").exists() for s in [_state(d)] if s["state"] == "running"]
 
 
+def stop(job_id: str, jobs: Path | None = None) -> dict:
+    """Stop a running job (its whole process group: the job runs in a session of its own); its exit is recorded as
+    -15 (stopped). A stopped batch is not recorded."""
+    import signal
+    jobs = jobs or JOBS
+    d = jobs / job_id
+    if not (d / "job.json").exists():
+        return {"ok": False, "error": f"no job {job_id}"}
+    st = _state(d)
+    if st["state"] != "running":
+        return {"ok": False, "error": f"job {job_id} is {st['state']}, not running"}
+    try:
+        os.killpg(st["pid"], signal.SIGTERM)
+    except (ProcessLookupError, PermissionError) as e:
+        return {"ok": False, "error": f"could not stop job {job_id}: {e}"}
+    (d / "exit").write_text("-15\n")
+    return {"ok": True, "job_id": job_id, "state": "stopped"}
+
+
 def start(kind: str, argv: list[str], out: str | None = None, jobs: Path | None = None) -> dict:
     """Start `argv` in the background as a job. Refused while another job runs."""
     jobs = jobs or JOBS

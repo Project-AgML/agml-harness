@@ -127,11 +127,18 @@ def sample_row(card: dict, trait: str, how, ptype: str | None, forms: dict | Non
                          context=how if how not in (None, "group") else None)
 
 
-def draw_forms(card: dict, ptype: str | None, n: int, seed: int) -> list[dict | None]:
+def type_forms(card: dict, ptype: str | None, skip=()) -> dict[str, list[str]]:
+    """The forms each organ may take in a plant type, without the forms the build file does not build (LINK forms
+    not_built): those are never drawn, so no plant carries a form it does not show."""
+    out = {o: [f for f in fs if f not in set(skip or ())] for o, fs in _cards().forms_for_type(card, ptype).items()}
+    return {o: fs for o, fs in out.items() if fs}
+
+
+def draw_forms(card: dict, ptype: str | None, n: int, seed: int, skip=()) -> list[dict | None]:
     """The organ forms of n plants of one plant type, {organ: form_id} each (None when the card gives no forms for
     the type): every combination of the forms that occur in the type, in turn from a seeded start, so a batch of
     at least as many plants as combinations has each one. Its own generator: the targets do not change."""
-    per = _cards().forms_for_type(card, ptype)
+    per = type_forms(card, ptype, skip)
     if not per:
         return [None] * n
     organs = sorted(per)
@@ -143,7 +150,7 @@ def draw_forms(card: dict, ptype: str | None, n: int, seed: int) -> list[dict | 
 
 
 def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: int, margin: float = MARGIN,
-                   aim: dict | None = None) -> list[dict]:
+                   aim: dict | None = None, skip_forms=None) -> list[dict]:
     """n plants of one plant type. Each sampled trait by Latin hypercube, uniform over its card row widened by
     `margin` of its width on each side (not below 0 when the row is not). `aim` {trait: [[lo, hi], ...]}: plant j
     aims the j-th aimed trait (in turn) at one of its gaps, a point drawn uniformly in a gap chosen in turn, and the
@@ -152,7 +159,7 @@ def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: i
     traits = list(sampled)
     u = core.lhs(n, len(traits), rng)
     aimed = [t for t in traits if (aim or {}).get(t)]
-    forms_of = draw_forms(card, ptype, n, seed)
+    forms_of = draw_forms(card, ptype, n, seed, skip_forms or ())
     plants = []
     for i in range(n):
         t, rows, target, forms = {}, {}, None, forms_of[i]
@@ -282,7 +289,7 @@ def form_test(fd, link: dict, card: dict, ptype, p: dict, seed: int, age: float)
     import build as bld
     out = {}
     base = dict(p.get("forms") or {})
-    for organ, fs in _cards().forms_for_type(card, ptype).items():
+    for organ, fs in type_forms(card, ptype, not_built(link)).items():
         if len(fs) < 2:
             continue
         prints = {}
@@ -370,16 +377,16 @@ def coverage(card: dict, link: dict, plants: list[dict]) -> dict:
                        "kept_min": c["min"], "kept_max": c["max"], "gaps": gaps}
         out[str(ptype)] = {"kept": len(mine), "traits": rows,
                            "mean_spanned": round(float(np.mean([r["spanned"] for r in rows.values()])), 3) if rows else 0.0}
-        cells = form_cells(card, ptype, mine)
+        cells = form_cells(card, ptype, mine, not_built(link))
         if cells:
             out[str(ptype)]["forms"] = cells
     return out
 
 
-def form_cells(card: dict, ptype: str | None, plants: list[dict]) -> dict:
+def form_cells(card: dict, ptype: str | None, plants: list[dict], skip=()) -> dict:
     """{organ: {form_id: plants of this type with that form}} for the forms that occur in the type."""
     return {o: {f: sum((p.get("forms") or {}).get(o) == f for p in plants) for f in fs}
-            for o, fs in _cards().forms_for_type(card, ptype).items()}
+            for o, fs in type_forms(card, ptype, skip).items()}
 
 
 def aim_from(cov: dict, ptype: str, sampled: dict, card: dict) -> dict:
@@ -527,7 +534,10 @@ def cmd_grow(a) -> None:
         rd.mkdir(parents=True, exist_ok=True)
     started = time.strftime("%Y-%m-%d %H:%M:%S")
     recs, t0 = [], time.perf_counter()
-    targets = sample_targets(card, fd.SAMPLED, a.type, a.n, seed, MARGIN, aim)
+    skip = sorted(not_built(link))
+    if skip:
+        design["forms_not_built"] = skip
+    targets = sample_targets(card, fd.SAMPLED, a.type, a.n, seed, MARGIN, aim, skip)
     for j, p in enumerate(targets):
         try:
             rec, built = bld.plant_record(fd, link, p, j, seed * 1000 + j, a.type, age)
@@ -559,7 +569,7 @@ def cmd_grow(a) -> None:
             _, built = bld.plant_record(fd, link, p, r["j"], r["seed"], a.type, age)
             bld.render(built, rd / f"side_{r['j']:03d}.png", height_m=side_frame(fd, top_of(built)))
     ftest = {}
-    if _cards().forms_for_type(card, a.type):
+    if type_forms(card, a.type, skip):
         r0 = next((r for r in recs if r["kept"]), recs[0])
         ftest = form_test(fd, link, card, a.type, targets[r0["j"]], r0["seed"], age)
         for organ, t in ftest.items():
@@ -693,7 +703,7 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
     for b in man["batches"]:
         h, ps = heads[b["id"]]
         again = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"],
-                               h["design"]["margin"], h["design"]["aim"])
+                               h["design"]["margin"], h["design"]["aim"], h["design"].get("forms_not_built"))
         bad = [p["j"] for p, q in zip(ps, again)
                if any(abs(p["targets"][t] - q["targets"][t]) > 1e-12 for t in q["targets"])
                or p.get("forms") != q.get("forms")]
@@ -717,7 +727,7 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         if n < MIN_KEPT:
             err.append(f"plant type {t}: {n} kept plants, fewer than {MIN_KEPT} (grow more batches, or fix what "
                        "rejects them)")
-        if _cards().forms_for_type(card, t):
+        if type_forms(card, t, not_built(link)):
             last = [heads[b["id"]][0] for b in man["batches"] if b["plant_type"] == t][-1:]
             if not last or "form_test" not in last[0]:
                 err.append(f"plant type {t}: no form test (the last batch was grown before forms were tested: grow "
@@ -726,7 +736,7 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
                 e, w = form_test_problems(last[0]["form_test"], link, t)
                 err += e
                 warn += w
-        for organ, fs in form_cells(card, t, [p for p in plants if p["group"] == t]).items():
+        for organ, fs in form_cells(card, t, [p for p in plants if p["group"] == t], not_built(link)).items():
             for f, k in fs.items():
                 if k < MIN_FORM_KEPT:
                     err.append(f"plant type {t}, {organ} form {f}: {k} kept plants, fewer than {MIN_FORM_KEPT} (grow "
@@ -759,7 +769,7 @@ def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict,
         p = plants[i]
         h, ps = heads[p["batch"]]
         q = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"], h["design"]["margin"],
-                           h["design"]["aim"])[p["batch_plant"]]
+                           h["design"]["aim"], h["design"].get("forms_not_built"))[p["batch_plant"]]
         rec, built = bld.plant_record(fd, link, q, p["batch_plant"], p["seed"], h["plant_type"], h["design"]["age_days"])
         stored = {k: v for k, v in ps[p["batch_plant"]].items() if k in rec and k != "i"}
         d = bld.differences(stored, {k: v for k, v in rec.items() if k in stored})

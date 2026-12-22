@@ -1,3 +1,4 @@
+import yaml
 import pytest
 """The reviewer agent: its verdict rules, its prompts (blind, per plant, what is missing) and its hidden test
 plants, with a scripted model and a review set on disk (no API calls, no Helios)."""
@@ -436,3 +437,12 @@ def test_review_round_with_organ_forms(monkeypatch, tmp_path, tell_apart):
     assert out["forms"][0]["right"] == (2 if tell_apart else 0)
     assert out["verdict"] == ("PASS" if tell_apart else "FAIL")
     assert f"organ forms, leaf (tall): {'PASS' if tell_apart else 'FAIL'}" in reviewer.short(out)
+
+
+def test_form_tasks_leave_out_not_built_forms(tmp_path):
+    lib, card = _forms_lib(tmp_path)
+    (lib / "batches").mkdir()
+    (lib / "batches/b01.yaml").write_text(yaml.safe_dump({"design": {"forms_not_built": ["drooping"]}}))
+    (lib / "manifest.yaml").write_text(yaml.safe_dump({"batches": [{"id": "b01"}]}))
+    assert reviewer.not_built_forms(lib) == {"drooping"}
+    assert reviewer.form_tasks(lib, card, seed=1) == []          # one form left: nothing to tell apart

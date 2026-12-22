@@ -357,3 +357,15 @@ def test_form_test_problems():
     err, _ = batch.form_test_problems({}, {"forms": {"drooping": {"status": "not_built", "reason": "hard"}}}, "tall")
     assert any("not_built needs a reason" in e for e in err)
     assert batch.form_test_problems(None, {}, "tall") == ([], [])
+
+
+def test_not_built_forms_are_never_drawn_and_not_counted():
+    ps = batch.sample_targets(FCARD, {"plant_height": None}, "semi_dwarf", 8, seed=4, skip_forms=["awnless"])
+    assert {p["forms"]["inflorescence"] for p in ps} == {"awned"}
+    assert {p["forms"]["leaf"] for p in ps} == {"erect", "drooping"}
+    a = batch.sample_targets(FCARD, {"plant_height": None}, "semi_dwarf", 8, seed=4)
+    assert [p["targets"] for p in a] == [p["targets"] for p in ps]            # sizes unchanged
+    link = {"forms": {"awnless": {"status": "not_built", "reason": "the Helios ear mesh carries its awns"}}}
+    plants = [{"group": "semi_dwarf", "forms": p["forms"], "measured": {"plant_height": 0.7}} for p in ps]
+    assert batch.coverage(FCARD, link, plants)["semi_dwarf"]["forms"]["inflorescence"] == {"awned": 8}
+    assert batch.type_forms(FCARD, "semi_dwarf", ["awnless", "erect"]) == {"inflorescence": ["awned"], "leaf": ["drooping"]}

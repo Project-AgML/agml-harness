@@ -369,6 +369,14 @@ def job_status(job_id: str, tail: int = 15, wait: int = 120, per_plant: bool = F
 
 
 @tool
+def job_stop(job_id: str) -> dict:
+    """Stop a running batch, trial or check job of yours (a stopped batch is not recorded). Use it when you have
+    found a fault in the build file that the running batch would only repeat."""
+    from agml_agent import helios_tools as ht
+    return ht.stop(job_id)
+
+
+@tool
 def library_plants(library_dir: str, plants: list[int] | None = None, traits: list[str] | None = None) -> list[dict]:
     """Plants of a library or a trial (plants.jsonl): per plant and trait, the target from the card, the value
     measured on the built mesh, and the miss (measured / target - 1)."""
@@ -516,13 +524,35 @@ def file_read(path: str, start: int = 1, lines: int = 400) -> dict:
 def file_write(path: str, content: str) -> dict:
     """Write (create or replace) a file in the run: a card, a vocabulary file, a terms file, link.yaml,
     foundation.py. run.yaml, traces/, compare/ and jobs/ are the harness's and refused."""
+    if err := _growing(path):
+        return {"ok": False, "error": err}
     return runs.file_write(path, content)
 
 
 @tool
 def file_edit(path: str, old: str, new: str) -> dict:
     """Replace one exact occurrence of `old` with `new` in a file of the run (refused if `old` is not unique)."""
+    if err := _growing(path):
+        return {"ok": False, "error": err}
     return runs.file_edit(path, old, new)
+
+
+def _growing(path: str, jobs=None) -> str | None:
+    """A batch job growing from the folder this file is in (the build file and what it reads): a change now would
+    make the batch's inputs differ from its plants, so the batch would not be recorded (21 Dec: 1 h 40 min lost)."""
+    import shlex
+    from agml_agent import helios_tools as ht
+    run = runs.active()
+    if run is None:
+        return None
+    p = runs.resolve(path, run)
+    rel = p.parent.resolve().relative_to(ht.ROOT).as_posix() if p.parent.resolve().is_relative_to(ht.ROOT) else None
+    for j in ht.running(jobs):
+        if j.get("kind") == "batch" and rel and rel in shlex.split(j.get("command", "")):
+            return (f"batch job {j['job_id']} is growing from {rel} (started {j['started']}); a change to {p.name} now "
+                    "would leave the batch unrecorded. Wait for it (job_status with wait) or stop it (job_stop), "
+                    "then change the file")
+    return None
 
 
 @tool
