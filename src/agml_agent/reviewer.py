@@ -144,6 +144,14 @@ sizes, positions and how parts are held, and colour and surface.
 Answer with JSON only: {{"missing": [{{"part": "...", "what": "...", "importance": "high | medium | low"}}, ... up to
 five, most important first]}}"""
 
+FORMS = """You are an agronomist who knows {common} ({name}) in the field. These {k} simulated 3D plants of one
+library should each show a different form of the {organ}: side views in the top row, close-ups below, each
+numbered. The forms, in no particular order:
+{forms}
+Which plant shows which form? Judge only the {organ}. Use each form once; answer "none" for a plant whose {organ}
+you cannot tell apart from the others.
+Answer with JSON only: {{"match": {{"1": "<form id or none>", ...}}, "why": "one sentence"}}"""
+
 
 def _root() -> Path:
     from agml_agent import runs
@@ -315,6 +323,70 @@ def make_anchor(lib: Path, out: Path) -> dict | None:
         return None
     f = out / "anchor.json"
     return json.loads(f.read_text()) if f.exists() else None
+
+
+def form_tasks(lib: Path, card: dict, seed: int = 1) -> list[dict]:
+    """The blind form test: for each organ with forms, one kept library plant of each form (of the plant type with
+    the most forms of that organ), in a seeded order. A form with no plant is listed under missing."""
+    import random
+    from agml_agent import cards
+    pf = lib / "plants.jsonl"
+    plants = [json.loads(x) for x in pf.read_text().splitlines() if x.strip()] if pf.exists() else []
+    types = list(cards.plant_types(card)) or [None]
+    out = []
+    for organ in cards.organ_forms(card):
+        ptype = max(types, key=lambda t: len(cards.forms_for_type(card, t).get(organ, [])))
+        fs = cards.forms_for_type(card, ptype).get(organ, [])
+        if len(fs) < 2:
+            continue
+        rng = random.Random(f"{seed}:{organ}")
+        picks, missing = [], []
+        for f in fs:
+            mine = [p["i"] for p in plants if (ptype is None or p.get("group") == ptype)
+                    and (p.get("forms") or {}).get(organ) == f]
+            (picks.append((f, rng.choice(mine))) if mine else missing.append(f))
+        rng.shuffle(picks)
+        out.append({"organ": organ, "plant_type": ptype, "plants": [{"label": str(k + 1), "form": f, "plant": i}
+                                                                   for k, (f, i) in enumerate(picks)],
+                    "missing": missing})
+    return out
+
+
+def forms_sheet(lib: Path, task: dict):
+    """The task's plants, numbered: side views in the top row, close-ups below."""
+    from PIL import Image, ImageDraw
+    from agml_agent import helios_tools as ht
+    W, H, LAB = 300, 420, 20
+    ps = task["plants"]
+    sheet = Image.new("RGB", (W * len(ps), LAB + H + W), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, p in enumerate(ps):
+        s = _tight(_open(ht.render_path(str(lib), p["plant"]))); s.thumbnail((W, H))
+        sheet.paste(s, (k * W + (W - s.width) // 2, LAB))
+        c = _open(ht.render_path(str(lib), p["plant"], close=True)); c.thumbnail((W, W))
+        sheet.paste(c, (k * W + (W - c.width) // 2, LAB + H))
+        d.text((k * W + 4, 3), f"plant {p['label']}", fill=(20, 20, 20))
+    return sheet
+
+
+def form_prompt(card: dict, ctx: dict, task: dict) -> str:
+    from agml_agent import cards
+    fs = cards.organ_forms(card)[task["organ"]]
+    lines = "\n".join(f"- {p['form']}: {(fs.get(p['form']) or {}).get('description', '')}"
+                      for p in sorted(task["plants"], key=lambda p: p["form"]))
+    return FORMS.format(**ctx, k=len(task["plants"]), organ=task["organ"].replace("_", " "), forms=lines)
+
+
+def form_score(task: dict, answer: dict) -> dict:
+    """How many plants the reviewer matched to their form; an organ's forms pass when more than half are right and
+    no form lacks a plant."""
+    m = (answer or {}).get("match") or {}
+    right = sum(str(m.get(p["label"], "")).strip().lower() == p["form"] for p in task["plants"])
+    k = len(task["plants"])
+    return {"organ": task["organ"], "plant_type": task["plant_type"], "right": right, "of": k,
+            "missing": task["missing"], "ok": k >= 2 and right * 2 > k and not task["missing"],
+            "plants": {p["label"]: {"plant": p["plant"], "form": p["form"], "answer": m.get(p["label"])}
+                       for p in task["plants"]}, "why": (answer or {}).get("why"), "error": (answer or {}).get("error")}
 
 
 def look_sheet(set_dir: Path, rows: list[dict]):
@@ -644,20 +716,28 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
     plant_job = _plant_job(ask, sd, rs, ctx, libs, earlier_text(shown), before)
 
     six = libs[:6]
-    jobs = [("plant", r) for r in rows] + [("blind", None)] * votes + [("missing", None)]
+    ftasks = [t for t in form_tasks(lib, card, seed) if len(t["plants"]) >= 2 or t["missing"]]
+    jobs = ([("plant", r) for r in rows] + [("blind", None)] * votes + [("missing", None)]
+            + [("forms", t) for t in ftasks])
     def run(job):
         kind, r = job
         if kind == "plant":
             return plant_job(r)
         if kind == "blind":
             return ask(BLIND, group_sheet(sd, six))
+        if kind == "forms":
+            return ask(form_prompt(card, ctx, r), forms_sheet(lib, r)) if len(r["plants"]) >= 2 else {}
         return ask(MISSING.format(**ctx), group_sheet(sd, six))
     with ThreadPoolExecutor(workers) as ex:
         answers = list(ex.map(run, jobs))
     plants = answers[:len(rows)]
     blind = answers[len(rows):len(rows) + votes]
-    missing = answers[-1]
+    missing = answers[len(rows) + votes]
     out = verdict(rows, plants, blind, names_of(card))
+    if ftasks:
+        out["forms"] = [form_score(t, a) for t, a in zip(ftasks, answers[len(rows) + votes + 1:])]
+        if not all(f["ok"] for f in out["forms"]):
+            out["verdict"] = "FAIL"
     entry = log_entry(entries, ctx["name"], "round", str(library_dir), rows, plants, shown, out["verdict"],
                       _save_look(sd, rows), compared=before is not None)
     write_log(lp, entry)
@@ -671,7 +751,7 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
                 "versus_earlier": entry["versus"], "compared_with": before,
                 "open_faults": open_faults(entries + [entry], ctx["name"]),
                 "anchor": anchor, "versus_standard": _versus_standard(plants, rows),
-                "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING, "anchor": ANCHOR}})
+                "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING, "anchor": ANCHOR, "forms": FORMS}})
     return out
 
 
@@ -791,6 +871,13 @@ def short(out: dict) -> str:
     if out.get("open_faults"):
         lines.append(f"  open faults (the reviewer's log, {len(out['open_faults'])}): "
                      + "; ".join(f"{f['id']} {f['part']}: {f['problem']}" for f in out["open_faults"][-EARLIER_MAX:]))
+    for f in out.get("forms") or []:
+        lines.append(f"  organ forms, {f['organ']} ({f['plant_type']}): {'PASS' if f['ok'] else 'FAIL'}: the reviewer "
+                     f"told {f['right']} of {f['of']} forms apart blind"
+                     + (f"; no library plant of {', '.join(f['missing'])}" if f["missing"] else "")
+                     + "; " + ", ".join(f"plant {v['plant']} is {v['form']}, seen as {v['answer'] or 'no answer'}"
+                                        for v in f["plants"].values())
+                     + (f" ({f['why']})" if f.get("why") else ""))
     if out["missing"]:
         lines.append("  what is missing: " + "; ".join(f"{m.get('part')}: {m.get('what')} ({m.get('importance')})"
                                                       for m in out["missing"][:5]))

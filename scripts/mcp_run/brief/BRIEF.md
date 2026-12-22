@@ -263,6 +263,9 @@ LINK = {                                   # a plain literal: read by the tools 
     "traits": {"<trait>": {"status": "parameter | build | fixed | scene | none",
                            "parameter": "what sets it", "measure": "how it is measured, as the card's source does",
                            "reason": "for fixed: why nothing you build varies it"}},
+    "forms": {"<form_id>": {"changes": "what this form changes on the plant, and how (Helios parameter, colour, "
+                                       "your own geometry)"}},   # every organ form of the card
+              # or {"status": "not_built", "reason": "what you tried in Helios and in your own geometry"}
 }
 GROUPS = [...]            # the card's plant type ids (one label if it has none)
 SAMPLED = {"<trait>": None | "group" | "<context phrase>"}   # traits drawn from the card; a plant type's own row wins
@@ -277,6 +280,12 @@ def build(s, knob, age, seed, variant=None)    # -> (ctx, plant_architecture, pl
 def height(ctx, pa, pid) -> float              # by the card's convention
 def measure(ctx, pa, pid, s, variant=None)     # -> ({card trait: value}, {"close_up": [x, y, z] of the main organ})
 ```
+**Organ forms must show on the plant.** Each form must change the plant the way its card description says: a leaf
+angle or curvature in Helios, a colour, or a small piece of your own geometry (awns, a bend) on the Helios plant. A
+form that is only a label is not a form. Each batch builds one plant once per form (`form_test` in its summary): forms
+that build the identical plant fail library_check. The reviewer is shown one plant of each form, unlabelled, and must
+tell them apart. `not_built` only for a form nothing in Helios or a small geometry change can show, with the reason;
+it is reported to the reviewer and in the check.
 Model choices that are not card values are named constants at the top, each with a comment. Organ colours: set
 them on anything you add (the default is plain green).
 

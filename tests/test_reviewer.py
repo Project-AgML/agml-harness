@@ -1,3 +1,4 @@
+import pytest
 """The reviewer agent: its verdict rules, its prompts (blind, per plant, what is missing) and its hidden test
 plants, with a scripted model and a review set on disk (no API calls, no Helios)."""
 import json
@@ -358,3 +359,80 @@ def test_colour_and_surface_are_judged_not_excused():
     for text in (p, reviewer.BLIND, reviewer.MISSING.format(**ctx)):
         assert "untextured" not in text and "do not mark down missing texture" not in text
         assert "colour and surface" in text
+
+
+def _forms_lib(tmp_path):
+    import json as _j
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    rows = [{"i": i, "group": g, "forms": {"leaf": f}} for i, (g, f) in
+            enumerate([("tall", "erect"), ("tall", "drooping"), ("tall", "erect"), ("short", "erect")])]
+    (lib / "plants.jsonl").write_text("\n".join(_j.dumps(r) for r in rows))
+    card = {"identity": {"groups": {"tall": "t", "short": "s"},
+                         "organ_forms": {"leaf": {"erect": {"description": "leaves upright"},
+                                                  "drooping": {"description": "leaves hang"}}}}}
+    return lib, card
+
+
+def test_form_tasks_pick_one_plant_per_form(tmp_path):
+    lib, card = _forms_lib(tmp_path)
+    t = reviewer.form_tasks(lib, card, seed=1)
+    assert len(t) == 1 and t[0]["organ"] == "leaf" and t[0]["missing"] == []
+    forms = {p["form"]: p["plant"] for p in t[0]["plants"]}
+    assert forms["drooping"] == 1 and forms["erect"] in (0, 2)
+    assert {p["label"] for p in t[0]["plants"]} == {"1", "2"}
+    assert reviewer.form_tasks(lib, card, seed=1) == t                       # seeded
+    untyped = {"identity": {"organ_forms": card["identity"]["organ_forms"]}}  # no plant types: every plant counts
+    assert {p["plant"] for p in reviewer.form_tasks(lib, untyped, seed=1)[0]["plants"]} & {1}
+
+
+def test_form_score_and_prompt(tmp_path):
+    lib, card = _forms_lib(tmp_path)
+    t = reviewer.form_tasks(lib, card, seed=1)[0]
+    right = {p["label"]: p["form"] for p in t["plants"]}
+    assert reviewer.form_score(t, {"match": right})["ok"]
+    swapped = {p["label"]: ("erect" if p["form"] == "drooping" else "drooping") for p in t["plants"]}
+    s = reviewer.form_score(t, {"match": swapped})
+    assert not s["ok"] and s["right"] == 0
+    assert not reviewer.form_score(t, {"match": {k: "none" for k in right}})["ok"]
+    assert not reviewer.form_score(dict(t, missing=["wavy"]), {"match": right})["ok"]   # a form with no plant
+    ctx = {"common": "wheat", "name": "Triticum aestivum"}
+    txt = reviewer.form_prompt(card, ctx, t)
+    assert "- drooping: leaves hang" in txt and "- erect: leaves upright" in txt and "2 simulated" in txt
+
+
+@pytest.mark.parametrize("tell_apart", [True, False])
+def test_review_round_with_organ_forms(monkeypatch, tmp_path, tell_apart):
+    import copy
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)
+    sd = tmp_path / "set"
+    sd.mkdir()
+    r = rows()
+    for x in r:
+        for v in ("side", "top", "close"):
+            Image.new("RGB", (40, 60), (0, 120, 0)).save(sd / f"{x['label']}_{v}.png")
+    (sd / "set.json").write_text(json.dumps({"library": "l", "units": {}, "plants": r}))
+    lib, fcard = _forms_lib(tmp_path)
+    card = copy.deepcopy(CARD)
+    card["identity"]["organ_forms"] = fcard["identity"]["organ_forms"]
+    card["identity"]["groups"] = fcard["identity"]["groups"]
+    card["identity"].pop("plant_types", None)
+    monkeypatch.setattr(reviewer, "_card", lambda lib: card)
+    task = reviewer.form_tasks(lib, card, seed=1)[0]
+    truth = {p["label"]: p["form"] for p in task["plants"]}
+    expected = {"A": "possible", "B": "possible", "C": "unusual", "D": "possible", "M": "possible", "P": "wrong", "Q": "doubtful"}
+
+    def complete(msgs):
+        text = msgs[0]["content"][0]["text"]
+        if "What crop plant is it" in text:
+            return json.dumps({"guesses": [{"name": "banana"}]}), None
+        if "What is missing" in text:
+            return json.dumps({"missing": []}), None
+        if "different form of the leaf" in text:
+            return json.dumps({"match": truth if tell_apart else {k: "none" for k in truth}, "why": "w"}), None
+        return json.dumps(ans(expected[text.split("views of plant ")[1][0]])), None
+
+    out = reviewer.review(str(lib), votes=1, complete=complete, set_dir=str(sd), workers=1, log=False)
+    assert out["forms"][0]["right"] == (2 if tell_apart else 0)
+    assert out["verdict"] == ("PASS" if tell_apart else "FAIL")
+    assert f"organ forms, leaf (tall): {'PASS' if tell_apart else 'FAIL'}" in reviewer.short(out)

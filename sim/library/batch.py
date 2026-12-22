@@ -246,6 +246,86 @@ def compare(card: dict, rec: dict, link: dict, ptype: str | None, turn: float | 
     return out
 
 
+# ---- organ forms: does each form build a different plant? -------------------------------------------------------
+
+def fingerprint(built) -> str:
+    """A hash of a built plant's geometry and colours (vertices to 0.01 mm, colours to 1/1000, the texture of every
+    25th primitive): two builds with the same fingerprint are the same plant."""
+    import hashlib
+    ctx = built[0]
+    uu = list(ctx.getAllUUIDs())
+    h = hashlib.sha256()
+    if not uu:
+        return h.hexdigest()[:16]
+    flat, _ = ctx.getPrimitiveVertices(uu)
+    h.update(np.round(np.asarray(flat, float) * 1e5).astype(np.int64).tobytes())
+    h.update(np.round(np.asarray(ctx.getPrimitiveColor(uu), float) * 1e3).astype(np.int64).tobytes())
+    for u in uu[::25]:
+        try:
+            h.update(str(ctx.getPrimitiveTextureFile(u)).encode())
+        except Exception:
+            pass
+    return h.hexdigest()[:16]
+
+
+def same_forms(prints: dict) -> list[list[str]]:
+    """{form: fingerprint} of one organ -> the groups of forms that built the same plant (two or more each)."""
+    by: dict = {}
+    for f, fp in prints.items():
+        by.setdefault(fp, []).append(f)
+    return [sorted(g) for g in by.values() if len(g) > 1]
+
+
+def form_test(fd, link: dict, card: dict, ptype, p: dict, seed: int, age: float) -> dict:
+    """One plant of the batch built once per form of each organ, its other forms and its targets kept: {organ:
+    {"forms": {form: fingerprint}, "same": [[forms that built the same plant], ...]}}. Empty without forms."""
+    import build as bld
+    out = {}
+    base = dict(p.get("forms") or {})
+    for organ, fs in _cards().forms_for_type(card, ptype).items():
+        if len(fs) < 2:
+            continue
+        prints = {}
+        for f in fs:
+            q = dict(p, forms={**base, organ: f})
+            try:
+                _, built = bld.plant_record(fd, link, q, 0, seed, ptype, age)
+                prints[f] = fingerprint(built)
+            except Exception as e:  # noqa: BLE001 - a form the build cannot make is reported, not a crash
+                prints[f] = f"failed: {type(e).__name__}: {str(e)[:120]}"
+        out[organ] = {"forms": prints, "same": same_forms({f: v for f, v in prints.items() if not v.startswith("failed")})}
+    return out
+
+
+def not_built(link: dict) -> dict:
+    """LINK forms the build says it cannot make: {form: reason}."""
+    return {f: str(e.get("reason") or "").strip() for f, e in (link.get("forms") or {}).items()
+            if isinstance(e, dict) and e.get("status") == "not_built"}
+
+
+def form_test_problems(test: dict | None, link: dict, ptype) -> tuple[list[str], list[str]]:
+    """Errors: forms that built the same plant (unless the build file's LINK forms says one of them is not_built,
+    with a reason), forms whose build failed, a not_built form without a reason. Warnings: each not_built form."""
+    err, warn = [], []
+    skip = not_built(link)
+    for f, why in skip.items():
+        if len(why.split()) < 5:
+            err.append(f"LINK forms.{f}: not_built needs a reason (what in Helios and in your own geometry you tried)")
+        else:
+            warn.append(f"organ form {f} is not built: {why}")
+    for organ, t in (test or {}).items():
+        for f, v in t["forms"].items():
+            if str(v).startswith("failed"):
+                err.append(f"plant type {ptype}, {organ} form {f}: the build fails ({v[8:]})")
+        for g in t["same"]:
+            rest = [f for f in g if f not in skip]
+            if len(rest) > 1:
+                err.append(f"plant type {ptype}, {organ}: forms {', '.join(g)} build the same plant (the same plant "
+                           f"built with each form came out identical): make each form change what its card "
+                           f"description says, or mark it not_built in LINK forms with the reason")
+    return err, warn
+
+
 # ---- coverage ----------------------------------------------------------------------------------------------------
 
 def gaps_of(lo: float, hi: float, values: list[float], bins: int = BINS) -> tuple[int, list[list[float]]]:
@@ -478,6 +558,13 @@ def cmd_grow(a) -> None:
             p = targets[r["j"]]
             _, built = bld.plant_record(fd, link, p, r["j"], r["seed"], a.type, age)
             bld.render(built, rd / f"side_{r['j']:03d}.png", height_m=side_frame(fd, top_of(built)))
+    ftest = {}
+    if _cards().forms_for_type(card, a.type):
+        r0 = next((r for r in recs if r["kept"]), recs[0])
+        ftest = form_test(fd, link, card, a.type, targets[r0["j"]], r0["seed"], age)
+        for organ, t in ftest.items():
+            print(f"form test {organ}: " + ("; ".join("same plant: " + ", ".join(g) for g in t["same"])
+                                             or "each form builds a different plant"), flush=True)
     changed = [v["path"] for v in inputs.values() if core.sha256(ROOT / v["path"]) != v["sha256"]]
     if changed:
         sys.exit(f"inputs changed during the batch ({', '.join(changed)}): batch not recorded; grow again")
@@ -488,7 +575,8 @@ def cmd_grow(a) -> None:
             "inputs": inputs, "software": _software(), "git": bld.git_state(),
             "started": started, "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
             "seconds": round(time.perf_counter() - t0, 1), "kept": sum(r["kept"] for r in recs),
-            "plants_sha256": core.sha256(lib / "batches" / f"{bid}.jsonl")}
+            "plants_sha256": core.sha256(lib / "batches" / f"{bid}.jsonl"),
+            **({"form_test": ftest} if ftest else {})}
     (lib / "batches" / f"{bid}.yaml").write_text(yaml.safe_dump(head, sort_keys=False, width=120))
     man = assemble(lib)
     print("SUMMARY " + json.dumps(summary(lib, bid)))
@@ -558,6 +646,10 @@ def summary(lib: Path, bid: str | None = None) -> dict:
             "rejected_because": {k: {"plants": len(v), "e.g.": v[:5]} for k, v in
                                  sorted(reasons.items(), key=lambda kv: -len(kv[1]))[:12]},
             "farthest_out": [{"plant": p["j"], **p["outside"][0]} for p in worst],
+            **({"form_test": {o: {"same_plant": t["same"] or "none: each form builds a different plant",
+                                  **({"failed": {f: v for f, v in t["forms"].items() if str(v).startswith("failed")}}
+                                     if any(str(v).startswith("failed") for v in t["forms"].values()) else {})}
+                              for o, t in head["form_test"].items()}} if head.get("form_test") else {}),
             "library": {"plants": (man.get("plants") or {}).get("count"),
                         "batches": [f"{b['id']} {b['plant_type']}: {b['kept']} of {b['n']} kept"
                                     + (" (aimed)" if b["aimed"] else "") for b in man.get("batches") or []],
@@ -613,6 +705,9 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
             err.append(f"plant {p['i']} is in the library but fails the compare: "
                        + "; ".join([f"{o['trait']} {o['value']:.3g} outside {o['range']}" for o in r["outside"]] + r["faults"])[:200])
     types = list(_cards().plant_types(card))
+    unknown = sorted(set(link.get("forms") or {}) - set(_cards().form_ids(card)))
+    if unknown:
+        err.append(f"LINK forms: {', '.join(unknown)} not an organ form on the card ({', '.join(_cards().form_ids(card)) or 'none'})")
     grown = {b["plant_type"] for b in man["batches"]}
     for t in types:
         if t not in grown:
@@ -622,6 +717,15 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         if n < MIN_KEPT:
             err.append(f"plant type {t}: {n} kept plants, fewer than {MIN_KEPT} (grow more batches, or fix what "
                        "rejects them)")
+        if _cards().forms_for_type(card, t):
+            last = [heads[b["id"]][0] for b in man["batches"] if b["plant_type"] == t][-1:]
+            if not last or "form_test" not in last[0]:
+                err.append(f"plant type {t}: no form test (the last batch was grown before forms were tested: grow "
+                           "a batch)")
+            else:
+                e, w = form_test_problems(last[0]["form_test"], link, t)
+                err += e
+                warn += w
         for organ, fs in form_cells(card, t, [p for p in plants if p["group"] == t]).items():
             for f, k in fs.items():
                 if k < MIN_FORM_KEPT:

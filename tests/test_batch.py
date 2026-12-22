@@ -337,3 +337,23 @@ def test_a_build_file_without_forms_is_told_to_take_them():
     with pytest.raises(SystemExit, match="takes no forms"):
         bld.plant_record(fd, {}, {"group": "tall", "targets": {}, "card_rows": {}, "forms": {"leaf": "erect"}},
                          0, 1, "tall", 30)
+
+
+def test_same_forms_groups_identical_builds():
+    assert batch.same_forms({"a": "x", "b": "x", "c": "y"}) == [["a", "b"]]
+    assert batch.same_forms({"a": "x", "b": "y"}) == []
+
+
+def test_form_test_problems():
+    test = {"leaf": {"forms": {"erect": "x", "drooping": "x"}, "same": [["drooping", "erect"]]},
+            "inflorescence": {"forms": {"awned": "failed: ValueError: no awn", "awnless": "y"}, "same": []}}
+    err, warn = batch.form_test_problems(test, {}, "tall")
+    assert any("forms drooping, erect build the same plant" in e for e in err)
+    assert any("awned: the build fails" in e for e in err)
+    link = {"forms": {"drooping": {"status": "not_built", "reason": "no leaf bend parameter and no geometry tried"}}}
+    err, warn = batch.form_test_problems(test, link, "tall")
+    assert not any("build the same plant" in e for e in err)
+    assert warn == ["organ form drooping is not built: no leaf bend parameter and no geometry tried"]
+    err, _ = batch.form_test_problems({}, {"forms": {"drooping": {"status": "not_built", "reason": "hard"}}}, "tall")
+    assert any("not_built needs a reason" in e for e in err)
+    assert batch.form_test_problems(None, {}, "tall") == ([], [])
