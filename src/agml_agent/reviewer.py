@@ -42,6 +42,7 @@ import base64
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -135,7 +136,8 @@ COMPARE_FIELD = """,
 VERSUS = ("better", "same", "worse")
 
 EARLIER = """Faults you named in your earlier reviews of this crop that are still open (from your own log). For each, look
-at this plant and say whether it is fixed, still there, or cannot be told from these views:
+at this plant and say whether it is fixed, still there, or cannot be told from these views. A problem you see that
+is one of these is not a new fault: say "still there" for it here and do not name it again under faults.
 {faults}
 
 """
@@ -469,7 +471,8 @@ def _measured(row: dict, units: dict) -> str:
 # ---- the reviewer's own log ----------------------------------------------------------------------------------------
 
 LOG = "logs/reviewer.jsonl"
-EARLIER_MAX = 6           # open faults shown in one prompt (the most recent)
+EARLIER_MAX = 20          # open faults shown in one prompt (the most recent): 22 Dec, with 6 shown the reviewer
+# named 109 faults over 13 reviews and found 2 fixed; the rest slid out of view unchecked and came back as new ones
 STATUSES = ("fixed", "still there", "cannot tell")
 
 
@@ -519,11 +522,37 @@ def last_look(entries: list[dict], crop: str) -> str | None:
     return None
 
 
+def _short(text: str, n: int = 220) -> str:
+    t = " ".join(str(text or "").split())
+    return t if len(t) <= n else t[:n - 3].rstrip() + "..."
+
+
 def earlier_text(faults: list[dict]) -> str:
     if not faults:
         return ""
-    lines = "\n".join(f"- id {f['id']}: {f['part']}: {f['problem']}" for f in faults[-EARLIER_MAX:])
+    lines = "\n".join(f"- id {f['id']}: {f['part']}: {_short(f['problem'])}" for f in faults[-EARLIER_MAX:])
     return EARLIER.format(faults=lines)
+
+
+_FILLER = {"and", "or", "of", "the", "a", "on", "in", "at", "to", "view", "views", "side", "above", "top", "close",
+           "row", "up", "plan"}
+
+
+def part_words(part: str) -> set[str]:
+    """The words that name a fault's part: lower case, without what is in brackets, view names or plural s
+    ("whole-plant habit / leaf arrangement (side view)" -> {whole, plant, habit, leaf, arrangement})."""
+    t = re.sub(r"\(.*?(\)|$)", " ", str(part or "").lower())
+    words = {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+             for w in re.findall(r"[a-z0-9]+", t)}
+    return words - _FILLER
+
+
+def same_part(a: str, b: str) -> bool:
+    """Two fault parts name the same part when at least half their words are shared (Jaccard >= 0.5): the reviewer
+    words parts freely, and an exact match merged almost nothing (22 Dec: "whole plant / leaf arrangement" named as
+    a new fault six times)."""
+    x, y = part_words(a), part_words(b)
+    return bool(x and y) and len(x & y) / len(x | y) >= 0.5
 
 
 def _key(f: dict) -> tuple:
@@ -551,7 +580,7 @@ def log_entry(entries: list[dict], crop: str, kind: str, library: str, rows: lis
     still = sorted(i for i, st in seen.items() if i in shown_ids and "still there" in st)
     still_open = [f for f in open_faults(entries, crop) if f["id"] not in closed]
     known = {_key(f) for f in still_open}
-    by_part = {_part(f): f["id"] for f in still_open if _part(f)}
+    parts = [(f["part"], f["id"]) for f in still_open if _part(f)]      # open faults by part, oldest first
     nxt = 1 + max((f["id"] for e in entries for f in e.get("faults") or []), default=0)
     new, reworded = [], {}
     for r, a in zip(rows, answers):
@@ -561,14 +590,18 @@ def log_entry(entries: list[dict], crop: str, kind: str, library: str, rows: lis
             if not isinstance(f, dict) or not f.get("problem") or _key(f) in known:
                 continue
             known.add(_key(f))
-            if _part(f) in by_part:
-                reworded.setdefault(by_part[_part(f)], f["problem"])
+            same = next((i for p, i in parts if same_part(p, f.get("part", ""))), None)
+            if same is not None:
+                reworded.setdefault(same, f["problem"])
+                if same in shown_ids and same not in closed and same not in still:
+                    still.append(same)              # named again: it is still there
                 continue
             new.append({"id": nxt, "part": f.get("part", ""), "problem": f["problem"], "plant": r.get("label"),
                         "plant_type": r.get("plant_type")})
             if _part(f):
-                by_part[_part(f)] = nxt
+                parts.append((f.get("part", ""), nxt))
             nxt += 1
+    still.sort()
     versus = {v: 0 for v in VERSUS}
     for r, a in zip(rows, answers):
         v = str(((a or {}).get("versus_earlier") or {}).get("verdict", "")).strip().lower()
@@ -595,11 +628,20 @@ def open_faults_text(run: str | Path, crop: str) -> str:
     run = Path(run) if Path(run).is_absolute() else _root() / run
     entries = read_log(run / LOG)
     names = {e.get("crop") for e in entries if str(e.get("crop", "")).lower().startswith(crop.lower())}
+    mine = [e for e in entries if e.get("crop") in names]
     faults = [f for n in names for f in open_faults(entries, n)]
-    if not faults:
-        return ""
-    return "\n".join(f"  open fault {f['id']} (plant {f.get('plant')}, {f.get('plant_type')}): {f['part']}: {f['problem']}"
-                     for f in faults[-EARLIER_MAX:])
+    rounds = [k for k, e in enumerate(mine) if e.get("kind") == "round"]
+    since = rounds[-2] + 1 if len(rounds) >= 2 else 0            # since the round before the latest one
+    named = {f["id"]: f for e in mine for f in e.get("faults") or []}
+    closed = sorted({i for e in mine[since:] for i in e.get("closed") or []})
+    lines = [f"  open fault {f['id']} (plant {f.get('plant')}, {f.get('plant_type')}): {f['part']}: {_short(f['problem'])}"
+             for f in faults[-EARLIER_MAX:]]
+    if len(faults) > EARLIER_MAX:
+        lines.insert(0, f"  ({len(faults)} open; the {EARLIER_MAX} most recent:)")
+    if closed:
+        lines.append("  found fixed since the previous round: " + "; ".join(
+            f"{i} ({named[i]['part']})" if i in named else str(i) for i in closed))
+    return "\n".join(lines)
 
 
 # ---- the round ---------------------------------------------------------------------------------------------------

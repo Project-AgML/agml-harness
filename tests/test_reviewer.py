@@ -529,3 +529,44 @@ def test_card_range_takes_the_types_own_rows_and_leaves_out_form_rows():
     assert reviewer.card_range(card, "t", "short") == (2, 3, "m")
     assert reviewer.card_range(card, "t", "tall") == (1, 9, "m")
     assert reviewer.card_range(card, "u", "tall") is None
+
+
+@pytest.mark.parametrize("a, b, same", [
+    ("whole-plant habit / leaf arrangement", "whole plant / leaf arrangement (above view)", True),
+    ("tiller ears / inflorescences", "inflorescences / tiller ears", True),
+    ("leaf blade", "leaf blades (side, above)", True),
+    ("leaf surface / colour", "leaf blade", False),
+    ("p1", "p2", False),
+    ("", "leaf", False),
+])
+def test_fault_parts_match_by_their_words(a, b, same):
+    assert reviewer.same_part(a, b) is same
+
+
+def test_a_fault_named_again_in_new_words_is_the_open_one_still_there():
+    rows = [{"label": "A", "kind": "library", "plant_type": "t"}]
+    e1 = reviewer.log_entry([], "Wheat", "round", "lib", rows,
+                            [_ans("wrong", [("whole-plant habit / leaf arrangement", "a flat rosette")])], [])
+    shown = reviewer.open_faults([e1], "Wheat")
+    e2 = reviewer.log_entry([e1], "Wheat", "trial", "try", rows,
+                            [_ans("doubtful", [("whole plant / leaf arrangement (above view)", "spokes of a wheel")])],
+                            shown)
+    assert e2["faults"] == [] and e2["reworded"] == {"1": "spokes of a wheel"} and e2["still_there"] == [1]
+
+
+def test_every_open_fault_is_shown_and_the_builder_sees_what_was_fixed(monkeypatch, tmp_path):
+    many = [{"id": k, "part": f"part{k}", "problem": "p " * 200, "plant": "A", "plant_type": "t"} for k in range(1, 26)]
+    text = reviewer.earlier_text(many)
+    assert text.count("- id ") == reviewer.EARLIER_MAX == 20 and "id 6:" in text and "id 5:" not in text
+    assert "..." in text and "do not name it again" in text                    # long problems are cut short
+    run = tmp_path / "run"
+    (run / "logs").mkdir(parents=True)
+    log = [{"crop": "Wheat", "kind": "round", "faults": many[:3], "closed": []},
+           {"crop": "Wheat", "kind": "trial", "faults": many[3:], "closed": [2]},
+           {"crop": "Wheat", "kind": "round", "faults": [], "closed": [3]}]
+    (run / "logs/reviewer.jsonl").write_text("\n".join(json.dumps(e) for e in log))
+    t = reviewer.open_faults_text(run, "Wheat")
+    assert "(23 open; the 20 most recent:)" in t and t.count("open fault ") == 20
+    assert "found fixed since the previous round: 2 (part2); 3 (part3)" in t
+    (run / "logs/reviewer.jsonl").write_text("")
+    assert reviewer.open_faults_text(run, "Wheat") == ""
