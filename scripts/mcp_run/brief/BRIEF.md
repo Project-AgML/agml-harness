@@ -121,6 +121,8 @@ traits:
 relations:                                                        # optional, sourced
   - {kind: ratio, trait: <a>, of: [<b>, <c>], sources: [...]}     # a = b / c, bounded by a's own row
   - {kind: correlation, traits: [<b>, <c>], r: , context: , sources: [...]}   # all pairs from one table
+                    # batches draw plants with these correlations, and library_check tests that the kept plants
+                    # keep them (same sign, at least half the strength); with none, every trait is drawn alone
 build_gaps: {<trait>: why the knowledge base has no value for it}   # only build sizes truly missing
 single_source: {<trait>: why the knowledge base has no second source}   # only build sizes with one source
 same_for_types: {<trait>: why one range holds for every plant type}    # lengths with no row per plant type

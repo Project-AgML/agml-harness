@@ -150,14 +150,20 @@ def draw_forms(card: dict, ptype: str | None, n: int, seed: int, skip=()) -> lis
 
 
 def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: int, margin: float = MARGIN,
-                   aim: dict | None = None, skip_forms=None) -> list[dict]:
+                   aim: dict | None = None, skip_forms=None, correlated: bool = False) -> list[dict]:
     """n plants of one plant type. Each sampled trait by Latin hypercube, uniform over its card row widened by
     `margin` of its width on each side (not below 0 when the row is not). `aim` {trait: [[lo, hi], ...]}: plant j
     aims the j-th aimed trait (in turn) at one of its gaps, a point drawn uniformly in a gap chosen in turn, and the
-    other traits inside their rows. Pure and seeded: a batch's targets are regenerated from its record."""
+    other traits inside their rows. correlated: the hypercube's columns reordered to the card's correlations
+    (core.correlate, as the one-shot library does); batches grown before 22 Dec were drawn without (their record
+    has no design.correlated), and regenerate as they were drawn. Pure and seeded: a batch's targets are
+    regenerated from its record."""
     rng = np.random.default_rng(seed)
     traits = list(sampled)
     u = core.lhs(n, len(traits), rng)
+    corr = core.correlations(card, traits) if correlated else None
+    if corr is not None and n > len(traits) + 1:      # a correlation needs more plants than traits
+        u = core.correlate(u, corr, rng)
     aimed = [t for t in traits if (aim or {}).get(t)]
     forms_of = draw_forms(card, ptype, n, seed, skip_forms or ())
     plants = []
@@ -528,7 +534,7 @@ def cmd_grow(a) -> None:
     design = {"targets": "Latin hypercube, uniform; wide: each card row widened by margin on each side; aimed: "
                          "plant j aims trait j (in turn) at one of its gaps, the others inside their rows",
               "margin": MARGIN, "aim": aim, "sampled": dict(fd.SAMPLED), "age_days": age,
-              "plant_seed": "seed * 1000 + j", "height_knob": fd.HEIGHT_KNOB}
+              "plant_seed": "seed * 1000 + j", "height_knob": fd.HEIGHT_KNOB, "correlated": True}
     rd = renders_dir(lib) / "batches" / bid
     if not a.no_render:
         rd.mkdir(parents=True, exist_ok=True)
@@ -537,7 +543,7 @@ def cmd_grow(a) -> None:
     skip = sorted(not_built(link))
     if skip:
         design["forms_not_built"] = skip
-    targets = sample_targets(card, fd.SAMPLED, a.type, a.n, seed, MARGIN, aim, skip)
+    targets = sample_targets(card, fd.SAMPLED, a.type, a.n, seed, MARGIN, aim, skip, correlated=True)
     for j, p in enumerate(targets):
         try:
             rec, built = bld.plant_record(fd, link, p, j, seed * 1000 + j, a.type, age)
@@ -672,6 +678,51 @@ def summary(lib: Path, bid: str | None = None) -> dict:
 
 # ---- check -------------------------------------------------------------------------------------------------------
 
+CORR_MIN_PLANTS = 10    # kept plants of a type with both traits measured before a correlation is tested
+CORR_MIN_R = 0.3        # card correlations weaker than this are not tested: too few plants to tell them from none
+CORR_KEEP = 0.5         # the kept plants' correlation must keep its sign and at least this share of the card's
+
+
+def _ranks(x: np.ndarray) -> np.ndarray:
+    return np.argsort(np.argsort(x)).astype(float)
+
+
+def correlation_problems(card: dict, plants: list[dict]) -> tuple[list[str], list[str]]:
+    """(errors, warnings): each card correlation between two measured traits, tested on the kept plants of each
+    plant type (rank correlation of what the plants measure, not of their targets). The batches draw targets with
+    the card's correlations, but a build that ignores a target, or rejections that keep one corner of the range,
+    can lose them; nobody looking at one plant at a time would see it. Fails when the sign flips or the strength
+    falls below CORR_KEEP of the card's; weak card correlations (|r| < CORR_MIN_R) and types with fewer than
+    CORR_MIN_PLANTS plants are reported, not tested. A harness rule about libraries and card relations."""
+    err, warn = [], []
+    for rel in card.get("relations") or []:
+        if rel.get("kind") != "correlation" or len(rel.get("traits") or []) != 2 or not isinstance(rel.get("r"), (int, float)):
+            continue
+        a, b = rel["traits"]
+        r_card = float(rel["r"])
+        for t in sorted({p["group"] for p in plants}, key=str):
+            pts = [(p["measured"][a], p["measured"][b]) for p in plants if p["group"] == t
+                   and isinstance((p.get("measured") or {}).get(a), (int, float))
+                   and isinstance((p.get("measured") or {}).get(b), (int, float))]
+            if not pts:
+                continue
+            if abs(r_card) < CORR_MIN_R or len(pts) < CORR_MIN_PLANTS:
+                why = f"|r| {abs(r_card):.2f} < {CORR_MIN_R}" if abs(r_card) < CORR_MIN_R else f"{len(pts)} plants"
+                warn.append(f"correlation {a} ~ {b} (card r {r_card:+.2f}), plant type {t}: not tested ({why})")
+                continue
+            x = np.array(pts, float)
+            if np.ptp(x[:, 0]) <= 1e-9 * max(1.0, abs(x[:, 0]).max()) or np.ptp(x[:, 1]) <= 1e-9 * max(1.0, abs(x[:, 1]).max()):
+                err.append(f"correlation {a} ~ {b} (card r {r_card:+.2f}), plant type {t}: one of the two does not "
+                           f"vary over the kept plants")
+                continue
+            r = float(np.corrcoef(_ranks(x[:, 0]), _ranks(x[:, 1]))[0, 1])
+            if r * r_card <= 0 or abs(r) < CORR_KEEP * abs(r_card):
+                err.append(f"correlation {a} ~ {b}, plant type {t}: the {len(pts)} kept plants have r {r:+.2f}, the "
+                           f"card {r_card:+.2f} (needs the same sign and at least {CORR_KEEP:.0%} of its strength): "
+                           f"build each plant to both targets, or find what rejects the plants that carry the relation")
+    return err, warn
+
+
 def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
     """check.py for a batch library: input and file hashes, every batch's targets regenerate from its record, every
     kept plant inside its ranges and without faults, MIN_KEPT kept plants of each plant type, the card's rows
@@ -703,7 +754,8 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
     for b in man["batches"]:
         h, ps = heads[b["id"]]
         again = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"],
-                               h["design"]["margin"], h["design"]["aim"], h["design"].get("forms_not_built"))
+                               h["design"]["margin"], h["design"]["aim"], h["design"].get("forms_not_built"),
+                               h["design"].get("correlated", False))
         bad = [p["j"] for p, q in zip(ps, again)
                if any(abs(p["targets"][t] - q["targets"][t]) > 1e-12 for t in q["targets"])
                or p.get("forms") != q.get("forms")]
@@ -752,6 +804,8 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
     warn += a_warn
     e, w = check.build_size_errors(card, plants, check.link_status(link, None))
     err += e; warn += w
+    e, w = correlation_problems(card, plants)
+    err += e; warn += w
     if man.get("superseded"):
         warn.append(f"batches {', '.join(b['id'] for b in man['superseded'])} were grown from earlier inputs and are "
                     "not in the library")
@@ -769,7 +823,8 @@ def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict,
         p = plants[i]
         h, ps = heads[p["batch"]]
         q = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"], h["design"]["margin"],
-                           h["design"]["aim"], h["design"].get("forms_not_built"))[p["batch_plant"]]
+                           h["design"]["aim"], h["design"].get("forms_not_built"),
+                           h["design"].get("correlated", False))[p["batch_plant"]]
         rec, built = bld.plant_record(fd, link, q, p["batch_plant"], p["seed"], h["plant_type"], h["design"]["age_days"])
         stored = {k: v for k, v in ps[p["batch_plant"]].items() if k in rec and k != "i"}
         d = bld.differences(stored, {k: v for k, v in rec.items() if k in stored})

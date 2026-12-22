@@ -274,7 +274,7 @@ $(cat "$RUN/traces/check_${n}_${slug}_types.txt")
 Fix memory/cards/$slug/plant_types.yaml (plant_types_check) and stop." "$FIX_TURNS"
     check_types types_after_fix
   fi
-  run_session read "This session: $crop, step 1 only, the reader agent's (the card; terms the vocabulary lacks go in its new_terms). Stop when the card validates.
+  run_session read "This session: $crop, step 1 only, the reader agent's (the card; terms the vocabulary lacks go in its new_terms). Look for correlations among the build sizes too (a paper's correlation table: plant height with the lengths along the stem, leaf size, counts) and give them as relations with their sources; if the knowledge base has none, say so in notes. Stop when the card validates.
 $(plant_types)" "$MAX_TURNS"
   if ! check_card read; then
     run_session read_fix "This session: fix only. The run's independent check of the card found:

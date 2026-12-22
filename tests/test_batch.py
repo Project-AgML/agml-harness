@@ -369,3 +369,52 @@ def test_not_built_forms_are_never_drawn_and_not_counted():
     plants = [{"group": "semi_dwarf", "forms": p["forms"], "measured": {"plant_height": 0.7}} for p in ps]
     assert batch.coverage(FCARD, link, plants)["semi_dwarf"]["forms"]["inflorescence"] == {"awned": 8}
     assert batch.type_forms(FCARD, "semi_dwarf", ["awnless", "erect"]) == {"inflorescence": ["awned"], "leaf": ["drooping"]}
+
+
+CORR_CARD = dict(CARD, relations=[{"kind": "correlation", "traits": ["plant_height", "leaflet_length"], "r": 0.8,
+                                   "sources": SRC}])
+
+
+def _rank_r(ps):
+    x = np.array([[p["targets"]["plant_height"], p["targets"]["leaflet_length"]] for p in ps])
+    rk = lambda v: np.argsort(np.argsort(v))
+    return float(np.corrcoef(rk(x[:, 0]), rk(x[:, 1]))[0, 1])
+
+
+def test_new_batches_draw_with_the_cards_correlations_old_ones_regenerate_as_drawn():
+    old = batch.sample_targets(CORR_CARD, SAMPLED, "determinate", 60, seed=3)
+    assert old == batch.sample_targets(CARD, SAMPLED, "determinate", 60, seed=3)   # without the flag: as before
+    assert abs(_rank_r(old)) < 0.4
+    new = batch.sample_targets(CORR_CARD, SAMPLED, "determinate", 60, seed=3, correlated=True)
+    assert _rank_r(new) > 0.6
+    assert new == batch.sample_targets(CORR_CARD, SAMPLED, "determinate", 60, seed=3, correlated=True)   # seeded
+    for t in ("plant_height", "leaflet_length"):          # every value still drawn: only the pairing changes
+        assert sorted(p["targets"][t] for p in new) == sorted(p["targets"][t] for p in old)
+    assert batch.sample_targets(CARD, SAMPLED, "determinate", 60, seed=3, correlated=True) == old   # no relation
+
+
+def _plants(pairs, group="tall"):
+    return [{"group": group, "measured": {"plant_height": h, "peduncle_length": p}} for h, p in pairs]
+
+
+REL = {"relations": [{"kind": "correlation", "traits": ["plant_height", "peduncle_length"], "r": 0.79}]}
+
+
+def test_the_library_must_keep_the_cards_correlations():
+    rng = np.random.default_rng(1)
+    h = rng.uniform(0.6, 1.0, 30)
+    kept = _plants(zip(h, 0.4 * h + rng.normal(0, 0.02, 30)))
+    assert batch.correlation_problems(REL, kept) == ([], [])
+    lost = _plants(zip(h, rng.uniform(0.2, 0.5, 30)))
+    e, _ = batch.correlation_problems(REL, lost)
+    assert len(e) == 1 and "the 30 kept plants have r" in e[0] and "card +0.79" in e[0]
+    flipped = _plants(zip(h, 1.0 - 0.4 * h))
+    assert batch.correlation_problems(REL, flipped)[0]
+    few = _plants(zip(h[:5], 0.4 * h[:5]))
+    assert batch.correlation_problems(REL, few) == ([], ["correlation plant_height ~ peduncle_length (card r +0.79), "
+                                                         "plant type tall: not tested (5 plants)"])
+    weak = {"relations": [dict(REL["relations"][0], r=-0.16)]}
+    e, w = batch.correlation_problems(weak, lost)
+    assert e == [] and "not tested (|r| 0.16 < 0.3)" in w[0]
+    flat = _plants([(x, 0.3) for x in h])
+    assert "does not vary" in batch.correlation_problems(REL, flat)[0][0]

@@ -254,7 +254,8 @@ def test_build_sizes_of_the_growth_form():
         return {"trait": t, "min": 1, "max": 2, "unit": "m",
                 "sources": [{"ref": r, "quote": "q", "accessed": "2026-12-14"} for r in refs]}
     need = cards.BUILD_TRAITS["giant_herb"]
-    card = {"identity": {"form": "giant_herb"}, "traits": [row(t, ["a", "b"]) for t in need[1:]]}
+    card = {"identity": {"form": "giant_herb"}, "traits": [row(t, ["a", "b"]) for t in need[1:]],
+            "notes": "no correlation table in the knowledge base"}
     err, warn = cards.build_problems(card)
     assert err == [f"build size {need[0]} missing: a plant of form giant_herb is built from it; give its range "
                    f"with sources, or say in build_gaps why the knowledge base has none"] and warn == []
@@ -438,3 +439,14 @@ def test_outlier_check_reads_quotes_in_other_units():
     e, _ = cards.outlier_max_problems({"traits": [row]})
     assert len(e) == 1 and "at most 1.1" in e[0]
     assert "a mapping" in cards.outlier_max_problems({"wide_ranges": {"x": "no"}, "traits": []})[0][0]
+
+
+def test_a_card_without_correlations_gets_a_warning():
+    two = [{"trait": "plant_height", "min": 1, "max": 2}, {"trait": "leaf_length", "min": 1, "max": 2}]
+    assert not any(w.startswith("no correlations") for w in cards.build_problems({"traits": two[:1]})[1])
+    card = {"traits": two, "relations": []}
+    assert any(w.startswith("no correlations") for w in cards.build_problems(card)[1])
+    card["notes"] = "The knowledge base has no correlation table for these traits."
+    assert not any(w.startswith("no correlations") for w in cards.build_problems(card)[1])
+    card = {"traits": two, "relations": [{"kind": "correlation", "traits": ["a", "b"], "r": 0.5}]}
+    assert not any(w.startswith("no correlations") for w in cards.build_problems(card)[1])

@@ -368,6 +368,13 @@ def build_problems(card: dict, vocab: Vocab | None = None) -> tuple[list[str], l
     single_source entry {trait: why the KB has no second source}, which is then a warning."""
     errs, warns = outlier_max_problems(card)
     errs = type_split_problems(card) + errs
+    if len({r.get("trait") for r in card.get("traits") or [] if isinstance(r, dict)}) >= 2 \
+            and not any(isinstance(r, dict) and r.get("kind") == "correlation" for r in card.get("relations") or []) \
+            and "correlation" not in str(card.get("notes") or "").lower():
+        warns.append("no correlations: the library draws every trait independently, so a short plant can get the "
+                     "longest peduncle or leaves; look for correlation tables among the build sizes (breeding and "
+                     "panel papers often give one) and add them as relations, or say in notes that the knowledge base "
+                     "has none")
     gaps = card.get("build_gaps") or {}
     single = card.get("single_source") or {}
     for key, val in (("build_gaps", gaps), ("single_source", single)):
