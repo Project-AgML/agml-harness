@@ -1007,7 +1007,8 @@ def cmd_review_set(a) -> None:
         except Exception as ex:
             print(f"{label}: no main-shoot view ({ex})", flush=True)
         row = {"label": label, "kind": e["kind"], "expect": e["expect"], "plant": p["i"], "plant_type": p["group"],
-               "measured": rec["measured"], "outside": res["outside"], "faults": res["faults"]}
+               "forms": p.get("forms") or {}, "measured": rec["measured"], "outside": res["outside"],
+               "faults": res["faults"]}
         if e.get("pushed"):
             row["pushed"] = e["pushed"]
             row["valid"] = any(o["trait"] == e["pushed"] for o in res["outside"])   # the push reached the plant

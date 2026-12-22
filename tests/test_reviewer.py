@@ -355,7 +355,7 @@ def test_colour_and_surface_are_judged_not_excused():
     """19 Dec calibration: told to ignore missing texture, the reviewer ranked the 17 Dec whole-plant Python wheat
     (flat colours, no texture) above Helios's textured wheat. Colour and surface are now part of what it judges."""
     ctx = reviewer._context(CARD)
-    p = reviewer.PLANT.format(label="A", measured="", earlier="", compare="", compare_field="", anchor="", anchor_field="",
+    p = reviewer.PLANT.format(label="A", measured="", forms="", earlier="", compare="", compare_field="", anchor="", anchor_field="",
                               faults_max=3, **ctx)
     for text in (p, reviewer.BLIND, reviewer.MISSING.format(**ctx)):
         assert "untextured" not in text and "do not mark down missing texture" not in text
@@ -419,6 +419,7 @@ def test_review_round_with_organ_forms(monkeypatch, tmp_path, tell_apart):
     card["identity"]["groups"] = fcard["identity"]["groups"]
     card["identity"].pop("plant_types", None)
     monkeypatch.setattr(reviewer, "_card", lambda lib: card)
+    monkeypatch.setattr(reviewer, "organ_shots", lambda lib, organ, ids: {})   # no Helios in tests
     task = reviewer.form_tasks(lib, card, seed=1)[0]
     truth = {p["label"]: p["form"] for p in task["plants"]}
     expected = {"A": "possible", "B": "possible", "C": "unusual", "D": "possible", "M": "possible", "P": "wrong", "Q": "doubtful"}
@@ -446,3 +447,85 @@ def test_form_tasks_leave_out_not_built_forms(tmp_path):
     (lib / "manifest.yaml").write_text(yaml.safe_dump({"batches": [{"id": "b01"}]}))
     assert reviewer.not_built_forms(lib) == {"drooping"}
     assert reviewer.form_tasks(lib, card, seed=1) == []          # one form left: nothing to tell apart
+
+
+def test_each_plant_is_judged_with_its_own_forms():
+    card = {**CARD, "identity": {**CARD["identity"], "organ_forms": {"flag_leaf": {
+        "droopy": {"description": "the blade bends away and hangs"}, "erect": {"description": "upright"}}}}}
+    ctx = reviewer._context(card)
+    t = reviewer.forms_text({"forms": {"flag_leaf": "droopy"}}, ctx)
+    assert "flag leaf droopy (the blade bends away and hangs)" in t and "not a fault in itself" in t
+    assert reviewer.forms_text({"forms": {}}, ctx) == "" and reviewer.forms_text({}, ctx) == ""
+    p = reviewer.PLANT.format(label="A", measured="", forms=t, earlier="", compare="", compare_field="", anchor="",
+                              anchor_field="", faults_max=3, **ctx)
+    assert t in p and '"trait": "<a measurement above, or none>"' in p
+
+
+def test_the_form_test_shows_the_forms_organ_close_up(tmp_path, monkeypatch):
+    lib, card = _forms_lib(tmp_path)
+    t = reviewer.form_tasks(lib, card, seed=1)[0]
+    ctx = {"common": "wheat", "name": "Triticum aestivum"}
+    ids = [p["plant"] for p in t["plants"]]
+    assert "close-ups of each plant's leaf below" in reviewer.form_prompt(card, ctx, t, {i: "x" for i in ids})
+    assert "where it was found, else of its main organ" in reviewer.form_prompt(card, ctx, t, {ids[0]: "x"})
+    assert "close-ups of each plant's main organ below" in reviewer.form_prompt(card, ctx, t, {})
+    shot = tmp_path / "organ.png"
+    Image.new("RGB", (50, 50), (200, 0, 0)).save(shot)
+    from agml_agent import helios_tools as ht
+    monkeypatch.setattr(ht, "render_path", lambda lib, i, close=False: None)
+    sheet = reviewer.forms_sheet(lib, t, {ids[0]: shot})
+    assert sheet.getpixel((150, 20 + 420 + 25)) == (200, 0, 0)           # the organ close-up, under plant 1
+    assert sheet.getpixel((450, 20 + 420 + 25)) != (200, 0, 0)          # plant 2: none found, the main organ's
+
+
+def _dis_rows():
+    rows = [{"label": chr(65 + k), "kind": "library", "plant_type": "tall", "measured": {"tillers_per_plant": v}}
+            for k, v in enumerate([30, 24, 33, 10, 12, 11])]
+    rows.append({"label": "P", "kind": "test_pushed", "plant_type": "tall", "measured": {"tillers_per_plant": 40}})
+    return rows
+
+
+def _fault(trait="tillers_per_plant", d="too much"):
+    return {"overall": "doubtful", "faults": [{"part": "tillers", "problem": "far too many stems, a crowded bouquet",
+                                                "trait": trait, "direction": d}]}
+
+
+DIS_CARD = {"traits": [{"trait": "tillers_per_plant", "min": 8, "max": 35, "unit": "count"}]}
+
+
+def test_faults_on_plants_inside_the_card_range_are_a_card_disagreement():
+    rows = _dis_rows()
+    ans = [_fault(), _fault(), _fault(), ans_ok := {"overall": "possible", "faults": []}, ans_ok, ans_ok, _fault()]
+    d = reviewer.card_disagreements(DIS_CARD, rows, ans)
+    assert len(d) == 1
+    x = d[0]
+    assert x["trait"] == "tillers_per_plant" and x["direction"] == "too much" and x["plant_type"] == "tall"
+    assert x["plants"] == ["A", "B", "C"] and x["of"] == 6 and x["values"] == [24, 30, 33]
+    assert x["others"] == [10, 11, 12] and x["range"] == [8, 35]                     # the pushed test is left out
+    txt = reviewer.disagreement_text(x)
+    assert "3 of the 6 tall plants" in txt and "8-35" in txt and "10, 11, 12" in txt and "crowded bouquet" in txt
+
+
+@pytest.mark.parametrize("change", ["outside", "too_few", "no_trait", "no_direction"])
+def test_no_card_disagreement_without_all_its_conditions(change):
+    rows, ok = _dis_rows(), {"overall": "possible", "faults": []}
+    ans = [_fault(), _fault(), _fault(), ok, ok, ok, ok]
+    card = DIS_CARD
+    if change == "outside":          # one faulted plant outside the range: the builder's fault, the check finds it
+        card = {"traits": [{"trait": "tillers_per_plant", "min": 8, "max": 32, "unit": "count"}]}
+    elif change == "too_few":
+        ans = [_fault(), ok, ok, ok, ok, ok, ok]
+    elif change == "no_trait":
+        ans = [_fault("none"), _fault("none"), _fault("none"), ok, ok, ok, ok]
+    else:
+        ans = [_fault(d="none")] * 3 + [ok] * 4
+    assert reviewer.card_disagreements(card, rows, ans) == []
+
+
+def test_card_range_takes_the_types_own_rows_and_leaves_out_form_rows():
+    card = {"traits": [{"trait": "t", "min": 1, "max": 9, "unit": "m"},
+                       {"trait": "t", "min": 2, "max": 3, "unit": "m", "plant_type": "short"},
+                       {"trait": "t", "min": 0, "max": 99, "unit": "m", "organ_form": "awned"}]}
+    assert reviewer.card_range(card, "t", "short") == (2, 3, "m")
+    assert reviewer.card_range(card, "t", "tall") == (1, 9, "m")
+    assert reviewer.card_range(card, "u", "tall") is None

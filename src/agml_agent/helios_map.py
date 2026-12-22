@@ -17,6 +17,11 @@ of what the builder believed Helios can do, tied to the Helios source of the run
     parameters:                     # Helios parameters a build can set for this crop
       - {name: internode_length_max, shoot: mainstem, default: 0.15, sets: "length of each internode",
          source: "plugins/plantarchitecture/src/PlantLibrary.cpp:1400"}
+    build_parameters:               # every build parameter of the model (helios_build_parameters): per-plant values
+      tiller_count: {sets: "tillers per plant", source: "plugins/plantarchitecture/src/PlantLibrary.cpp:6705"}
+    organ_forms:                    # every organ form on the card: how a build can show it
+      flag_leaf.droopy: {by: helios_parameter, parameter: leaf_pitch, how: "blade pitch raised toward horizontal"}
+      spike_inflorescence.awnless: {by: not_built, how: "the ear mesh always draws awn-like glume tips"}
     traits:                         # every trait on the card
       plant_height: {status: parameter, parameter: internode_length_max, how: "...", source: "file:line"}
       flag_leaf_angle: {status: fixed, value: "33 deg", source: "file:line"}
@@ -24,6 +29,12 @@ of what the builder believed Helios can do, tied to the Helios source of the run
 
 A source is "<path relative to the Helios source>:<line>" or ":<first>-<last>". A parameter's name (its last dotted
 part) must appear within NEAR lines of the line its source cites.
+
+Build parameters (added 22 Dec) are how Helios varies one organ between plants (the PI's grape clusters come from
+grapevine's berry_diameter and cluster_berry_count); the map lists every one the model accepts, so a crop whose
+model has organ parameters is built with them. organ_forms says, for each form on the card, what will show it:
+by helios_parameter or build_parameter (named, and in the map), colour, own_geometry (a small addition to a Helios
+organ) or not_built.
 """
 from __future__ import annotations
 
@@ -37,7 +48,8 @@ import yaml
 ORGAN_STATUS = ("drawn", "not_drawn")
 TRAIT_STATUS = ("parameter", "fixed", "not_in_helios")
 NEAR = 40
-KEYS = {"crop", "card", "helios_model", "summary", "organs", "parameters", "traits"}
+KEYS = {"crop", "card", "helios_model", "summary", "organs", "parameters", "build_parameters", "organ_forms", "traits"}
+FORM_BY = ("helios_parameter", "build_parameter", "colour", "own_geometry", "not_built")
 SRC = re.compile(r"^(?P<path>[^:]+):(?P<a>\d+)(?:-(?P<b>\d+))?$")
 
 
@@ -85,13 +97,19 @@ def card_traits(card: dict) -> list[str]:
     return out
 
 
-def problems(m: dict, card: dict, src_root: Path | None) -> tuple[list[str], list[str]]:
+def card_forms(card: dict) -> list[str]:
+    """The card's organ forms as "organ.form"."""
+    of = (card.get("identity") or {}).get("organ_forms") or {}
+    return [f"{o}.{f}" for o, fs in of.items() if isinstance(fs, dict) for f in fs]
+
+
+def problems(m: dict, card: dict, src_root: Path | None, build_names: list[str] | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings) of a Helios map against its card and the Helios source (src_root None: sources are only
-    checked for their form)."""
+    checked for their form). build_names: the build parameters the model accepts (None: not known, not compared)."""
     err, warn = [], []
     if not isinstance(m, dict):
         return ["the map is not a YAML mapping"], []
-    for k in sorted(KEYS - {"summary", "parameters"} - set(m)):
+    for k in sorted(KEYS - {"summary", "parameters", "build_parameters", "organ_forms"} - set(m)):
         err.append(f"missing {k}")
     for k in sorted(set(m) - KEYS):
         warn.append(f"unknown key {k} (ignored)")
@@ -118,6 +136,47 @@ def problems(m: dict, card: dict, src_root: Path | None) -> tuple[list[str], lis
         if not p.get("sets"):
             err.append(f"parameters {p['name']}: say what it sets (sets)")
         src(f"parameters {p['name']}", p.get("source"), str(p["name"]).split(".")[-1])
+    bp = m.get("build_parameters") or {}
+    if not isinstance(bp, dict):
+        err.append("build_parameters: a mapping name -> {sets, source}")
+        bp = {}
+    if build_names is not None and not none:
+        for n in build_names:
+            if n not in bp:
+                err.append(f"build_parameters: {n} ({m.get('helios_model')} accepts it: helios_build_parameters) is "
+                           f"missing; say what it sets")
+        for n in sorted(set(bp) - set(build_names)):
+            err.append(f"build_parameters {n}: not a build parameter of {m.get('helios_model')} "
+                       f"(it accepts: {', '.join(build_names) or 'none'})")
+    for n, e in bp.items():
+        if not isinstance(e, dict) or not e.get("sets"):
+            err.append(f"build_parameters {n}: say what it sets (sets)")
+        elif e.get("source"):
+            src(f"build_parameters {n}", e.get("source"), str(n))
+    forms = m.get("organ_forms") or {}
+    if not isinstance(forms, dict):
+        err.append("organ_forms: a mapping organ.form -> {by, how}")
+        forms = {}
+    for f in card_forms(card):
+        e = forms.get(f)
+        if not isinstance(e, dict):
+            err.append(f"organ_forms: {f} (on the card) is missing: say what will show it")
+            continue
+        if e.get("by") not in FORM_BY:
+            err.append(f"organ_forms {f}: by is one of {', '.join(FORM_BY)}, not {e.get('by')!r}")
+        if not e.get("how"):
+            err.append(f"organ_forms {f}: say how (how)")
+        if e.get("by") in ("helios_parameter", "build_parameter"):
+            pool = params if e["by"] == "helios_parameter" else bp
+            names = e.get("parameter")
+            names = names if isinstance(names, list) else [names] if names else []
+            if not names:
+                err.append(f"organ_forms {f}: name the parameter (parameter)")
+            for n in names:
+                if n not in pool:
+                    err.append(f"organ_forms {f}: {n} is not in {'parameters' if e['by'] == 'helios_parameter' else 'build_parameters'}")
+    for f in sorted(set(forms) - set(card_forms(card))):
+        warn.append(f"organ_forms {f}: not on the card")
     organs = m.get("organs") or {}
     if not isinstance(organs, dict):
         err.append("organs: a mapping organ -> {helios, how, source}")
@@ -171,7 +230,7 @@ def problems(m: dict, card: dict, src_root: Path | None) -> tuple[list[str], lis
     return err, warn
 
 
-def check(path: Path, run: Path, src_root: Path | None) -> dict:
+def check(path: Path, run: Path, src_root: Path | None, build_names=None) -> dict:
     """The check of a map file: ok, errors, warnings, and counts for the trace."""
     if not path.is_file():
         return {"ok": False, "errors": [f"no map at {path.relative_to(run) if path.is_relative_to(run) else path}"],
@@ -186,12 +245,14 @@ def check(path: Path, run: Path, src_root: Path | None) -> dict:
         return {"ok": False, "errors": [f"card {card_rel!r}: no such file in the run (card: the path of the crop's card)"],
                 "warnings": []}
     card = yaml.safe_load(cp.read_text()) or {}
-    err, warn = problems(m, card, src_root)
+    if callable(build_names):          # asked of Helios only once the map names its model
+        build_names = build_names(str((m or {}).get("helios_model") or ""))
+    err, warn = problems(m, card, src_root, build_names)
     st = {s: sum(1 for e in (m.get("traits") or {}).values() if isinstance(e, dict) and e.get("status") == s)
           for s in TRAIT_STATUS}
     return {"ok": not err, "errors": err, "warnings": warn, "traits": st,
             "organs_drawn": sum(1 for e in (m.get("organs") or {}).values() if isinstance(e, dict) and e.get("helios") == "drawn"),
-            "parameters": len(m.get("parameters") or [])}
+            "parameters": len(m.get("parameters") or []), "build_parameters": len(m.get("build_parameters") or {})}
 
 
 def text(r: dict) -> str:
@@ -203,12 +264,12 @@ def text(r: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from agml_agent.helios_tools import helios_src
+    from agml_agent.helios_tools import build_parameter_names, helios_src
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("run", type=Path)
     p.add_argument("crop")
     a = p.parse_args(argv)
-    r = check(map_path(a.run, a.crop), a.run, helios_src())
+    r = check(map_path(a.run, a.crop), a.run, helios_src(), build_parameter_names)
     print(text(r))
     return 0 if r["ok"] else 1
 

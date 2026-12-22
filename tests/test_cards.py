@@ -396,3 +396,45 @@ def test_organ_form_named_without_forms():
     c = copy.deepcopy(CARD)
     c["traits"][0]["organ_form"] = "awned"
     assert any("identity.organ_forms gives none" in e for e in errs(c))
+
+
+def _tiller_row(top_quote, top_ref="https://en.wikipedia.org/wiki/Wheat", mx=35):
+    return {"trait": "tillers_per_plant", "min": 8, "max": mx, "unit": "count", "sources": [
+        {"ref": "doi:10.1/a", "quote": "NARC-2009 had the most tillers (13.2), while NR-514 had the fewest (8.2)."},
+        {"ref": "doi:10.1/a", "quote": "Pakistan-2013 × NR-499 produced the most tillers (16.1)."},
+        {"ref": top_ref, "quote": top_quote}]}
+
+
+def test_quote_numbers_leave_out_years_codes_sample_sizes_and_spreads():
+    q = "In 2024 (n = 131) Rht-D1b lines NR-514 were 71.36 ± 10.38 cm tall, up to 90 cm."
+    assert cards.quote_numbers(q) == [71.36, 90.0]
+
+
+def test_a_max_from_an_up_to_sentence_far_above_the_other_sources_is_an_error():
+    card = {"traits": [_tiller_row("winter crops may have up to 35 tillers (shoots) per plant")]}
+    e, w = cards.outlier_max_problems(card)
+    assert len(e) == 1 and "tillers_per_plant: max 35" in e[0] and "up-to statement" in e[0] and "16.1" in e[0]
+    assert cards.build_problems(card)[0][0] == e[0]                     # part of the --build check
+    card["wide_ranges"] = {"tillers_per_plant": "the panel of 30 accessions measured 9-35 shoots per plant"}
+    e, w = cards.outlier_max_problems(card)
+    assert e == [] and len(w) == 1 and "kept" in w[0]                   # with a reason: a warning
+    assert "wide_ranges" in cards.SECTIONS
+
+
+@pytest.mark.parametrize("row", [
+    _tiller_row("up to 18 tillers per plant", mx=18),                    # within 2x of 16.1
+    _tiller_row("FLANG | 55.7 | 8 | 35 | Feekes 10.5", top_ref="doi:10.1/a"),   # one paper: no other source
+    {"trait": "tillers_per_plant", "min": 8, "max": 35, "unit": "count", "sources": [   # other quote: only a figure no.
+        {"ref": "doi:10.1/b", "quote": "Tillers were counted (Fig. 1)."}, {"ref": "doi:10.1/c", "quote": "8 to 35 tillers"}]},
+])
+def test_no_outlier_error_without_a_far_off_max(row):
+    assert cards.outlier_max_problems({"traits": [row]}) == ([], [])
+
+
+def test_outlier_check_reads_quotes_in_other_units():
+    row = {"trait": "plant_height", "min": 0.6, "max": 2.7, "unit": "m", "sources": [
+        {"ref": "doi:10.1/a", "quote": "plants were 60 to 110 cm tall"},
+        {"ref": "doi:10.1/b", "quote": "landraces can reach 270 cm"}]}
+    e, _ = cards.outlier_max_problems({"traits": [row]})
+    assert len(e) == 1 and "at most 1.1" in e[0]
+    assert "a mapping" in cards.outlier_max_problems({"wide_ranges": {"x": "no"}, "traits": []})[0][0]

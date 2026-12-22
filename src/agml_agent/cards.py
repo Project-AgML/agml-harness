@@ -20,7 +20,7 @@ import yaml
 
 ROOT = Path("cards")
 SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "traits", "relations", "conditions",
-            "build_gaps", "single_source", "same_for_types", "notes"}
+            "build_gaps", "single_source", "same_for_types", "wide_ranges", "notes"}
 
 # The sizes and counts a plant of each growth form is built from (a harness rule, not botany): a card for a library
 # must give each one as a trait, or say in build_gaps why the knowledge base has no value for it. Without them the
@@ -300,12 +300,74 @@ def _range(v: dict, where: str) -> list[str]:
     return [] if order == sorted(order) else [f"{where}: needs min <= typical <= max, got {nums}"]
 
 
+OUTLIER = 2.0      # a row's max more than this many times every value its other sources give
+SCALES = (1.0, 0.01, 0.001, 100.0, 1000.0)   # a quote in cm or mm for a row in m, or the other way round
+_NUM = re.compile(r"(?<![\w.\-±])(\d+(?:\.\d+)?)")
+_UP_TO = re.compile(r"\b(up to|as many as|as high as|as much as|can reach|reaching|maximum|max\.?|record)\b", re.I)
+
+
+def quote_numbers(quote: str) -> list[float]:
+    """The numbers a quote gives as values: not years (1900-2100), sample sizes (n = 62), cultivar or line codes
+    (NR-514, Rht-D1b) or the spread after a ±."""
+    out = []
+    for m in _NUM.finditer(str(quote or "")):
+        before = quote[max(0, m.start() - 4):m.start()].replace(" ", "").lower()
+        v = float(m.group(1))
+        if before.endswith(("n=", "±")) or (v.is_integer() and 1900 <= v <= 2100):
+            continue
+        out.append(v)
+    return out
+
+
+def outlier_max_problems(card: dict) -> tuple[list[str], list[str]]:
+    """(errors, warnings): a trait row whose max comes from one source (its quote gives that number) and is more than
+    OUTLIER times every value its other sources give. An extreme from another context ("winter crops may have up to
+    35 tillers", a record plant) is not the range of the plants the row describes, and the library draws plants from
+    the whole range: 22 Dec, a wheat card took 8-35 tillers from such a sentence while its measured sources gave
+    8-16, and the crowded plants failed every review. The max stays only with a reason in wide_ranges (a warning).
+    A harness rule about ranges and their sources, not about any crop."""
+    wide = card.get("wide_ranges") or {}
+    if not isinstance(wide, dict) or any(not isinstance(v, str) or len(v.split()) < 3 for v in wide.values()):
+        return ["wide_ranges: a mapping {trait: why the range's max holds for the plants the row describes (a "
+                "sentence)}"], []
+    errs, warns = [], []
+    for r in card.get("traits") or []:
+        if not isinstance(r, dict) or not isinstance(r.get("max"), (int, float)) or r["max"] <= 0:
+            continue
+        srcs = [s for s in r.get("sources") or [] if isinstance(s, dict)]
+        nums = [quote_numbers(s.get("quote", "")) for s in srcs]
+        low = r["min"] / 2 if isinstance(r.get("min"), (int, float)) and r["min"] > 0 else 0
+        for sc in SCALES:     # values on the row's own scale only: a figure number or a ratio in a quote is not one
+            top = [k for k, ns in enumerate(nums) if any(abs(v * sc - r["max"]) <= 0.01 * r["max"] for v in ns)]
+            refs = {srcs[k].get("ref") for k in top}          # other sources: other papers, not the max's own
+            rest = [v * sc for k, ns in enumerate(nums) if srcs[k].get("ref") not in refs for v in ns if v * sc >= low]
+            if top and rest:
+                break
+        else:
+            continue
+        if r["max"] <= OUTLIER * max(rest):
+            continue
+        t, k = r.get("trait"), _row_type(r)
+        up_to = any(_UP_TO.search(srcs[j].get("quote", "")) for j in top)
+        what = (f"{t}{f' ({k})' if k else ''}: max {r['max']} comes from {srcs[top[0]].get('ref')}"
+                f"{' (an up-to statement)' if up_to else ''}, more than {OUTLIER:g} times every value the row's other "
+                f"sources give (at most {max(rest):.4g})")
+        if t in wide:
+            warns.append(f"{what}: kept, {wide[t]}")
+        else:
+            errs.append(f"{what}. An extreme from another context or an up-to sentence is not the range of the plants "
+                        f"the row describes, and plants are drawn from the whole range: put it in the row's context "
+                        f"or notes and take the max from the measured sources, or say in wide_ranges why it holds")
+    return errs, warns
+
+
 def build_problems(card: dict, vocab: Vocab | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for the build sizes of the card's growth form (BUILD_TRAITS): each must be a trait row or
     a build_gaps entry {trait: why the KB has no value}. A build size needs two sources (one trial or one cultivar
     can be far off: an agent's banana took 3-4.7 leaves from a stressed trial and had a third of the crown), or a
     single_source entry {trait: why the KB has no second source}, which is then a warning."""
-    errs, warns = type_split_problems(card), []
+    errs, warns = outlier_max_problems(card)
+    errs = type_split_problems(card) + errs
     gaps = card.get("build_gaps") or {}
     single = card.get("single_source") or {}
     for key, val in (("build_gaps", gaps), ("single_source", single)):

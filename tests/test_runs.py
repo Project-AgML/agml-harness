@@ -283,6 +283,33 @@ def test_the_builder_asks_about_the_card_and_the_reader_answers(tmp_path, monkey
     assert runs.questions_text(run, open_only=True) == ""
 
 
+def test_review_disagreements_become_questions_for_the_reader(tmp_path, monkeypatch):
+    run = tmp_path / "runs" / "r"
+    run.mkdir(parents=True)
+    x = {"trait": "tillers_per_plant", "plant_type": "tall", "direction": "too much", "plants": ["A", "B", "C"],
+         "of": 6, "values": [24, 30, 33], "others": [10, 11, 12], "range": [8, 35], "unit": "count",
+         "words": ["far too many stems"]}
+    review = {"card_disagreements": [x]}
+    assert runs.review_questions(run, review) == [1]
+    q = runs.card_questions(run, open_only=True)[0]
+    assert q["from"] == "reviewer" and q["about"] == "tillers_per_plant (tall)" and "8-35" in q["problem"]
+    assert "from the review" in runs.questions_text(run, open_only=True)
+    assert runs.review_questions(run, review) == []                 # already asked, same range: not again
+    monkeypatch.setenv("AGML_ROLE", "reader")
+    assert runs.card_answer(1, "The 35 was an up-to sentence about winter wheat; max now 18 from two panels",
+                            True, run)["ok"]
+    assert runs.review_questions(run, review) == []                 # answered, range unchanged in the review
+    review["card_disagreements"][0] = dict(x, range=[8, 18], values=[16, 17, 18])
+    assert runs.review_questions(run, review) == [2]                # the row changed and plants still look wrong
+    assert runs.review_questions(run, {}) == []
+    monkeypatch.delenv("AGML_ROLE")
+    f = tmp_path / "review.json"
+    f.write_text(json.dumps({"card_disagreements": [dict(x, trait="leaf_length")]}))
+    assert runs.main(["review-questions", str(run), str(f)]) == 0
+    assert runs.card_questions(run)[-1]["about"] == "leaf_length (tall)"
+    assert runs.main(["review-questions", str(run), str(tmp_path / "none.json")]) == 0   # no review: nothing
+
+
 def test_rounds_are_the_launchers(tmp_path, monkeypatch):
     run = tmp_path / "runs" / "r"
     (run / "memory/sim/x/rounds").mkdir(parents=True)

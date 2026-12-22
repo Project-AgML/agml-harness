@@ -124,6 +124,7 @@ relations:                                                        # optional, so
 build_gaps: {<trait>: why the knowledge base has no value for it}   # only build sizes truly missing
 single_source: {<trait>: why the knowledge base has no second source}   # only build sizes with one source
 same_for_types: {<trait>: why one range holds for every plant type}    # lengths with no row per plant type
+wide_ranges: {<trait>: why the max holds for the plants the row describes}   # only a max far above the other sources
 ```
 A trait or architecture row that holds for one organ form only names it, `organ_form: <form_id>` (e.g. awn length
 only on awned ears); a plant then takes its own form's rows, and rows of its other forms never apply to it.
@@ -136,6 +137,11 @@ notes: what the knowledge base lacks
 **Which plants.** A card describes the cultivated crop. Values from wild plants, subspecies or other species never go
 in the crop's rows (leave them out and say so in `notes`); a hybrid has its own card. A maximum ("up to 2.7 m") is
 only a `max`, never `min` or `typical`; with no source for the low end, leave the trait out and say so in `notes`.
+An extreme from another context ("winter crops may have up to 35 tillers", a record plant, a pot trial) is not the
+max of the plants a row describes: plants are drawn from the whole range, so one such max makes many plants no field
+plant is. Take min and max from measured populations and put the extreme in the row's `context`. The card check
+fails a max that one source gives and that is more than twice every value of the row's other sources, unless
+`wide_ranges` says why it holds for those plants.
 Ranges describe the crop as the literature reports it (not one cultivar); say in `context` what plants they describe.
 
 **Architecture.** One sourced row per fact the sources state ("emerges at the top", "a hanging cluster"); leave out
@@ -171,13 +177,22 @@ organs:                      # every organ on the card
   leaf_sheath: {helios: not_drawn, how: "what Helios draws there instead"}
 parameters:                  # the Helios parameters a build can set for this crop
   - {name: internode_length_max, shoot: mainstem, default: 0.15, sets: "length of each internode", source: "<path>:<line>"}
+build_parameters:            # every build parameter the model accepts (helios_build_parameters)
+  tiller_count: {sets: "tillers per plant", source: "<path>:<line>"}
+organ_forms:                 # every organ form on the card: what will show it
+  <organ>.<form_id>: {by: helios_parameter | build_parameter | colour | own_geometry | not_built,
+                      parameter: <name, for the two parameter kinds>, how: "..."}
 traits:                      # every trait on the card
   plant_height: {status: parameter, parameter: internode_length_max, how: "...", source: "<path>:<line>"}
   flag_leaf_angle: {status: fixed, value: "33 deg", source: "<path>:<line>"}
   grain_number: {status: not_in_helios, how: "how your build will make it"}
 ```
 
-A parameter's name must appear within a few lines of the source it cites. When Helios has no model of the crop,
+**Build parameters** are values given per plant when it is built (`buildPlantInstanceFromLibrary(model, ...,
+build_parameters={...})`): structure ones (tillers, trunk height) and organ ones (a grape cluster's berry size and
+count, a panicle's length and compactness). They are how Helios itself varies one organ between plants, so an organ
+form that a build parameter can show is built with it before anything else; list every one the model accepts, with
+what it sets. A parameter's name must appear within a few lines of the source it cites. When Helios has no model of the crop,
 `helios_model: none`, every organ `not_drawn` and every trait `not_in_helios`. The map is a record of what you know,
 not a plan you must follow: when a build shows it wrong, correct the map and say so in your log.
 
@@ -284,7 +299,9 @@ def measure(ctx, pa, pid, s, variant=None)     # -> ({card trait: value}, {"clos
 description says, by what Helios offers or a small addition to its plant: a leaf angle or curvature parameter, a
 colour, a small piece of your own geometry added to a Helios organ. Never replace or hide a Helios organ to make a form
 (a Python ear in place of Helios's, a Helios part shrunk out of sight): Helios's organs are the standard the plant is
-judged by. A form that would need that goes in LINK `forms` as `not_built`, with the reason; a not_built form is never
+judged by. A form that would need that goes in LINK `forms` as `not_built`, with the reason; so does a form that
+needs a Helios organ without a part its own geometry always draws (a form "without X" when Helios's organ mesh
+always shows X, or something that looks like X): the plain Helios organ is not that form. A not_built form is never
 drawn on a plant, so no plant carries a form it does not show. A form that is only a label is not a form: each batch
 builds one plant once per form (`form_test` in its summary), and forms that build the identical plant fail
 library_check. The reviewer is shown one plant of each form, unlabelled, and must tell them apart.

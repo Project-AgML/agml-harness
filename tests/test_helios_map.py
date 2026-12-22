@@ -105,3 +105,45 @@ def test_the_session_name_reaches_the_servers():
     conf = {"agml": {"command": "x", "args": [], "env": {}}}
     assert server_params(conf, "builder", None, "study")["agml"].env["AGML_SESSION"] == "study"
     assert "AGML_SESSION" not in server_params(conf, "builder")["agml"].env
+
+
+FORM_CARD = {**CARD, "identity": {"organ_forms": {"leaf": {"erect": {"description": "upright"},
+                                                           "droopy": {"description": "hanging"}}}}}
+
+
+def test_build_parameters_must_be_the_models_own(tmp_path):
+    src = _src(tmp_path)
+    err, _ = hm.problems(_map(), CARD, src, build_names=["tiller_count"])
+    assert any("tiller_count" in e and "missing" in e for e in err)
+    m = _map(build_parameters={"tiller_count": {"sets": "tillers per plant"}, "spike_length": {"sets": "x"}})
+    err, _ = hm.problems(m, CARD, src, build_names=["tiller_count"])
+    assert err == ["build_parameters spike_length: not a build parameter of wheat (it accepts: tiller_count)"]
+    assert hm.problems(_map(), CARD, src, build_names=None)[0] == []          # Helios not asked: not compared
+    no_sets = _map(build_parameters={"tiller_count": {}})
+    assert any("say what it sets" in e for e in hm.problems(no_sets, CARD, src, ["tiller_count"])[0])
+
+
+def test_every_card_organ_form_says_what_will_show_it(tmp_path):
+    src = _src(tmp_path)
+    err, _ = hm.problems(_map(), FORM_CARD, src)
+    assert "organ_forms: leaf.erect (on the card) is missing: say what will show it" in err
+    forms = {"leaf.erect": {"by": "helios_parameter", "parameter": "mainstem.internode_length_max", "how": "pitch"},
+             "leaf.droopy": {"by": "build_parameter", "parameter": "leaf_droop", "how": "droop"}}
+    err, _ = hm.problems(_map(organ_forms=forms), FORM_CARD, src)
+    assert err == ["organ_forms leaf.droopy: leaf_droop is not in build_parameters"]
+    forms["leaf.droopy"] = {"by": "not_built", "how": "Helios's blade always arches"}
+    assert hm.problems(_map(organ_forms=forms), FORM_CARD, src)[0] == []
+    forms["leaf.droopy"] = {"by": "magic", "how": "x"}
+    assert any("by is one of" in e for e in hm.problems(_map(organ_forms=forms), FORM_CARD, src)[0])
+
+
+def test_check_asks_helios_for_the_named_model(tmp_path):
+    run = tmp_path / "run"
+    (run / "cards/crops/poaceae").mkdir(parents=True)
+    (run / "cards/crops/poaceae/triticum_aestivum.yaml").write_text(yaml.safe_dump(CARD))
+    p = hm.map_path(run, "Triticum aestivum")
+    p.parent.mkdir(parents=True)
+    p.write_text(yaml.safe_dump(_map()))
+    asked = []
+    r = hm.check(p, run, _src(tmp_path), lambda model: asked.append(model) or ["tiller_count"])
+    assert asked == ["wheat"] and not r["ok"] and any("tiller_count" in e for e in r["errors"])

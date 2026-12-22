@@ -465,6 +465,28 @@ def organs_view(library_dir: str, ids: list | None = None, timeout: int = 900) -
     return {"ok": True, "sheet": path, "log": log}
 
 
+_BUILD_PARAMS = """import json, sys
+from pyhelios import Context, PlantArchitecture
+pa = PlantArchitecture(Context())
+print(json.dumps(list(pa.getPlantModelBuildParameterNames(sys.argv[1]))))
+"""
+
+
+def build_parameter_names(model: str, timeout: int = 300) -> list[str] | None:
+    """The build parameters a Helios plant model accepts (PlantArchitecture.getPlantModelBuildParameterNames): the
+    per-plant values given when the plant is built, structure first (tiller_count, trunk_height), then organ ones
+    (berry_diameter, panicle_compactness). These are how Helios varies one organ between plants. None if Helios
+    could not be asked (no such model, or no Helios environment)."""
+    if not str(model or "").strip() or str(model).strip().lower() == "none":
+        return None
+    try:
+        r = subprocess.run([str(HELIOS_PY), "-c", _BUILD_PARAMS, str(model).strip()], capture_output=True, text=True,
+                           timeout=timeout, cwd="/", env=clean_env())
+        return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
 def helios_src() -> Path | None:
     p = os.environ.get("HELIOS_SRC")
     return Path(p) if p and Path(p).is_dir() else None

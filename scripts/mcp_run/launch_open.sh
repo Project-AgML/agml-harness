@@ -185,6 +185,8 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
       elif [ "$REVIEW" = 1 ]; then   # the reviewer reviews whether or not the check passed
         echo "reviewer of $lib:"
         .venv/bin/python -m agml_agent.reviewer "$lib" --out "$RUN/traces/review_${n}_${slug}_$1.json" 2>&1 || rc=1
+        # plants inside a card range that the reviewer still faults for it: a question for the reader (answer_questions)
+        .venv/bin/python -m agml_agent.runs review-questions "$RUN" "$RUN/traces/review_${n}_${slug}_$1.json" 2>&1 | tail -1
       fi
     fi
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
@@ -231,7 +233,7 @@ questions() {   # the builder's questions about the card: open (for the reader) 
 answer_questions() {   # the reader answers the builder's open questions about the card, then the card is checked again
   local q; q=$(questions open)
   [ -n "$q" ] || return 0
-  run_session "read_answer$1" "This session: the builder agent has questions about $crop's card. Answer each one (card_answer): check the rows against your sources (kb_search, kb_read); if a row is wrong or comes from another kind of plant, change it on the card with sources, and say so (changed=true); if it stands, say why. Do not change rows the questions do not touch. The questions:
+  run_session "read_answer$1" "This session: there are questions about $crop's card, from the builder agent, or from the review where the reviewer agent faults plants that keep to the card. Answer each one (card_answer): check the rows against your sources (kb_search, kb_read); if a row is wrong, comes from another kind of plant or takes an extreme from another context, change it on the card with sources, and say so (changed=true); if it stands, say why. Do not change rows the questions do not touch. The questions:
 $q" "$FIX_TURNS"
   check_card "read_answer$1" || true
 }
@@ -280,8 +282,8 @@ $(cat "$RUN/traces/check_${n}_${slug}_read.txt")
 Make $crop's card in cards/crops/<family>/ validate (validate_card), and delete any test or placeholder files you made under cards/. Do not start other work." "$FIX_TURNS"
     check_card read_after_fix
   fi
-  run_session study "This session: $crop, study only, the builder agent's. Before you build anything, learn what Helios can do for this crop and write it down: read the card, then the Helios source (helios_source_search, helios_source_read) for the plant model you will start from (or none, if Helios has no model of this crop), and write the Helios map, memory/sim/$slug/helios_map.yaml (format in the brief): every organ on the card, drawn by Helios or not and how; the Helios parameters a build can set, each with its default and the line of source; every trait on the card as parameter, fixed or not_in_helios. Check it with helios_map_check until it passes, note in your log what you are unsure of, and stop. No plants are tried or grown in this session; the map is given to you in full in the next ones." "${STUDY_TURNS:-200}" \
-    "helios_source_read,helios_map_check,log_add"
+  run_session study "This session: $crop, study only, the builder agent's. Before you build anything, learn what Helios can do for this crop and write it down: read the card, then the Helios source (helios_source_search, helios_source_read) for the plant model you will start from (or none, if Helios has no model of this crop), and write the Helios map, memory/sim/$slug/helios_map.yaml (format in the brief): every organ on the card, drawn by Helios or not and how; the Helios parameters a build can set, each with its default and the line of source; every build parameter the model accepts (helios_build_parameters: per-plant values such as tiller count or an organ's size and shape, how Helios varies one organ between plants), what it sets and its line of source; for every organ form on the card, what will show it (a Helios parameter or build parameter first, else a colour, a small piece of your own geometry on a Helios organ, or not_built when it would need a Helios organ replaced or a part its geometry always draws removed); every trait on the card as parameter, fixed or not_in_helios. Check it with helios_map_check until it passes, note in your log what you are unsure of, and stop. No plants are tried or grown in this session; the map is given to you in full in the next ones." "${STUDY_TURNS:-200}" \
+    "helios_source_read,helios_build_parameters,helios_map_check,log_add"
   if ! check_map study; then
     run_session study_fix "This session: fix only, the builder agent's. The check of your Helios map found:
 $(cat "$RUN/traces/check_${n}_${slug}_study.txt")

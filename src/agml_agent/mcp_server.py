@@ -491,7 +491,21 @@ def helios_map_check(crop: str) -> dict:
     if run is None:
         return {"ok": False, "error": "not in a run (AGML_RUN_DIR is not set)"}
     p = hm.map_path(run, crop)
-    return {"map": p.relative_to(run).as_posix(), **hm.check(p, run, ht.helios_src())}
+    return {"map": p.relative_to(run).as_posix(), **hm.check(p, run, ht.helios_src(), ht.build_parameter_names)}
+
+
+@tool(confine=False)
+def helios_build_parameters(model: str) -> dict:
+    """(Builder) The build parameters a Helios plant model accepts: per-plant values given when the plant is built
+    (buildPlantInstanceFromLibrary(..., build_parameters={...})), structure ones first (tiller_count, trunk_height),
+    then organ ones (berry_diameter, panicle_compactness). They are how Helios varies one organ between plants: the
+    Helios map lists every one (build_parameters), and organ forms use them where they can."""
+    from agml_agent import helios_tools as ht
+    names = ht.build_parameter_names(model)
+    if names is None:
+        return {"ok": False, "error": f"Helios could not list the build parameters of {model!r} (is it a model "
+                                      f"in Helios's library?)"}
+    return {"ok": True, "model": model, "build_parameters": names}
 
 
 # ---------------------------------------------------------------- the run: its record and its files

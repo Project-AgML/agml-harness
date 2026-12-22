@@ -85,7 +85,7 @@ plant, with two neighbours from the same library on either side (same scale); 4 
 5 (when there is one) its main shoot alone: the main stem and the parts joined to it above the base, everything
 else removed, from the side.
 Its measurements: {measured}
-
+{forms}
 The crop, growth form {form}: {form_text}
 How the crop's card describes it:
 {shapes}
@@ -101,12 +101,15 @@ Say why, concretely.
 Faults: at most {faults_max}, the ones that most stop it looking like a real {common_one} plant, most important first.
 A fault is about what an observer sees; a part a real plant shows only faintly (hidden in a sheath, small, same
 colour) should not be asked for more strongly than it shows in life. Do not repeat an earlier fault as a new one:
-give its status instead.
+give its status instead. When a fault is about one of the measurements above (too many, too long, too tall, too
+wide...), name that measurement as its trait, exactly as written there, and whether the plant has too much or too
+little of it; otherwise trait "none".
 Answer with JSON only:
 {{"glance": "yes | partly | no", "overall": "possible | unusual | doubtful | wrong", "why": "one or two sentences",
   "views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}},
              "close": {{...}}, "shoot": {{...}} (only if there is a view 5)}},
-  "faults": [{{"part": "...", "problem": "what is wrong, concretely"}}] (at most {faults_max}),
+  "faults": [{{"part": "...", "problem": "what is wrong, concretely", "trait": "<a measurement above, or none>",
+              "direction": "too much | too little | none"}}] (at most {faults_max}),
   "earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any){compare_field}{anchor_field}}}"""
 
 ANCHOR = """The last image shows the simulator's standard {common_one} plant: built from the simulator's own
@@ -145,7 +148,7 @@ Answer with JSON only: {{"missing": [{{"part": "...", "what": "...", "importance
 five, most important first]}}"""
 
 FORMS = """You are an agronomist who knows {common} ({name}) in the field. These {k} simulated 3D plants of one
-library should each show a different form of the {organ}: side views in the top row, close-ups below, each
+library should each show a different form of the {organ}: side views in the top row, {close} below, each
 numbered. The forms, in no particular order:
 {forms}
 Which plant shows which form? Judge only the {organ}. Use each form once; answer "none" for a plant whose {organ}
@@ -176,7 +179,24 @@ def _context(card: dict, forms: dict | None = None) -> dict:
     return {"name": ident.get("accepted_name", "?"), "common": ", ".join(common) or "no common name",
             "common_one": (common[0] if common else ident.get("accepted_name", "the crop")),
             "form": form, "form_text": ((forms or {}).get(form) or {}).get("description", ""),
-            "shapes": "\n".join(shapes) or "- (no shape sentences)", "rows": "\n".join(rows) or "- (none)"}
+            "shapes": "\n".join(shapes) or "- (no shape sentences)", "rows": "\n".join(rows) or "- (none)",
+            "form_desc": {o: {f: (d or {}).get("description", "") for f, d in (fs or {}).items()}
+                          for o, fs in (ident.get("organ_forms") or {}).items()}}
+
+
+FORMS_OF = """It is built as these forms of its organs, from the card: {forms}. Judge it as a {common_one} plant
+with these forms: a form the card describes is not a fault in itself; how well the rest of the plant goes with it is.
+"""
+
+
+def forms_text(row: dict, ctx: dict) -> str:
+    """The organ forms a plant is built as, with the card's words for each (empty when it has none)."""
+    fs = row.get("forms") or {}
+    desc = ctx.get("form_desc") or {}
+    if not fs:
+        return ""
+    parts = [f"{o.replace('_', ' ')} {f} ({(desc.get(o) or {}).get(f) or 'no description'})" for o, f in sorted(fs.items())]
+    return FORMS_OF.format(forms="; ".join(parts), common_one=ctx.get("common_one", "crop"))
 
 
 def _parse(text: str) -> dict:
@@ -366,29 +386,51 @@ def form_tasks(lib: Path, card: dict, seed: int = 1) -> list[dict]:
     return out
 
 
-def forms_sheet(lib: Path, task: dict):
-    """The task's plants, numbered: side views in the top row, close-ups below."""
+def organ_shots(lib: Path, organ: str, ids: list[int], timeout: int = 900) -> dict:
+    """{plant id: close-up framed on the form's organ} (views.py organ: the primitives tagged with that card organ,
+    or the Helios organs LINK maps to it). A plant whose organ cannot be found has no entry. 22 Dec: shown the main
+    organ's close-up (the ear) and whole plants, the reviewer could not tell erect from semi-erect flag leaves, a
+    small leaf among many in a side view."""
+    from agml_agent import helios_tools as ht
+    out = ht._out_dir(str(lib), f"forms_{organ}")
+    try:
+        ht._views(["organ", "--organ", organ], str(lib), list(ids), out, timeout)
+    except Exception:
+        return {}
+    shots = {i: out / f"organ_{organ}_{ht._plant_tag(i)}.png" for i in ids}
+    return {i: f for i, f in shots.items() if f.exists()}
+
+
+def forms_sheet(lib: Path, task: dict, shots: dict | None = None):
+    """The task's plants, numbered: side views in the top row, close-ups of the form's organ below (shots, from
+    organ_shots), or of the plant's main organ for a plant whose form organ was not found."""
     from PIL import Image, ImageDraw
     from agml_agent import helios_tools as ht
     W, H, LAB = 300, 420, 20
     ps = task["plants"]
+    shots = shots or {}
     sheet = Image.new("RGB", (W * len(ps), LAB + H + W), "white")
     d = ImageDraw.Draw(sheet)
     for k, p in enumerate(ps):
         s = _tight(_open(ht.render_path(str(lib), p["plant"]))); s.thumbnail((W, H))
         sheet.paste(s, (k * W + (W - s.width) // 2, LAB))
-        c = _open(ht.render_path(str(lib), p["plant"], close=True)); c.thumbnail((W, W))
+        c = _open(shots.get(p["plant"]) or ht.render_path(str(lib), p["plant"], close=True)); c.thumbnail((W, W))
         sheet.paste(c, (k * W + (W - c.width) // 2, LAB + H))
         d.text((k * W + 4, 3), f"plant {p['label']}", fill=(20, 20, 20))
     return sheet
 
 
-def form_prompt(card: dict, ctx: dict, task: dict) -> str:
+def form_prompt(card: dict, ctx: dict, task: dict, shots: dict | None = None) -> str:
     from agml_agent import cards
     fs = cards.organ_forms(card)[task["organ"]]
     lines = "\n".join(f"- {p['form']}: {(fs.get(p['form']) or {}).get('description', '')}"
                       for p in sorted(task["plants"], key=lambda p: p["form"]))
-    return FORMS.format(**ctx, k=len(task["plants"]), organ=task["organ"].replace("_", " "), forms=lines)
+    organ = task["organ"].replace("_", " ")
+    have = sum(1 for p in task["plants"] if p["plant"] in (shots or {}))
+    close = (f"close-ups of each plant's {organ}" if have == len(task["plants"])
+             else f"close-ups of each plant's {organ} where it was found, else of its main organ" if have
+             else "close-ups of each plant's main organ")
+    return FORMS.format(**ctx, k=len(task["plants"]), organ=organ, forms=lines, close=close)
 
 
 def form_score(task: dict, answer: dict) -> dict:
@@ -400,7 +442,8 @@ def form_score(task: dict, answer: dict) -> dict:
     return {"organ": task["organ"], "plant_type": task["plant_type"], "right": right, "of": k,
             "missing": task["missing"], "ok": k >= 2 and right * 2 > k and not task["missing"],
             "plants": {p["label"]: {"plant": p["plant"], "form": p["form"], "answer": m.get(p["label"])}
-                       for p in task["plants"]}, "why": (answer or {}).get("why"), "error": (answer or {}).get("error")}
+                       for p in task["plants"]}, "why": (answer or {}).get("why"), "error": (answer or {}).get("error"),
+            "close_ups": (answer or {}).get("close_ups")}
 
 
 def look_sheet(set_dir: Path, rows: list[dict]):
@@ -605,6 +648,75 @@ def verdict(rows: list[dict], plants: list[dict], blind: list[dict], names: list
                         "faults": (a.get("faults") or [])[:FAULTS_MAX]} for r, a in bad]}
 
 
+DISAGREE_SHARE = 1 / 3    # a trait faulted on at least this share of a type's reviewed plants (and at least 2)
+DIRECTIONS = ("too much", "too little")
+
+
+def card_range(card: dict, trait: str, ptype: str | None) -> tuple[float, float, str] | None:
+    """(min, max, unit) the card gives a trait for a plant type: the type's own rows, else the rows for every type
+    (rows for one organ form only are left out: they hold for some plants of the type, not all)."""
+    rows = [r for r in card.get("traits") or [] if isinstance(r, dict) and r.get("trait") == trait
+            and not r.get("organ_form") and isinstance(r.get("min"), (int, float)) and isinstance(r.get("max"), (int, float))]
+    typ = lambda r: r.get("plant_type", r.get("group"))
+    own = [r for r in rows if ptype is not None and typ(r) == ptype] or [r for r in rows if not typ(r)]
+    if not own:
+        return None
+    return min(r["min"] for r in own), max(r["max"] for r in own), str(own[0].get("unit") or "")
+
+
+def card_disagreements(card: dict, rows: list[dict], answers: list[dict]) -> list[dict]:
+    """Where the reviewer and the card disagree: a measured trait the reviewer faulted in one direction (too much or
+    too little) on at least DISAGREE_SHARE of a plant type's reviewed library plants, and at least 2, while every one
+    of those plants measured inside the card's range for its type. Plants that keep to the card still look wrong to
+    the reviewer, so the row may describe other plants; the builder cannot fix that, the reader can (22 Dec: the
+    reviewer named too many tillers on wheat plants 18-33 tillers, inside a card range of 8-35 taken from an up-to
+    sentence). Outside the range it is the builder's fault, and the check already finds it. A harness rule about
+    reviews and card rows, not about any crop."""
+    lib = [(r, a) for r, a in zip(rows, answers) if r.get("kind", "library") == "library" and grade(a)]
+    seen: dict = {}       # (type, trait, direction) -> [(row, problem)]
+    for r, a in lib:
+        for f in (a.get("faults") or [])[:FAULTS_MAX]:
+            if not isinstance(f, dict):
+                continue
+            t, d = str(f.get("trait") or "").strip(), str(f.get("direction") or "").strip().lower()
+            if d not in DIRECTIONS or t not in (r.get("measured") or {}):
+                continue
+            key = (r.get("plant_type"), t, d)
+            if all(x[0] is not r for x in seen.get(key, [])):
+                seen.setdefault(key, []).append((r, str(f.get("problem") or "")))
+    out = []
+    for (ptype, t, d), hits in sorted(seen.items(), key=lambda kv: str(kv[0])):
+        n = sum(1 for r, _ in lib if r.get("plant_type") == ptype)
+        rng = card_range(card, t, ptype)
+        if rng is None or len(hits) < max(2, DISAGREE_SHARE * n):
+            continue
+        lo, hi, unit = rng
+        vals = [r["measured"][t] for r, _ in hits]
+        if not all(isinstance(v, (int, float)) and lo <= v <= hi for v in vals):
+            continue
+        faulted = {id(r) for r, _ in hits}
+        others = [r["measured"][t] for r, _ in lib if r.get("plant_type") == ptype and id(r) not in faulted
+                  and isinstance((r.get("measured") or {}).get(t), (int, float))]
+        out.append({"trait": t, "plant_type": ptype, "direction": d, "plants": [r["label"] for r, _ in hits],
+                    "of": n, "values": sorted(vals), "others": sorted(others), "range": [lo, hi], "unit": unit,
+                    "words": [w for _, w in hits][:3]})
+    return out
+
+
+def disagreement_text(x: dict) -> str:
+    """A disagreement as a question for the reader."""
+    u = f" {x['unit']}" if x.get("unit") else ""
+    fmt = lambda vs: ", ".join(f"{v:.3g}" for v in vs)
+    words = "; ".join(f'"{w[:300]}"' for w in x["words"])
+    return (f"The reviewer agent named {x['trait']} as {x['direction']} on {len(x['plants'])} of the {x['of']} "
+            f"{x['plant_type'] or ''} plants it reviewed, and every one measured inside the card's range "
+            f"{x['range'][0]:g}-{x['range'][1]:g}{u}: faulted plants measured {fmt(x['values'])}"
+            + (f"; plants not faulted for it measured {fmt(x['others'])}" if x["others"] else "")
+            + f". Its words: {words}. Plants that keep to the card still look wrong to it, so the row may describe "
+            f"other plants (another context, an up-to extreme, a different kind of plant). The reviewer does not see "
+            f"the card's ranges.")
+
+
 def _setup(library_dir: str) -> tuple[Path, Path, dict, dict]:
     root = _root()
     lib = Path(library_dir) if Path(library_dir).is_absolute() else root / library_dir
@@ -652,6 +764,7 @@ def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str
         k = pool.index(r["label"]) if r["label"] in pool else 0
         nb = [others[k % len(others)], others[(k + 1) % len(others)]]
         text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier=earlier,
+                            forms=forms_text(r, ctx),
                             compare=COMPARE.format(**ctx) if prev else "", compare_field=COMPARE_FIELD if prev else "",
                             anchor=ANCHOR.format(**ctx) if std else "", anchor_field=ANCHOR_FIELD if std else "",
                             faults_max=FAULTS_MAX, **ctx)
@@ -740,7 +853,12 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         if kind == "blind":
             return ask(BLIND, group_sheet(sd, six))
         if kind == "forms":
-            return ask(form_prompt(card, ctx, r), forms_sheet(lib, r)) if len(r["plants"]) >= 2 else {}
+            if len(r["plants"]) < 2:
+                return {}
+            shots = organ_shots(lib, r["organ"], [p["plant"] for p in r["plants"]])
+            a = ask(form_prompt(card, ctx, r, shots), forms_sheet(lib, r, shots))
+            return {**a, "close_ups": "organ" if len(shots) == len(r["plants"]) else
+                    f"organ for {len(shots)} of {len(r['plants'])}, main organ for the rest" if shots else "main organ"}
         return ask(MISSING.format(**ctx), group_sheet(sd, six))
     with ThreadPoolExecutor(workers) as ex:
         answers = list(ex.map(run, jobs))
@@ -752,6 +870,7 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         out["forms"] = [form_score(t, a) for t, a in zip(ftasks, answers[len(rows) + votes + 1:])]
         if not all(f["ok"] for f in out["forms"]):
             out["verdict"] = "FAIL"
+    out["card_disagreements"] = card_disagreements(card, rows, plants)
     entry = log_entry(entries, ctx["name"], "round", str(library_dir), rows, plants, shown, out["verdict"],
                       _save_look(sd, rows), compared=before is not None)
     write_log(lp, entry)

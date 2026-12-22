@@ -328,6 +328,30 @@ def card_question(about: str, problem: str, run: Path | None = None) -> dict:
     return {"ok": True, "id": n, "note": "the reader answers before your next session; keep working on the rest"}
 
 
+def review_questions(run: Path, review: dict) -> list[int]:
+    """The loop's questions to the reader from a review's card disagreements (reviewer.card_disagreements): plants
+    inside a card range that the reviewer still faults for that trait. Written by the launcher, not by an agent, as
+    from "reviewer". A disagreement already asked about (same trait, plant type and direction) is asked again only
+    when its row's range has changed since, so a row the reader kept with a reason is not asked about every round.
+    Returns the new question ids."""
+    from agml_agent import reviewer
+    asked = {(q.get("key") or {}).get("id"): (q.get("key") or {}).get("range")
+             for q in card_questions(run) if q.get("from") == "reviewer"}
+    new = []
+    for x in review.get("card_disagreements") or []:
+        kid = f"{x['plant_type']}|{x['trait']}|{x['direction']}"
+        if kid in asked and asked[kid] == x["range"]:
+            continue
+        n = 1 + max((q["id"] for q in card_questions(run)), default=0)
+        about = f"{x['trait']}" + (f" ({x['plant_type']})" if x.get("plant_type") else "")
+        _append_question(run, {"kind": "question", "id": n, "about": about, "problem": reviewer.disagreement_text(x),
+                               "from": "reviewer", "key": {"id": kid, "range": x["range"]},
+                               "ts": dt.datetime.now().isoformat(timespec="minutes")})
+        asked[kid] = x["range"]
+        new.append(n)
+    return new
+
+
 def card_answer(qid: int, text: str, changed: bool, run: Path | None = None) -> dict:
     """The reader's answer to a builder question: what it found and whether it changed the card."""
     run = run or active()
@@ -348,7 +372,8 @@ def questions_text(run: Path, open_only: bool) -> str:
     """For the launcher's prompts: the questions (open ones for the reader; answered ones for the builder)."""
     out = []
     for q in card_questions(run, open_only):
-        line = f"  question {q['id']} ({q['about']}): {q['problem']}"
+        who = " from the review: the reviewer's faults and the card disagree" if q.get("from") == "reviewer" else ""
+        line = f"  question {q['id']} ({q['about']}){who}: {q['problem']}"
         if q.get("answer"):
             line += f"\n    reader's answer ({'card changed' if q['answer'].get('changed') else 'card unchanged'}): " \
                     f"{q['answer']['text']}"
@@ -643,7 +668,16 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--kb-writes", action="store_true", help="let the run grow the knowledge base (papers_add)")
     c = sub.add_parser("compare")
     c.add_argument("run", type=Path)
+    q = sub.add_parser("review-questions", help="ask the reader about a review's card disagreements")
+    q.add_argument("run", type=Path)
+    q.add_argument("review", type=Path, help="the review JSON (traces/review_*.json)")
     a = ap.parse_args(argv)
+    if a.cmd == "review-questions":
+        if not a.review.is_file():
+            return 0
+        ids = review_questions(a.run, json.loads(a.review.read_text()))
+        print(f"card questions from the review: {', '.join(map(str, ids)) if ids else 'none'}")
+        return 0
     if a.cmd == "new":
         d = new(a.run_id, a.start, a.crops, a.agent, a.notes, a.kb_writes)
         print(f"{d.relative_to(ROOT)}\n  start the MCP server in it: AGML_RUN_DIR={d.relative_to(ROOT)} agml-agent-mcp")
