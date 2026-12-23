@@ -6,6 +6,9 @@ reviewer passed (possible or unusual), library plants, whether the library check
 best so far when the reviewer passed fewer library plants, or as many but the library check failed where the best's
 passed. Then the best round's build file is put back and its library re-assembled from its batches (they stay on
 disk: batch.py assemble), and the next session is told. At the end of a crop the run's library is the best round's.
+A round whose builder session the run's deadline stopped is not compared and is never the best (23 Dec: a fix round
+cut off mid-regrow had 37 plants and a failing check only because it was unfinished; scoring it would have put the
+earlier build file back over changes no review had judged). The builder carries on from it when the run resumes.
 rounds/ is written only by the launcher (runs._writable refuses it to the agents).
 """
 from __future__ import annotations
@@ -33,8 +36,33 @@ def rounds_dir(run: Path, slug: str) -> Path:
 
 
 def load(run: Path, slug: str) -> list[dict]:
+    """The recorded rounds, each with "stopped": why its builder session ended (from its trace when the record has
+    none: rounds recorded before 23 Dec)."""
     f = rounds_dir(run, slug) / "rounds.yaml"
-    return (yaml.safe_load(f.read_text()) or []) if f.exists() else []
+    rs = (yaml.safe_load(f.read_text()) or []) if f.exists() else []
+    for r in rs:
+        if "stopped" not in r:
+            r["stopped"] = session_stop(run, slug, r["round"])
+    return rs
+
+
+def session_stop(run: Path, slug: str, label: str) -> str | None:
+    """Why the builder session of a round ended ("done", "deadline", ...), from the last result line of its trace
+    (traces/agent_<n>_<slug>_<label>.jsonl); None without one."""
+    stop = None
+    for t in sorted((run / "traces").glob(f"agent_*_{slug}_{label}.jsonl")):
+        for line in t.read_text().splitlines():
+            if '"type": "result"' in line:
+                try:
+                    stop = json.loads(line).get("stop")
+                except json.JSONDecodeError:
+                    pass
+    return stop
+
+
+def unfinished(r: dict) -> bool:
+    """A round the run's deadline stopped: not compared, never the best."""
+    return r.get("stopped") == "deadline"
 
 
 def score(r: dict) -> tuple:
@@ -43,9 +71,11 @@ def score(r: dict) -> tuple:
 
 def best(rs: list[dict]) -> dict | None:
     """The best round: most library plants passed by the reviewer, then a passing library check; the earlier of
-    equals (a later round must do better to replace it)."""
+    equals (a later round must do better to replace it). Rounds the deadline stopped are left out."""
     out = None
     for r in rs:
+        if unfinished(r):
+            continue
         if out is None or score(r) > score(out):
             out = r
     return out
@@ -90,7 +120,7 @@ def record(run: Path, slug: str, label: str, check_txt: Path | None, review_json
         plants = (yaml.safe_load((lib / "manifest.yaml").read_text()).get("plants") or {}).get("count")
     r = {"round": label, "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "build_file": f"rounds/{label}.py",
          "sha256": _sha(found), "passed": passed or 0, "reviewed": reviewed, "verdict": verdict,
-         "check_ok": _check_ok(check_txt, slug), "plants": plants}
+         "check_ok": _check_ok(check_txt, slug), "plants": plants, "stopped": session_stop(run, slug, label)}
     rs = [x for x in load(run, slug) if x["round"] != label] + [r]
     (d / "rounds.yaml").write_text("# reviewed rounds of the build file (written by the launcher, agml_agent.rounds)\n"
                                    + yaml.safe_dump(rs, sort_keys=False))
@@ -99,7 +129,8 @@ def record(run: Path, slug: str, label: str, check_txt: Path | None, review_json
 
 def describe(r: dict) -> str:
     return (f"{r['round']}: reviewer passed {r['passed']} of {r.get('reviewed') or 0} library plants, "
-            f"library check {'ok' if r.get('check_ok') else 'not ok'}, {r.get('plants') or 0} plants")
+            f"library check {'ok' if r.get('check_ok') else 'not ok'}, {r.get('plants') or 0} plants"
+            + (" (stopped by the deadline: not compared)" if unfinished(r) else ""))
 
 
 def restore(run: Path, slug: str, r: dict, lib: Path | None) -> str:
@@ -119,10 +150,14 @@ def after(run: Path, slug: str, lib: Path | None) -> str:
     """After a round is recorded: if it is worse than the best, put the best back. Returns the note for the next
     session (empty when the latest round is the best)."""
     rs = load(run, slug)
+    if rs and unfinished(rs[-1]):
+        return (f"Round {rs[-1]['round']} was stopped by the run's deadline before it finished, so it is not compared "
+                f"with the earlier rounds: your build file and library are as you left them; finish what you were "
+                f"doing (library_check, library_view) before new changes.")
     if len(rs) < 2:
         return ""
     last, top = rs[-1], best(rs)
-    if score(last) >= score(top) or top is last:
+    if top is None or score(last) >= score(top) or top is last:
         return ""
     msg = restore(run, slug, top, lib)
     return (f"The last round was worse than an earlier one. {describe(last)}; best so far {describe(top)}. "
