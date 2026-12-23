@@ -122,6 +122,8 @@ development: {scale: <the crop's scale>, stages: [{bbch: <0-9>, local: <stage>, 
 traits:
   - {trait: <vocab trait>, min: , typical: , max: , unit: m, stage: <bbch>, plant_type: <type_id>, context: <which plants, where>,
      sources: [{ref: https://..., quote: "the sentence", accessed: <date>}]}
+     # min and max each a number the quotes give (any length unit, or a quoted mean ± 1-3 SD); a row computed from
+     # quoted values adds derived: "<how>" (area = length x width x 0.75; weeks x 7; girth / pi)
 relations:                                                        # optional, sourced
   - {kind: ratio, trait: <a>, of: [<b>, <c>], sources: [...]}     # a = b / c, bounded by a's own row
   - {kind: correlation, traits: [<b>, <c>], r: , context: , sources: [...]}   # all pairs from one table
@@ -148,6 +150,12 @@ max of the plants a row describes: plants are drawn from the whole range, so one
 plant is. Take min and max from measured populations and put the extreme in the row's `context`. The card check
 fails a max that one source gives and that is more than twice every value of the row's other sources, unless
 `wide_ranges` says why it holds for those plants.
+**Min and max are numbers the sources give.** The card check looks for each in the row's quotes (in m, cm, mm,
+inches or feet, the ends of a quoted range, numbers in words, or a quoted mean ± 1, 1.96, 2 or 3 SD). A band you set
+around one value ("about 150 cm", so 1.4-1.6 m) is not a range: plants are drawn evenly over it, so it decides the
+library with nobody's measurement. With one value only, look for a measured range; if there is none, the trait is a
+build gap (or one row of `single_source` with a measured range). A row computed from quoted values says how in
+`derived`.
 Ranges describe the crop as the literature reports it (not one cultivar); say in `context` what plants they describe.
 
 **Architecture.** One sourced row per fact the sources state ("emerges at the top", "a hanging cluster"); leave out

@@ -252,7 +252,7 @@ def test_build_sizes_of_the_growth_form():
     none (an agent's banana card had no leaf blade, petiole or finger size). One source is a warning."""
     def row(t, refs):
         return {"trait": t, "min": 1, "max": 2, "unit": "m",
-                "sources": [{"ref": r, "quote": "q", "accessed": "2026-12-14"} for r in refs]}
+                "sources": [{"ref": r, "quote": "from 1 to 2 m", "accessed": "2026-12-14"} for r in refs]}
     need = cards.BUILD_TRAITS["giant_herb"]
     card = {"identity": {"form": "giant_herb"}, "traits": [row(t, ["a", "b"]) for t in need[1:]],
             "notes": "no correlation table in the knowledge base"}
@@ -489,3 +489,23 @@ def test_aspect_problems_on_the_card(fn, expect):
     c = with_aspects()
     fn(c)
     assert any(expect in e for e in errs(c)), errs(c)
+
+
+def test_min_and_max_come_from_the_quotes():
+    """22 Dec: tall wheat 1.4-1.6 m was a band around one "usual" 150 cm; min and max must be quoted numbers."""
+    def row(mn, mx, *quotes, **kw):
+        return {"traits": [dict(trait="plant_height", min=mn, max=mx, unit="m",
+                                sources=[{"ref": "doi:10.1/x", "quote": q} for q in quotes], **kw)]}
+    usual = "Norin 10 grew to just two feet (60 - 100 cm) tall, instead of the usual four (150 cm)."
+    e = cards.range_source_problems(row(1.4, 1.6, usual))
+    assert len(e) == 1 and "min 1.4 and max 1.6 not in the row's quotes" in e[0]
+    assert cards.range_source_problems(row(0.6, 1.0, usual)) == []                     # cm, upper end of a dash
+    assert cards.range_source_problems(row(0.058, 0.128, "RL averaging 9.33 ± 1.75 cm")) == []   # mean ± 2 SD
+    assert cards.range_source_problems(row(17, 25, "SNS averaging 20.75 ± 1.96")) == []           # rounded
+    assert cards.range_source_problems(row(2, 6, "each with between two and six flowers")) == []  # words
+    assert cards.range_source_problems(row(0.68, 0.89, "PH (inches) | 26.9 | 35.1")) == []        # inches
+    assert cards.range_source_problems(row(26, 40, "KPS | ES-RF | 32 | 26-40")) == []
+    assert cards.range_source_problems(row(18.0, 70.9, "KPS | Env1 | 18.0 | 69.9")) != []          # a typo
+    assert cards.range_source_problems(row(0.0014, 0.0029, "FLL and FLW", derived="length x width x 0.75")) == []
+    assert "derived is a sentence" in cards.range_source_problems(row(1, 2, "x", derived="yes"))[0]
+    assert cards.range_source_problems({"traits": [{"trait": "x", "min": None, "max": 3}]}) == []

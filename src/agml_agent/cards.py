@@ -361,13 +361,92 @@ def outlier_max_problems(card: dict) -> tuple[list[str], list[str]]:
     return errs, warns
 
 
+UNIT_FACTORS = (1.0, 0.1, 0.01, 0.001, 10.0, 100.0, 1000.0,      # m, cm, mm and the other way round
+                0.0254, 0.3048, 2.54, 25.4, 30.48, 1 / 0.0254, 1 / 2.54)   # inches and feet
+SD_TIMES = (1.0, 1.96, 2.0, 3.0)      # a range as mean ± k SD, from a quoted "mean ± SD"
+_WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
+                                     "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
+_DASHED = re.compile(r"(?<=\d)\s?[-–—]\s?(\d+(?:\.\d+)?)")          # the upper end of "26-40"
+_PM = re.compile(r"(\d+(?:\.\d+)?)\s*(?:±|\+/-|\+-)\s*(\d+(?:\.\d+)?)")
+
+
+def range_numbers(quote: str) -> tuple[set[float], list[tuple[float, float]]]:
+    """The values a quote gives (quote_numbers, the upper end of a dashed range "26-40", numbers in words "two to
+    six") and its mean ± SD pairs."""
+    q = str(quote or "")
+    vals = set(quote_numbers(q)) | {float(m.group(1)) for m in _DASHED.finditer(q)}
+    vals |= {float(_WORDS[w]) for w in re.findall(r"[a-z]+", q.lower()) if w in _WORDS}
+    return vals, [(float(a), float(b)) for a, b in _PM.findall(q)]
+
+
+LENGTH_UNITS = {"m", "cm", "mm", "in", "ft"}
+
+
+def unit_factors(unit) -> tuple:
+    """The conversions a row's quotes may need, by the row's unit: lengths (m, cm, mm, inches, feet), areas (m2,
+    cm2, mm2), masses (g, mg, kg), per length (per m, per cm), fractions and percentages; counts and days as quoted."""
+    u = re.sub(r"\s+", "", str(unit or "").lower()).replace("^", "")
+    if u in LENGTH_UNITS:
+        return UNIT_FACTORS
+    if u in {"m2", "cm2", "mm2"}:
+        return (1.0, 1e-4, 1e-6, 1e-2, 1e2, 1e4, 1e6)
+    if u in {"g", "mg", "kg"}:
+        return (1.0, 1e-3, 1e3)
+    if "/m" in u or "/cm" in u or "per" in u or "cm-1" in u or "m-1" in u:
+        return (1.0, 10.0, 100.0, 1000.0, 0.1, 0.01, 0.001)
+    if u in {"ratio", "1", "none", "fraction", "%", "percent", ""}:
+        return (1.0, 0.01, 100.0)                     # a fraction quoted as a percentage, or the other way round
+    return (1.0,)
+
+
+def _in_quotes(v: float, vals: set, pms: list, factors=UNIT_FACTORS) -> bool:
+    tol = max(0.01 * abs(v), 0.5 if float(v).is_integer() and abs(v) >= 1 else 0.0, 1e-9)   # a count rounded
+    near = lambda x: abs(x - v) <= tol
+    return any(near(n * f) for n in vals for f in factors) or \
+        any(near((m + sign * k * sd) * f) for m, sd in pms for k in SD_TIMES for sign in (-1, 1) for f in factors)
+
+
+def range_source_problems(card: dict) -> list[str]:
+    """A trait row's min and max must each be a number its quotes give, in any length unit (m, cm, mm, inches,
+    feet) for a row in one (other rows as quoted), the upper end of a quoted range, a number in words, or a quoted mean ± 1, 1.96, 2 or 3 SD. A row
+    computed from other values names the computation in `derived` (a sentence), and is then not checked. 22 Dec:
+    a wheat card made tall height 1.4-1.6 m as a ±10 cm band around one "usual" 150 cm; plants are drawn evenly
+    over the range, so a range nobody measured decides the library. A harness rule about ranges and their
+    sources, not about any crop."""
+    errs = []
+    for i, r in enumerate(card.get("traits") or []):
+        if not isinstance(r, dict) or not all(isinstance(r.get(k), (int, float)) for k in ("min", "max")):
+            continue
+        d = r.get("derived")
+        if d is not None:
+            if not (isinstance(d, str) and len(d.split()) >= 3):
+                errs.append(f"traits[{i}] {r.get('trait')}: derived is a sentence on how min and max are computed "
+                            f"from quoted values")
+            continue
+        vals, pms = set(), []
+        for s in r.get("sources") or []:
+            if isinstance(s, dict):
+                v, p = range_numbers(s.get("quote", ""))
+                vals |= v
+                pms += p
+        fac = unit_factors(r.get("unit"))
+        miss = [f"{k} {r[k]}" for k in ("min", "max") if not _in_quotes(r[k], vals, pms, fac)]
+        if miss:
+            t, k = r.get("trait"), _row_type(r)
+            errs.append(f"{t}{f' ({k})' if k else ''}: {' and '.join(miss)} not in the row's quotes (in any length "
+                        f"unit, or as a quoted mean ± SD): take min and max from measured values and quote them; a "
+                        f"band you set around one value is not a range. If they are computed from quoted values "
+                        f"(a product, a ratio, a unit the factors miss), say how in the row's derived")
+    return errs
+
+
 def build_problems(card: dict, vocab: Vocab | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for the build sizes of the card's growth form (BUILD_TRAITS): each must be a trait row or
     a build_gaps entry {trait: why the KB has no value}. A build size needs two sources (one trial or one cultivar
     can be far off: an agent's banana took 3-4.7 leaves from a stressed trial and had a third of the crown), or a
     single_source entry {trait: why the KB has no second source}, which is then a warning."""
     errs, warns = outlier_max_problems(card)
-    errs = type_split_problems(card) + errs
+    errs = type_split_problems(card) + range_source_problems(card) + errs
     if len({r.get("trait") for r in card.get("traits") or [] if isinstance(r, dict)}) >= 2 \
             and not any(isinstance(r, dict) and r.get("kind") == "correlation" for r in card.get("relations") or []) \
             and "correlation" not in str(card.get("notes") or "").lower():
