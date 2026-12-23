@@ -450,3 +450,42 @@ def test_a_card_without_correlations_gets_a_warning():
     assert not any(w.startswith("no correlations") for w in cards.build_problems(card)[1])
     card = {"traits": two, "relations": [{"kind": "correlation", "traits": ["a", "b"], "r": 0.5}]}
     assert not any(w.startswith("no correlations") for w in cards.build_problems(card)[1])
+
+
+def with_aspects():
+    c = with_forms()
+    aw = c["identity"]["organ_forms"]["inflorescence"]
+    c["identity"]["organ_forms"]["inflorescence"] = {
+        "awns": aw,
+        "wax": {"glaucous": {"description": "ear with a bluish wax bloom", "sources": FORM_SRC},
+                "glossy": {"description": "ear plain green without wax", "sources": FORM_SRC}}}
+    return c
+
+
+def test_organ_forms_grouped_by_aspect():
+    """22 Dec: forms that vary different things go under different aspects of the organ; each is a slot, and a
+    plant takes one form of each slot (an ear both awned and glaucous)."""
+    c = with_aspects()
+    assert errs(c) == []
+    assert cards.forms_for_type(c, "tall") == {"inflorescence.awns": ["awned"],
+                                               "inflorescence.wax": ["glaucous", "glossy"]}
+    assert cards.form_ids(c)["glossy"] == "inflorescence.wax"
+    assert cards.slot_organ("inflorescence.wax") == "inflorescence"
+    assert cards.slot_label("flag_leaf.angle") == "flag leaf (angle)" and cards.slot_label("leaf") == "leaf"
+    assert list(cards.organ_forms(with_forms())) == ["inflorescence"]          # a plain list: one slot
+
+
+@pytest.mark.parametrize("fn, expect", [
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"].update(
+        awned={"description": "ear with long awns", "sources": FORM_SRC}), "mixes forms"),
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"]["wax"].pop("glossy"), "at least two forms"),
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"].update(Wax=c["identity"]["organ_forms"]["inflorescence"].pop("wax")),
+     "lower_case_with_underscores"),
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"]["wax"].update(
+        awned={"description": "ear with awns again", "sources": FORM_SRC}), "unique across organs and aspects"),
+    (lambda c: c["identity"]["organ_forms"]["inflorescence"].update(wax="glaucous"), "an aspect is a mapping"),
+])
+def test_aspect_problems_on_the_card(fn, expect):
+    c = with_aspects()
+    fn(c)
+    assert any(expect in e for e in errs(c)), errs(c)

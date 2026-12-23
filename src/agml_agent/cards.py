@@ -515,16 +515,64 @@ def normalise(card: dict) -> dict:
     return c
 
 
+def _is_form(v) -> bool:
+    return isinstance(v, dict) and any(k in v for k in ("description", "sources", "types"))
+
+
+def form_slots(raw) -> tuple[dict, list[str]]:
+    """organ_forms as written -> ({slot: {form_id: {description, types, sources}}}, format errors).
+
+    The forms of one organ are grouped by what they vary, its aspects (22 Dec: an ear is awned or awnless and, apart
+    from that, glaucous or glossy; one list of four forms gave each plant one of the four, so no ear was both awned
+    and glaucous):
+        inflorescence: {awns: {awned: {...}, awnless: {...}}, wax: {glaucous: {...}, glossy: {...}}}
+    Each aspect is a slot "<organ>.<aspect>", and a plant takes one form of each slot. A plain list of forms
+    {organ: {form_id: {...}}} (cards before 22 Dec) is one slot named after the organ."""
+    if not isinstance(raw, dict):
+        return {}, []
+    out, errs = {}, []
+    for organ, val in raw.items():
+        if not isinstance(val, dict) or not val:
+            errs.append(f"organ_forms.{organ}: its aspects, each with its forms ({{<aspect>: {{<form_id>: "
+                        f"{{description, types, sources}}}}}})")
+            continue
+        forms = {k: v for k, v in val.items() if _is_form(v)}
+        if forms and len(forms) == len(val):
+            out[str(organ)] = forms
+        elif forms:
+            errs.append(f"organ_forms.{organ}: mixes forms ({', '.join(map(str, forms))}) with aspects; put every form "
+                        f"under the aspect it varies ({{<aspect>: {{<form_id>: ...}}}})")
+        else:
+            for aspect, fs in val.items():
+                if not isinstance(fs, dict) or not fs or not all(_is_form(v) for v in fs.values()):
+                    errs.append(f"organ_forms.{organ}.{aspect}: an aspect is a mapping of its forms {{<form_id>: "
+                                f"{{description, types, sources}}}}")
+                    continue
+                out[f"{organ}.{aspect}"] = fs
+    return out, errs
+
+
+def slot_organ(slot: str) -> str:
+    """The organ of a form slot ("inflorescence.awns" -> "inflorescence")."""
+    return str(slot).split(".", 1)[0]
+
+
+def slot_label(slot: str) -> str:
+    """A form slot in words: "inflorescence.awns" -> "inflorescence (awns)", "flag_leaf" -> "flag leaf"."""
+    o, _, a = str(slot).partition(".")
+    return o.replace("_", " ") + (f" ({a.replace('_', ' ')})" if a else "")
+
+
 def organ_forms(card: dict) -> dict:
-    """identity.organ_forms: {organ: {form_id: {description, types, sources}}}: the forms one organ takes within the
-    crop (awned or awnless ear, erect or drooping leaves), where the rest of the plant stays the same. Unlike a plant
-    type, a form changes one organ; it occurs in the plant types `types` names (all of them when it names none)."""
-    v = (card.get("identity") or {}).get("organ_forms") or {}
-    return v if isinstance(v, dict) else {}
+    """identity.organ_forms by slot: {slot: {form_id: {description, types, sources}}}, the forms one organ takes
+    within the crop (awned or awnless ear, erect or drooping leaves) while the rest of the plant stays the same,
+    one slot per aspect of an organ (form_slots). Unlike a plant type, a form changes one organ; it occurs in the
+    plant types `types` names (all of them when it names none). A plant takes one form of each slot."""
+    return form_slots((card.get("identity") or {}).get("organ_forms"))[0]
 
 
 def forms_for_type(card: dict, ptype: str | None) -> dict[str, list[str]]:
-    """The forms each organ may take in plants of one plant type: {organ: [form_id, ...]} (organs with forms only)."""
+    """The forms each slot may take in plants of one plant type: {slot: [form_id, ...]} (slots with forms only)."""
     out = {}
     for organ, forms in organ_forms(card).items():
         ok = [f for f, v in (forms or {}).items()
@@ -535,7 +583,7 @@ def forms_for_type(card: dict, ptype: str | None) -> dict[str, list[str]]:
 
 
 def form_ids(card: dict) -> dict[str, str]:
-    """{form_id: organ} over every organ's forms."""
+    """{form_id: slot} over every slot's forms."""
     return {f: organ for organ, forms in organ_forms(card).items() if isinstance(forms, dict) for f in forms}
 
 
@@ -551,14 +599,18 @@ def _organ_form_errs(card: dict, present: set, groups: set) -> list[str]:
                if isinstance(r, dict) and r.get("organ_form") is not None]
         return [f"{w}: organ_form names a form, but identity.organ_forms gives none" for w in bad]
     if not isinstance(raw, dict) or not raw:
-        return ["identity.organ_forms: a mapping {organ: {form_id: {description, types, sources}}} (leave it out "
-                "when no organ takes forms)"]
-    errs, seen = [], {}
-    for organ, forms in raw.items():
-        w = f"identity.organ_forms.{organ}"
+        return ["identity.organ_forms: a mapping {organ: {aspect: {form_id: {description, types, sources}}}} (leave "
+                "it out when no organ takes forms)"]
+    slots, fmt = form_slots(raw)
+    errs, seen = [f"identity.{e}" for e in fmt], {}
+    for slot, forms in slots.items():
+        organ = slot_organ(slot)
+        w = f"identity.organ_forms.{slot}"
         if organ not in present - {"plant"}:
             errs.append(f"{w}: {organ!r} is not an organ of this card")
-        if not isinstance(forms, dict) or len(forms) < 2:
+        if "." in slot and not re.fullmatch(r"[a-z][a-z0-9_]*", slot.split(".", 1)[1]):
+            errs.append(f"{w}: the aspect is lower_case_with_underscores (awns, wax, angle)")
+        if len(forms) < 2:
             errs.append(f"{w}: give at least two forms ({{form_id: {{description, types, sources}}}}); one form is "
                         "no variation")
             continue
@@ -567,8 +619,8 @@ def _organ_form_errs(card: dict, present: set, groups: set) -> list[str]:
             if not re.fullmatch(r"[a-z][a-z0-9_]*", str(f)):
                 errs.append(f"{fw}: the id is lower_case_with_underscores")
             if f in seen:
-                errs.append(f"{fw}: form id also used for {seen[f]}; form ids are unique across organs")
-            seen[f] = organ
+                errs.append(f"{fw}: form id also used for {seen[f]}; form ids are unique across organs and aspects")
+            seen[f] = slot
             if not isinstance(v, dict):
                 errs.append(f"{fw}: a mapping with description, types and sources")
                 continue
@@ -581,9 +633,9 @@ def _organ_form_errs(card: dict, present: set, groups: set) -> list[str]:
                 errs.append(f"{fw}: types {unknown} not in identity.plant_types")
             errs += _sources(v.get("sources"), fw)
         for g in sorted(groups):
-            if not forms_for_type(card, g).get(organ):
+            if not forms_for_type(card, g).get(slot):
                 errs.append(f"{w}: no form occurs in plant type {g!r}; every plant type needs at least one form of "
-                            f"the {organ}")
+                            f"the {slot_label(slot)}")
     for sec in TYPE_ROWS:
         for i, r in enumerate(card.get(sec) or []):
             if not isinstance(r, dict) or r.get("organ_form") is None:
@@ -591,7 +643,7 @@ def _organ_form_errs(card: dict, present: set, groups: set) -> list[str]:
             f, w = r["organ_form"], f"{sec}[{i}]"
             if f not in seen:
                 errs.append(f"{w}: organ_form {f!r} is not a form in identity.organ_forms")
-            elif r.get("group") and r["group"] not in (raw[seen[f]][f].get("types") or [r["group"]]):
+            elif r.get("group") and r["group"] not in (slots[seen[f]][f].get("types") or [r["group"]]):
                 errs.append(f"{w}: organ_form {f!r} does not occur in plant type {r['group']!r}")
     return errs
 

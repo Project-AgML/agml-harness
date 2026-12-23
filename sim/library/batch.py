@@ -134,10 +134,14 @@ def type_forms(card: dict, ptype: str | None, skip=()) -> dict[str, list[str]]:
     return {o: fs for o, fs in out.items() if fs}
 
 
-def draw_forms(card: dict, ptype: str | None, n: int, seed: int, skip=()) -> list[dict | None]:
-    """The organ forms of n plants of one plant type, {organ: form_id} each (None when the card gives no forms for
-    the type): every combination of the forms that occur in the type, in turn from a seeded start, so a batch of
-    at least as many plants as combinations has each one. Its own generator: the targets do not change."""
+def draw_forms(card: dict, ptype: str | None, n: int, seed: int, skip=(), shuffled: bool = False) -> list[dict | None]:
+    """The organ forms of n plants of one plant type, {slot: form_id} each, one form of every slot (an organ's
+    aspect, cards.form_slots; None when the card gives no forms for the type): every combination of the forms that
+    occur in the type, in turn from a seeded start, so a batch of at least as many plants as combinations has each
+    one. shuffled: the combinations in a seeded order instead of the nested one, where a batch smaller than the
+    number of combinations kept the slowest slot's form for every plant (22 Dec: with aspects, 4 slots of 2 forms
+    are 16 combinations); batches drawn before it (no design.forms_shuffled) regenerate as they were drawn. Its own
+    generator: the targets do not change."""
     per = type_forms(card, ptype, skip)
     if not per:
         return [None] * n
@@ -145,12 +149,16 @@ def draw_forms(card: dict, ptype: str | None, n: int, seed: int, skip=()) -> lis
     combos = [{}]
     for o in organs:
         combos = [dict(c, **{o: f}) for c in combos for f in per[o]]
-    start = int(np.random.default_rng([seed, 7]).integers(len(combos)))
+    rng = np.random.default_rng([seed, 7])
+    start = int(rng.integers(len(combos)))
+    if shuffled:
+        combos = [combos[k] for k in rng.permutation(len(combos))]
     return [dict(combos[(start + i) % len(combos)]) for i in range(n)]
 
 
 def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: int, margin: float = MARGIN,
-                   aim: dict | None = None, skip_forms=None, correlated: bool = False) -> list[dict]:
+                   aim: dict | None = None, skip_forms=None, correlated: bool = False,
+                   forms_shuffled: bool = False) -> list[dict]:
     """n plants of one plant type. Each sampled trait by Latin hypercube, uniform over its card row widened by
     `margin` of its width on each side (not below 0 when the row is not). `aim` {trait: [[lo, hi], ...]}: plant j
     aims the j-th aimed trait (in turn) at one of its gaps, a point drawn uniformly in a gap chosen in turn, and the
@@ -165,7 +173,7 @@ def sample_targets(card: dict, sampled: dict, ptype: str | None, n: int, seed: i
     if corr is not None and n > len(traits) + 1:      # a correlation needs more plants than traits
         u = core.correlate(u, corr, rng)
     aimed = [t for t in traits if (aim or {}).get(t)]
-    forms_of = draw_forms(card, ptype, n, seed, skip_forms or ())
+    forms_of = draw_forms(card, ptype, n, seed, skip_forms or (), forms_shuffled)
     plants = []
     for i in range(n):
         t, rows, target, forms = {}, {}, None, forms_of[i]
@@ -534,7 +542,8 @@ def cmd_grow(a) -> None:
     design = {"targets": "Latin hypercube, uniform; wide: each card row widened by margin on each side; aimed: "
                          "plant j aims trait j (in turn) at one of its gaps, the others inside their rows",
               "margin": MARGIN, "aim": aim, "sampled": dict(fd.SAMPLED), "age_days": age,
-              "plant_seed": "seed * 1000 + j", "height_knob": fd.HEIGHT_KNOB, "correlated": True}
+              "plant_seed": "seed * 1000 + j", "height_knob": fd.HEIGHT_KNOB, "correlated": True,
+              "forms_shuffled": True}
     rd = renders_dir(lib) / "batches" / bid
     if not a.no_render:
         rd.mkdir(parents=True, exist_ok=True)
@@ -543,7 +552,8 @@ def cmd_grow(a) -> None:
     skip = sorted(not_built(link))
     if skip:
         design["forms_not_built"] = skip
-    targets = sample_targets(card, fd.SAMPLED, a.type, a.n, seed, MARGIN, aim, skip, correlated=True)
+    targets = sample_targets(card, fd.SAMPLED, a.type, a.n, seed, MARGIN, aim, skip, correlated=True,
+                             forms_shuffled=True)
     for j, p in enumerate(targets):
         try:
             rec, built = bld.plant_record(fd, link, p, j, seed * 1000 + j, a.type, age)
@@ -755,7 +765,7 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         h, ps = heads[b["id"]]
         again = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"],
                                h["design"]["margin"], h["design"]["aim"], h["design"].get("forms_not_built"),
-                               h["design"].get("correlated", False))
+                               h["design"].get("correlated", False), h["design"].get("forms_shuffled", False))
         bad = [p["j"] for p, q in zip(ps, again)
                if any(abs(p["targets"][t] - q["targets"][t]) > 1e-12 for t in q["targets"])
                or p.get("forms") != q.get("forms")]
@@ -824,7 +834,7 @@ def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict,
         h, ps = heads[p["batch"]]
         q = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"], h["design"]["margin"],
                            h["design"]["aim"], h["design"].get("forms_not_built"),
-                           h["design"].get("correlated", False))[p["batch_plant"]]
+                           h["design"].get("correlated", False), h["design"].get("forms_shuffled", False))[p["batch_plant"]]
         rec, built = bld.plant_record(fd, link, q, p["batch_plant"], p["seed"], h["plant_type"], h["design"]["age_days"])
         stored = {k: v for k, v in ps[p["batch_plant"]].items() if k in rec and k != "i"}
         d = bld.differences(stored, {k: v for k, v in rec.items() if k in stored})

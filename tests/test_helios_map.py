@@ -137,6 +137,12 @@ def test_every_card_organ_form_says_what_will_show_it(tmp_path):
     assert any("by is one of" in e for e in hm.problems(_map(organ_forms=forms), FORM_CARD, src)[0])
 
 
+def test_aspect_forms_are_keyed_organ_aspect_form(tmp_path):
+    card = {"identity": {"organ_forms": {"leaf": {"angle": {"erect": {"description": "up"},
+                                                            "droopy": {"description": "down"}}}}}}
+    assert hm.card_forms(card) == ["leaf.angle.erect", "leaf.angle.droopy"]
+
+
 def test_check_asks_helios_for_the_named_model(tmp_path):
     run = tmp_path / "run"
     (run / "cards/crops/poaceae").mkdir(parents=True)

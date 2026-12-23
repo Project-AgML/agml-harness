@@ -20,8 +20,8 @@ of what the builder believed Helios can do, tied to the Helios source of the run
     build_parameters:               # every build parameter of the model (helios_build_parameters): per-plant values
       tiller_count: {sets: "tillers per plant", source: "plugins/plantarchitecture/src/PlantLibrary.cpp:6705"}
     organ_forms:                    # every organ form on the card: how a build can show it
-      flag_leaf.droopy: {by: helios_parameter, parameter: leaf_pitch, how: "blade pitch raised toward horizontal"}
-      spike_inflorescence.awnless: {by: not_built, how: "the ear mesh always draws awn-like glume tips"}
+      flag_leaf.angle.wide: {by: helios_parameter, parameter: leaf_pitch, how: "blade pitch raised toward horizontal"}
+      inflorescence.awns.awnless: {by: not_built, how: "the ear mesh always draws awn-like glume tips"}
     traits:                         # every trait on the card
       plant_height: {status: parameter, parameter: internode_length_max, how: "...", source: "file:line"}
       flag_leaf_angle: {status: fixed, value: "33 deg", source: "file:line"}
@@ -98,9 +98,9 @@ def card_traits(card: dict) -> list[str]:
 
 
 def card_forms(card: dict) -> list[str]:
-    """The card's organ forms as "organ.form"."""
-    of = (card.get("identity") or {}).get("organ_forms") or {}
-    return [f"{o}.{f}" for o, fs in of.items() if isinstance(fs, dict) for f in fs]
+    """The card's organ forms as "<organ>.<aspect>.<form>" ("<organ>.<form>" for an organ with one plain list)."""
+    from agml_agent import cards
+    return [f"{o}.{f}" for o, fs in cards.organ_forms(card).items() for f in fs]
 
 
 def problems(m: dict, card: dict, src_root: Path | None, build_names: list[str] | None = None) -> tuple[list[str], list[str]]:
@@ -155,7 +155,7 @@ def problems(m: dict, card: dict, src_root: Path | None, build_names: list[str] 
             src(f"build_parameters {n}", e.get("source"), str(n))
     forms = m.get("organ_forms") or {}
     if not isinstance(forms, dict):
-        err.append("organ_forms: a mapping organ.form -> {by, how}")
+        err.append("organ_forms: a mapping organ.aspect.form -> {by, how}")
         forms = {}
     for f in card_forms(card):
         e = forms.get(f)

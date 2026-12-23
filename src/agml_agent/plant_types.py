@@ -16,17 +16,21 @@ The file: memory/cards/<genus_species>/plant_types.yaml in the run
         sources: [{ref: <KB url or doi>, quote: <exact text at that source>, accessed: <date>}]
     organ_forms:                # optional: forms of one organ within the crop, the rest of the plant the same
       <organ>:                  # an organ id of the vocabulary, e.g. inflorescence
-        <form_id>:              # e.g. awned, awnless; ids unique across organs
-          description: what this form of the organ looks like
-          types: [<type_id>, ...]                  # the plant types it occurs in; leave out for all
-          sources: [{ref, quote, accessed}]
+        <aspect>:               # what the forms vary, e.g. awns, wax, angle: a plant takes one form of each aspect
+          <form_id>:            # e.g. awned, awnless; ids unique across organs and aspects
+            description: what this form of the organ looks like
+            types: [<type_id>, ...]                # the plant types it occurs in; leave out for all
+            sources: [{ref, quote, accessed}]
     considered:                 # every other split found in the sources, and why it is not a type
       <name>: {why: <reason>, sources: [...]}      # sources optional
 
 A form of one organ (awned or awnless ear, erect or drooping leaves) is not a plant type: the plant's structure is
 the same. It goes in organ_forms, which the card copies to identity.organ_forms and the library varies within each
-type. Checked for organ_forms: each organ in the vocabulary, at least two forms, ids unique, a description and a
-source for each form (quotes looked up), its types among the plant types, and every type with a form of each organ.
+type. Forms that vary different things go under different aspects (an ear awned or awnless, and glaucous or
+glossy: two aspects, so an ear can be both awned and glaucous); a plain list of forms under the organ (files before
+22 Dec) is one aspect. Checked for organ_forms: each organ in the vocabulary, at least two forms per aspect, ids
+unique, a description and a source for each form (quotes looked up), its types among the plant types, and every
+type with a form of each aspect.
 
 Checked here: at least one type; ids are snake_case; every type has a description and a source; every quote is
 found at its source in the knowledge base; every considered split has a reason; and a crop with one type must say
@@ -105,14 +109,19 @@ def form_problems(forms, types: set, organs: set | None = None) -> list[str]:
     if forms is None:
         return []
     if not isinstance(forms, dict) or not forms:
-        return ["organ_forms: a mapping {<organ>: {<form_id>: {description, types, sources}}}; leave it out when "
-                "no organ of the crop takes forms"]
-    errs, seen = [], {}
-    for organ, fs in forms.items():
-        w = f"organ_forms.{organ}"
+        return ["organ_forms: a mapping {<organ>: {<aspect>: {<form_id>: {description, types, sources}}}}; leave it "
+                "out when no organ of the crop takes forms"]
+    from agml_agent import cards
+    slots, errs = cards.form_slots(forms)
+    seen = {}
+    for slot, fs in slots.items():
+        organ = cards.slot_organ(slot)
+        w = f"organ_forms.{slot}"
         if organs is not None and organ not in organs:
             errs.append(f"{w}: {organ!r} is not an organ of the vocabulary (vocab_search kind organs)")
-        if not isinstance(fs, dict) or len(fs) < 2:
+        if "." in slot and not ID.match(slot.split(".", 1)[1]):
+            errs.append(f"{w}: the aspect must be snake_case, e.g. awns")
+        if len(fs) < 2:
             errs.append(f"{w}: give at least two forms; one form is no variation")
             continue
         for f, e in fs.items():
@@ -120,10 +129,10 @@ def form_problems(forms, types: set, organs: set | None = None) -> list[str]:
             if not ID.match(str(f)):
                 errs.append(f"{fw}: the id must be snake_case, e.g. awnless")
             if f in seen:
-                errs.append(f"{fw}: id also used under {seen[f]}; form ids are unique across organs")
+                errs.append(f"{fw}: id also used under {seen[f]}; form ids are unique across organs and aspects")
             if f in types:
                 errs.append(f"{fw}: id is also a plant type; use another name")
-            seen[f] = organ
+            seen[f] = slot
             if not isinstance(e, dict):
                 errs.append(f"{fw}: give description, types and sources")
                 continue
@@ -138,7 +147,7 @@ def form_problems(forms, types: set, organs: set | None = None) -> list[str]:
                 errs.append(f"{fw}: sources: at least one {{ref, quote, accessed}} that shows this form in the crop")
         for t in sorted(types):
             if not any(isinstance(e, dict) and (not e.get("types") or t in (e.get("types") or [])) for e in fs.values()):
-                errs.append(f"{w}: no form occurs in plant type {t!r}; every type needs a form of each organ "
+                errs.append(f"{w}: no form occurs in plant type {t!r}; every type needs a form of each aspect "
                             f"(give the form's types, or leave types out when it occurs in all)")
     return errs
 
@@ -175,7 +184,7 @@ def check(run: Path, crop: str, kb_path: Path | None) -> dict:
     types = list(doc["types"]) if isinstance(doc, dict) and isinstance(doc.get("types"), dict) else []
     forms = doc.get("organ_forms") if isinstance(doc, dict) and isinstance(doc.get("organ_forms"), dict) else {}
     return {"ok": not errs, "file": rel, "errors": errs, "types": types,
-            "organ_forms": {o: list(f) for o, f in forms.items() if isinstance(f, dict)},
+            "organ_forms": {o: list(f) for o, f in cards.form_slots(forms)[0].items()},
             "considered": list((doc or {}).get("considered") or {}) if isinstance(doc, dict) else []}
 
 
@@ -197,9 +206,9 @@ def card_mismatch(card: dict, doc: dict | None) -> list[str]:
         errs.append(f"identity.plant_types: {', '.join(extra)} is not one of the chosen plant types "
                     f"({', '.join(want)}); change memory/cards/<genus_species>/plant_types.yaml only with a source, "
                     f"and say why in your log")
-    want_f = {o: sorted(f) for o, f in (doc.get("organ_forms") or {}).items() if isinstance(f, dict)}
     from agml_agent import cards
-    have_f = {o: sorted(f) for o, f in cards.organ_forms(card).items() if isinstance(f, dict)}
+    want_f = {o: sorted(f) for o, f in cards.form_slots(doc.get("organ_forms"))[0].items()}
+    have_f = {o: sorted(f) for o, f in cards.organ_forms(card).items()}
     if want_f != have_f:
         errs.append(f"identity.organ_forms: must be the organ forms chosen in the types session ("
                     f"{'; '.join(f'{o}: {chr(44).join(f)}' for o, f in want_f.items()) or 'none'}), each with its "

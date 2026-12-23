@@ -175,3 +175,18 @@ def test_the_card_must_copy_the_chosen_organ_forms():
     assert pt.card_mismatch(card, doc) == []
     assert pt.card_mismatch({"identity": {"plant_types": {"tall": {}, "semi_dwarf": {}}, "organ_forms": FORMS}},
                             TWO)                                        # forms the types session did not choose
+
+
+def test_organ_forms_grouped_by_aspect_in_plant_types():
+    types = {"semi_dwarf", "tall"}
+    wax = {"glaucous": dict(FORMS["inflorescence"]["awned"], description="bluish wax bloom"),
+           "glossy": dict(FORMS["inflorescence"]["awned"], description="plain green")}
+    grouped = {"inflorescence": {"awns": FORMS["inflorescence"], "wax": wax}}
+    assert pt.form_problems(grouped, types) == []
+    mixed = {"inflorescence": dict(FORMS["inflorescence"], wax=wax)}
+    assert any("mixes forms" in e for e in pt.form_problems(mixed, types))
+    doc = dict(TWO, organ_forms=grouped)
+    card = {"identity": {"plant_types": {"tall": {}, "semi_dwarf": {}}, "organ_forms": grouped}}
+    assert pt.card_mismatch(card, doc) == []
+    card["identity"]["organ_forms"] = {"inflorescence": dict(FORMS["inflorescence"], **wax)}   # one flat list
+    assert any("organ forms chosen in the types session" in e for e in pt.card_mismatch(card, doc))

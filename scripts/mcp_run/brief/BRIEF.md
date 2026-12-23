@@ -50,10 +50,11 @@ types:                       # each a form the crop is grown in that changes the
     sources: [{ref: <KB url or doi>, quote: <exact text at that source>, accessed: <date>}]
 organ_forms:                 # optional: the forms one organ takes, the rest of the plant the same
   <organ>:                   # vocab organ id, e.g. inflorescence, leaf
-    <form_id>:               # e.g. awned, awnless; at least two per organ, ids unique
-      description: what this form of the organ looks like
-      types: [<type_id>, ...]    # the plant types it occurs in, from the sources; leave out for all
-      sources: [...]
+    <aspect>:                # what the forms vary, e.g. awns, wax, angle; a plant takes one form of each aspect
+      <form_id>:             # e.g. awned, awnless; at least two per aspect, ids unique
+        description: what this form of the organ looks like
+        types: [<type_id>, ...]    # the plant types it occurs in, from the sources; leave out for all
+        sources: [...]
 considered:                  # every other split you found in the sources, and why it is not a type
   <name>: {why: <reason>, sources: [...]}
 ```
@@ -61,7 +62,10 @@ considered:                  # every other split you found in the sources, and w
 Search for height classes, growth habit, branching, how the stem or shoot ends, and leaf, flower, ear or fruit forms.
 **A form of one organ is not a plant type** (awned or awnless ear, erect or drooping leaves, waxy or green leaves):
 put it in `organ_forms`, with a quote for each form and the plant types it occurs in where a source says so. The
-library then grows every form within each type.
+library then grows every form within each type. **Forms that vary different things go under different aspects of
+the organ**: an ear that is awned or awnless, and also glaucous or glossy, has two aspects (`awns`, `wax`), so a
+plant can have an ear that is both awned and glaucous, as real ones do. Put only forms that exclude each other in
+one aspect.
 **Decide a type by whether the form exists, not by whether the knowledge base gives it its own ranges.** Ranges are
 the card's work: where no source separates the types, the card gives one shared row and says why in
 `same_for_types`. One type is a claim that the crop has no structural forms: then `considered` must say which splits
@@ -107,7 +111,7 @@ new_terms: {traits: {<id>: {organ: <organ>, category: size, units: [m], measure:
 identity: {accepted_name: Genus species, common_names: [...], synonyms: [], family: Familyaceae, eppo_code: XXXXX,
            gbif_id: null, form: <forms id>,
            plant_types: {<type_id>: {description: what sets it apart in the plant's structure, sources: [...]}},
-           organ_forms: {<organ>: {<form_id>: {description: , types: [...], sources: [...]}}}}   # as in plant_types.yaml
+           organ_forms: {<organ>: {<aspect>: {<form_id>: {description: , types: [...], sources: [...]}}}}}   # as in plant_types.yaml
 organs: {<organ>: plant, <organ>: <parent organ>}                 # vocab organ ids
 architecture:                                                     # how the plant is put together (below)
   - {organ: <organ>, attached_to: <organ or plant>, position: top, direction: pendulous, posture: nodding,
@@ -182,7 +186,7 @@ parameters:                  # the Helios parameters a build can set for this cr
 build_parameters:            # every build parameter the model accepts (helios_build_parameters)
   tiller_count: {sets: "tillers per plant", source: "<path>:<line>"}
 organ_forms:                 # every organ form on the card: what will show it
-  <organ>.<form_id>: {by: helios_parameter | build_parameter | colour | own_geometry | not_built,
+  <organ>.<aspect>.<form_id>: {by: helios_parameter | build_parameter | colour | own_geometry | not_built,
                       parameter: <name, for the two parameter kinds>, how: "..."}
 traits:                      # every trait on the card
   plant_height: {status: parameter, parameter: internode_length_max, how: "...", source: "<path>:<line>"}
@@ -289,7 +293,7 @@ SAMPLED = {"<trait>": None | "group" | "<context phrase>"}   # traits drawn from
 HEIGHT_KNOB = {"parameter": "<name>", "trials": (k0, k1), "range": (lo, hi)}   # solved so height hits its target
 RENDER_HEIGHT = <m>       # the whole plant must be in the frame; CLOSE_UP_DISTANCE = <m> for the close-up
 def settings(t, variant=None, forms=None) -> dict   # targets {trait: value} of a plant of type `variant` -> settings
-                                               # (JSON); forms {organ: form_id} when the card has organ_forms: keep
+                                               # (JSON); forms {"<organ>.<aspect>": form_id} when the card has organ_forms: keep
                                                # what build needs to draw that form in the settings
 def height_target(t, variant=None) -> float
 def prepare(s, age, seed, variant=None) -> dict

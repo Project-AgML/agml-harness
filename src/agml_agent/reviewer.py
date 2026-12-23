@@ -182,8 +182,12 @@ def _context(card: dict, forms: dict | None = None) -> dict:
             "common_one": (common[0] if common else ident.get("accepted_name", "the crop")),
             "form": form, "form_text": ((forms or {}).get(form) or {}).get("description", ""),
             "shapes": "\n".join(shapes) or "- (no shape sentences)", "rows": "\n".join(rows) or "- (none)",
-            "form_desc": {o: {f: (d or {}).get("description", "") for f, d in (fs or {}).items()}
-                          for o, fs in (ident.get("organ_forms") or {}).items()}}
+            "form_desc": _form_desc(card)}
+
+
+def _form_desc(card: dict) -> dict:
+    from agml_agent import cards
+    return {o: {f: (d or {}).get("description", "") for f, d in fs.items()} for o, fs in cards.organ_forms(card).items()}
 
 
 FORMS_OF = """It is built as these forms of its organs, from the card: {forms}. Judge it as a {common_one} plant
@@ -197,7 +201,8 @@ def forms_text(row: dict, ctx: dict) -> str:
     desc = ctx.get("form_desc") or {}
     if not fs:
         return ""
-    parts = [f"{o.replace('_', ' ')} {f} ({(desc.get(o) or {}).get(f) or 'no description'})" for o, f in sorted(fs.items())]
+    from agml_agent import cards
+    parts = [f"{cards.slot_label(o)} {f} ({(desc.get(o) or {}).get(f) or 'no description'})" for o, f in sorted(fs.items())]
     return FORMS_OF.format(forms="; ".join(parts), common_one=ctx.get("common_one", "crop"))
 
 
@@ -427,7 +432,7 @@ def form_prompt(card: dict, ctx: dict, task: dict, shots: dict | None = None) ->
     fs = cards.organ_forms(card)[task["organ"]]
     lines = "\n".join(f"- {p['form']}: {(fs.get(p['form']) or {}).get('description', '')}"
                       for p in sorted(task["plants"], key=lambda p: p["form"]))
-    organ = task["organ"].replace("_", " ")
+    organ = cards.slot_label(task["organ"])
     have = sum(1 for p in task["plants"] if p["plant"] in (shots or {}))
     close = (f"close-ups of each plant's {organ}" if have == len(task["plants"])
              else f"close-ups of each plant's {organ} where it was found, else of its main organ" if have
@@ -897,7 +902,8 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         if kind == "forms":
             if len(r["plants"]) < 2:
                 return {}
-            shots = organ_shots(lib, r["organ"], [p["plant"] for p in r["plants"]])
+            from agml_agent import cards
+            shots = organ_shots(lib, cards.slot_organ(r["organ"]), [p["plant"] for p in r["plants"]])
             a = ask(form_prompt(card, ctx, r, shots), forms_sheet(lib, r, shots))
             return {**a, "close_ups": "organ" if len(shots) == len(r["plants"]) else
                     f"organ for {len(shots)} of {len(r['plants'])}, main organ for the rest" if shots else "main organ"}

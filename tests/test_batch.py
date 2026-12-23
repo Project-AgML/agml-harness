@@ -292,6 +292,35 @@ def test_forms_are_drawn_in_turn_and_regenerate():
     assert all("forms" not in p for p in plain)                                         # no forms: records unchanged
 
 
+ACARD = {"identity": {"accepted_name": "Triticum aestivum", "form": "tillering_grass",
+                      "groups": {"tall": "no Rht", "semi_dwarf": "Rht"},
+                      "organ_forms": {"inflorescence": {"awns": {"awned": {"description": "awns"},
+                                                                 "awnless": {"description": "none"}},
+                                                        "wax": {"glaucous": {"description": "wax"},
+                                                                "glossy": {"description": "green"}}},
+                                      "flag_leaf": {"wax": {"glaucous_flag_leaf": {"description": "wax"},
+                                                            "glossy_flag_leaf": {"description": "green"}},
+                                                    "angle": {"narrow": {"description": "up"},
+                                                              "wide": {"description": "out"}}}}},
+         "traits": [{"trait": "plant_height", "min": 0.5, "max": 1.0, "unit": "m", "sources": SRC}]}
+
+
+def test_each_plant_takes_one_form_of_each_aspect():
+    """22 Dec: one form per aspect, so an ear can be awned and glaucous; 16 combinations of 4 aspects. Shuffled,
+    a batch smaller than that still varies every aspect; unshuffled (batches drawn before) it is as it was."""
+    ps = batch.sample_targets(ACARD, {"plant_height": None}, "tall", 16, seed=5, forms_shuffled=True)
+    slots = {"inflorescence.awns", "inflorescence.wax", "flag_leaf.wax", "flag_leaf.angle"}
+    assert all(set(p["forms"]) == slots for p in ps)
+    assert len({tuple(sorted(p["forms"].items())) for p in ps}) == 16
+    assert any(p["forms"]["inflorescence.awns"] == "awned" and p["forms"]["inflorescence.wax"] == "glaucous" for p in ps)
+    for seed in range(20):
+        six = batch.sample_targets(ACARD, {"plant_height": None}, "tall", 6, seed=seed, forms_shuffled=True)
+        assert sum(len({p["forms"][s] for p in six}) == 2 for s in slots) >= 3     # the batch varies most aspects
+    old = batch.sample_targets(ACARD, {"plant_height": None}, "tall", 6, seed=5)
+    ang = [p["forms"]["flag_leaf.angle"] for p in old]                           # nested order, as before:
+    assert sum(a != b for a, b in zip(ang, ang[1:])) <= 1                        # the slowest slot changes once at most
+
+
 def test_targets_do_not_change_when_forms_are_added():
     nof = {k: v for k, v in FCARD["identity"].items() if k != "organ_forms"}
     a = batch.sample_targets(dict(FCARD, identity=nof), {"plant_height": None}, "tall", 10, seed=9)
