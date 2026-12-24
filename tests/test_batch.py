@@ -447,3 +447,25 @@ def test_the_library_must_keep_the_cards_correlations():
     assert e == [] and "not tested (|r| 0.16 < 0.3)" in w[0]
     flat = _plants([(x, 0.3) for x in h])
     assert "does not vary" in batch.correlation_problems(REL, flat)[0][0]
+
+
+def test_a_correlation_with_a_trait_no_plant_measures_is_named():
+    """24 Dec: run 5's card had 5 of 10 correlations on traits the build does not make (grain weight, leaf
+    thickness); they are named as not checkable instead of dropped."""
+    h = np.linspace(0.6, 1.0, 30)
+    card = {"relations": [{"kind": "correlation", "traits": ["plant_height", "thousand_grain_weight"], "r": 0.8}]}
+    e, w = batch.correlation_problems(card, _plants(zip(h, 0.4 * h)))
+    assert e == [] and w == ["correlation plant_height ~ thousand_grain_weight (card r +0.80): cannot be checked, "
+                             "no plant measures thousand_grain_weight (not built)"]
+
+
+def test_the_manifest_keeps_what_is_not_drawn_with_the_reasons():
+    link = {"not_built": {"leaf_sheath": "the model draws no sheath: the internode runs up to the ligule",
+                          "internode": {"drawn_as": "stem", "why": "each internode is a segment of the stem tube"}},
+            "forms": {"awnless": {"status": "not_built", "reason": "the ear mesh always draws its awns"},
+                      "awned": {"changes": "Helios's ear as it is"}}}
+    assert batch.not_drawn(link) == {
+        "organs_drawn_as_part_of_another": {"internode": {"drawn_as": "stem",
+                                                          "why": "each internode is a segment of the stem tube"}},
+        "organs_absent": {"leaf_sheath": "the model draws no sheath: the internode runs up to the ligule"},
+        "forms_not_built": {"awnless": "the ear mesh always draws its awns"}}

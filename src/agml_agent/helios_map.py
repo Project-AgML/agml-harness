@@ -13,15 +13,15 @@ of what the builder believed Helios can do, tied to the Helios source of the run
       what Helios's model of this crop grows, in a few sentences
     organs:                         # every organ on the card
       leaf: {helios: drawn, how: "one blade per phytomer, ...", source: "plugins/plantarchitecture/src/PlantLibrary.cpp:812"}
-      leaf_sheath: {helios: not_drawn, how: "the internode tube runs up to the ligule; no sheath mesh"}
+      <organ>: {helios: not_drawn, how: "what Helios does in its place, and why it is not built"}
     parameters:                     # Helios parameters a build can set for this crop
       - {name: internode_length_max, shoot: mainstem, default: 0.15, sets: "length of each internode",
          source: "plugins/plantarchitecture/src/PlantLibrary.cpp:1400"}
     build_parameters:               # every build parameter of the model (helios_build_parameters): per-plant values
       tiller_count: {sets: "tillers per plant", source: "plugins/plantarchitecture/src/PlantLibrary.cpp:6705"}
     organ_forms:                    # every organ form on the card: how a build can show it
-      flag_leaf.angle.wide: {by: helios_parameter, parameter: leaf_pitch, how: "blade pitch raised toward horizontal"}
-      inflorescence.awns.awnless: {by: not_built, how: "the ear mesh always draws awn-like glume tips"}
+      <organ>.<aspect>.<form_id>: {by: helios_parameter, parameter: <name>, how: "what the parameter changes"}
+      <organ>.<aspect>.<form_id>: {by: not_built, how: "what Helios does in its place, and why it is not built"}
     traits:                         # every trait on the card
       plant_height: {status: parameter, parameter: internode_length_max, how: "...", source: "file:line"}
       flag_leaf_angle: {status: fixed, value: "33 deg", source: "file:line"}

@@ -138,11 +138,9 @@ def architecture_check(card: dict, plants: list[dict], link: dict | None = None)
         if p["structure"].get("error"):
             return [f"plant {p['i']}: {p['structure']['error']}"], []
     link = link or {}
-    not_built = link.get("not_built") or {}
+    not_built, nb_errs = core.organs_not_drawn(link)
+    err += nb_errs
     card_organs = set(card.get("organs") or {})
-    if not isinstance(not_built, dict) or not all(isinstance(v, str) and v.strip() for v in not_built.values()):
-        err.append("LINK not_built: a mapping {card organ: why the model does not build it}")
-        not_built = {}
     axis = plants[0]["structure"].get("axis")
     if card_organs and axis not in card_organs:
         err.append(f"the main stem {axis!r} is not an organ of the card: set LINK axis to the card organ that is the "
@@ -153,8 +151,17 @@ def architecture_check(card: dict, plants: list[dict], link: dict | None = None)
         has = [p["i"] for p in plants if ((p["structure"].get("organs") or {}).get(organ) or {}).get("count")]
         if has:
             err.append(f"LINK not_built: {organ} is declared not built but is recorded on plants {has[:10]}")
-    if not_built:
-        warn.append("not built (LINK not_built): " + "; ".join(f"{o}: {why}" for o, why in sorted(not_built.items())))
+        part = not_built[organ]["drawn_as"]
+        if part and (part not in card_organs or part in not_built):
+            err.append(f"LINK not_built.{organ}: drawn_as {part!r} is not a card organ the plants are built with")
+    drawn_as = {o: v for o, v in not_built.items() if v["drawn_as"]}
+    absent = {o: v for o, v in not_built.items() if not v["drawn_as"]}
+    if drawn_as:
+        warn.append("drawn as part of another organ (LINK not_built): "
+                    + "; ".join(f"{o} as part of {v['drawn_as']}: {v['why']}" for o, v in sorted(drawn_as.items())))
+    if absent:
+        warn.append("not drawn at all (LINK not_built): "
+                    + "; ".join(f"{o}: {v['why']}" for o, v in sorted(absent.items())))
     checks = [(f"architecture row {r.get('organ')} ({', '.join(f'{k} {r[k]}' for k in ('absent', 'attached_to', 'position', 'direction', 'posture', 'ends_in') if r.get(k))})",
                r) for r in card.get("architecture") or [] if isinstance(r, dict)]
     for label, r in checks:

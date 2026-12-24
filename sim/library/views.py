@@ -311,7 +311,7 @@ def cmd_organ(a) -> None:
         except ValueError as e:
             print(f"plant {spec}: {e}", flush=True)
             continue
-        pts = bld.organ_cloud(built, link, a.organ)
+        pts = bld.organ_instance(built, link, a.organ)     # one instance: the largest
         if pts is None or not len(pts):
             print(f"plant {i}: no {a.organ} (no primitive tagged part={a.organ}, and no Helios organ mapped to it)")
             continue

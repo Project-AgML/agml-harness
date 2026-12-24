@@ -91,3 +91,14 @@ def test_a_round_the_budget_stopped_is_not_compared_either(tmp_path):
     assert "stopped by the run's budget" in note
     assert (tmp_path / "memory/sim/x/foundation.py").read_text() == "v2"
     assert rounds.best(rounds.load(tmp_path, "x"))["round"] == "grow"
+
+
+def test_a_passing_check_counts_before_plants_passed(tmp_path):
+    """Run 5: fix3 (3 passed, check failing, 28 plants) against fix5 (1 passed, check ok, 68 plants)."""
+    _round(tmp_path, "fix3", "v3", 3, check_ok=False)
+    _round(tmp_path, "fix5", "v5", 1, check_ok=True)
+    assert rounds.after(tmp_path, "x", None) == ""
+    assert rounds.best(rounds.load(tmp_path, "x"))["round"] == "fix5"
+    _round(tmp_path, "fix6", "v6", 4, check_ok=False)                  # more passed but the check fails: worse
+    assert rounds.after(tmp_path, "x", None) != ""
+    assert (tmp_path / "memory/sim/x/foundation.py").read_text() == "v5"

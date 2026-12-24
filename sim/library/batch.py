@@ -318,6 +318,16 @@ def form_test(fd, link: dict, card: dict, ptype, p: dict, seed: int, age: float)
     return out
 
 
+def not_drawn(link: dict) -> dict:
+    """What the library's plants do not show, with the builder's reasons (LINK not_built and LINK forms), kept in the
+    manifest so it can be read after the run without the build file: card organs drawn as part of another organ,
+    card organs not drawn at all, and organ forms not built (never drawn on any plant)."""
+    organs, _ = core.organs_not_drawn(link)
+    return {"organs_drawn_as_part_of_another": {o: v for o, v in sorted(organs.items()) if v["drawn_as"]},
+            "organs_absent": {o: v["why"] for o, v in sorted(organs.items()) if not v["drawn_as"]},
+            "forms_not_built": dict(sorted(not_built(link).items()))}
+
+
 def not_built(link: dict) -> dict:
     """LINK forms the build says it cannot make: {form: reason}."""
     return {f: str(e.get("reason") or "").strip() for f, e in (link.get("forms") or {}).items()
@@ -483,7 +493,8 @@ def assemble(lib: Path, now: bool = False) -> dict:
            "superseded": [{"id": h["id"], "kept": h["kept"], "why": "grown from other inputs"} for h in old],
            "plants": {"file": "plants.jsonl", "count": len(kept), "sha256": core.sha256(lib / "plants.jsonl")},
            "coverage": {t: {"kept": c["kept"], "mean_spanned": c["mean_spanned"]} for t, c in cov.items()},
-           "renders": {"stored": False, "cache": rd.relative_to(ROOT).as_posix() if rd.is_relative_to(ROOT) else str(rd)}}
+           "renders": {"stored": False, "cache": rd.relative_to(ROOT).as_posix() if rd.is_relative_to(ROOT) else str(rd)},
+           "not_drawn": not_drawn(link)}
     (lib / "manifest.yaml").write_text(
         "# Crop library grown in batches by sim/library/batch.py; every kept plant rebuilds from its batch:\n"
         f"#   sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 {man['library']}\n"
@@ -710,6 +721,12 @@ def correlation_problems(card: dict, plants: list[dict]) -> tuple[list[str], lis
             continue
         a, b = rel["traits"]
         r_card = float(rel["r"])
+        unmeasured = [x for x in (a, b) if plants and not any(isinstance((p.get("measured") or {}).get(x), (int, float))
+                                                               for p in plants)]
+        if unmeasured:          # named, not dropped silently (24 Dec): a trait the plants do not measure
+            warn.append(f"correlation {a} ~ {b} (card r {r_card:+.2f}): cannot be checked, no plant measures "
+                        f"{' or '.join(unmeasured)} (not built)")
+            continue
         for t in sorted({p["group"] for p in plants}, key=str):
             pts = [(p["measured"][a], p["measured"][b]) for p in plants if p["group"] == t
                    and isinstance((p.get("measured") or {}).get(a), (int, float))

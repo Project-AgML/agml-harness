@@ -148,6 +148,15 @@ def organ_cloud(built, link: dict, organ: str) -> np.ndarray | None:
     return np.vstack(pts) if pts else None
 
 
+def organ_instance(built, link: dict, organ: str) -> np.ndarray | None:
+    """The points of one instance of a card organ, the largest (by the longest side of its box): what a close-up of
+    a form frames. 24 Dec: framed on every instance at once, a close-up of the flag leaf of a plant with 12 tillers
+    showed the whole top of the plant, and the reviewer could not judge the flag leaf's form."""
+    helios, tagged, _, _ = organ_points(built)
+    inst = [v for v in named_organs(helios, tagged, link).get(organ) or [] if len(v)]
+    return max(inst, key=lambda v: float((v.max(0) - v.min(0)).max())) if inst else None
+
+
 def organ_close_up(points: np.ndarray) -> tuple[list, float]:
     """Camera target and distance that frame an organ's points: the centre of their bounding box, far enough that
     the box's largest side fills about three quarters of the 30-degree close-up view."""

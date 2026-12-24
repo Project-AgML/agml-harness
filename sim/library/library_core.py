@@ -64,6 +64,32 @@ def read_link(link_dir: Path) -> dict:
     raise ValueError(f"{f}: no LINK = {{...}} at the top level (and no link.yaml)")
 
 
+MIN_REASON_WORDS = 5   # a reason an organ or form is not drawn: a sentence, not a word
+
+
+def organs_not_drawn(link: dict) -> tuple[dict, list[str]]:
+    """LINK not_built, read: ({card organ: {"drawn_as": <card organ> or None, "why": reason}}, errors).
+
+    Two kinds (24 Dec): an organ drawn as part of another one (internode as part of the stem, blade as the leaf) is
+    {"drawn_as": "<card organ>", "why": "..."}; an organ the plants do not have at all is the reason alone, a string.
+    Every reason is a sentence of at least MIN_REASON_WORDS words."""
+    raw = link.get("not_built") or {}
+    if not isinstance(raw, dict):
+        return {}, ["LINK not_built: a mapping {card organ: why it is not drawn, or "
+                    "{drawn_as: <card organ>, why: ...}}"]
+    out, errs = {}, []
+    for organ, v in raw.items():
+        drawn_as, why = (v.get("drawn_as"), v.get("why")) if isinstance(v, dict) else (None, v)
+        if isinstance(v, dict) and not (isinstance(drawn_as, str) and drawn_as.strip()):
+            errs.append(f"LINK not_built.{organ}: drawn_as names the card organ it is drawn as part of")
+        if not isinstance(why, str) or len(why.split()) < MIN_REASON_WORDS:
+            errs.append(f"LINK not_built.{organ}: the reason is a sentence of at least {MIN_REASON_WORDS} words "
+                        f"(what the model does in its place, and why it is not built)")
+        out[organ] = {"drawn_as": drawn_as.strip() if isinstance(drawn_as, str) else None,
+                      "why": why.strip() if isinstance(why, str) else ""}
+    return out, errs
+
+
 def link_dir_of(manifest: dict, root: Path | None = None) -> Path:
     """The link folder a library was built from, from its manifest (link.yaml's folder, else foundation.py's)."""
     inp = manifest["inputs"]

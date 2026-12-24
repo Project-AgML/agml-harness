@@ -82,8 +82,10 @@ def load_run(d: Path) -> dict:
     unit = next((r.get("unit") for r in rows if r.get("trait") == ht and not r.get("group")), "m")
     # "v": the variant's number, for ordering (v1, v1b, v1e -> 1; v2 -> 2); main() then numbers the libraries 1, 2 in
     # that order for colours and markers. "name": the variant as built (any name, e.g. "v1e"), for every label.
-    num = re.match(r"v?(\d+)", str(man["variant"]))
-    return {"dir": renders, "v": int(num.group(1)) if num else 0, "name": str(man["variant"]), "manifest": man, "lib": lib, "timelapse": tl,
+    # A library grown in batches has plant types, not a variant: it is named by its folder.
+    name = str(man.get("variant") or d.name)
+    num = re.match(r"v?(\d+)", name)
+    return {"dir": renders, "v": int(num.group(1)) if num else 0, "name": name, "manifest": man, "lib": lib, "timelapse": tl,
             "height": ht, "height_unit": unit}
 
 
@@ -281,9 +283,10 @@ def coverage_md(out: Path, table: list[dict], runs: list[dict], link: dict) -> P
     lines.append("")
     for run in runs:
         m = run["manifest"]
+        sec = (m.get("renders") or {}).get("median_seconds_per_plant")   # not recorded for libraries grown in batches
         lines.append(f"{run['name']} ({m['library']}): {len(run['lib'])} plants, "
-                     f"{m['renders']['median_seconds_per_plant']:.1f} s per plant (median; builds, measurement and renders); "
-                     f"plants.jsonl sha256 {m['plants']['sha256'][:12]}.")
+                     + (f"{sec:.1f} s per plant (median; builds, measurement and renders); " if sec is not None else "")
+                     + f"plants.jsonl sha256 {m['plants']['sha256'][:12]}.")
     path = out / "coverage.md"
     path.write_text("\n".join(lines) + "\n")
     return path

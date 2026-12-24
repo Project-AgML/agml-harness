@@ -188,7 +188,7 @@ summary: >-
   what Helios's model grows and how, in a few sentences
 organs:                      # every organ on the card
   leaf: {helios: drawn, how: "one blade per phytomer, ...", source: "<path>:<line>"}
-  leaf_sheath: {helios: not_drawn, how: "what Helios draws there instead"}
+  <organ>: {helios: not_drawn, how: "what Helios does in its place, and why it is not built"}
 parameters:                  # the Helios parameters a build can set for this crop
   - {name: internode_length_max, shoot: mainstem, default: 0.15, sets: "length of each internode", source: "<path>:<line>"}
 build_parameters:            # every build parameter the model accepts (helios_build_parameters)
@@ -276,8 +276,8 @@ session and may change the card.
 **How the plants are checked.** The builder records every organ from both sources: Helios's own organs (stem,
 branch, leaf, petiole, peduncle, flower, fruit, renamed by LINK `organs`) and every primitive tagged `part`; a tag
 wins over a Helios organ of the same card name. Every architecture row is tested on every plant. A row that names an
-organ nobody built or recorded **fails**, unless LINK `not_built` declares that organ with the reason (e.g. the ear
-is one mesh, so its spikelets are not separate); the verdict lists what is not built. A Helios plant that only
+organ nobody built or recorded **fails**, unless LINK `not_built` declares that organ with the reason; the verdict
+lists what is not built, and the library's manifest keeps it with your reasons. A Helios plant that only
 stands in for the real geometry is pointless: its organs are recorded and checked like any other.
 
 ```python
@@ -288,7 +288,9 @@ LINK = {                                   # a plain literal: read by the tools 
     "build_age_days": <days>,
     "organs": {"stem": "<card organ>", "peduncle": "<card organ>"},   # Helios's organ names -> the card's, if they differ
     "axis": "<card organ>",                # the main stem, an organ of the card (default: what "stem" maps to)
-    "not_built": {"<card organ>": "why the model does not build it"},   # only organs truly not built
+    "not_built": {"<card organ>": "why the plants do not have it at all (a sentence)",
+                  "<card organ>": {"drawn_as": "<card organ>", "why": "how it is drawn as part of that organ"}},
+                  # only organs not built as their own part: drawn as part of another organ, or not drawn at all
     "traits": {"<trait>": {"status": "parameter | build | fixed | scene | none",
                            "parameter": "what sets it", "measure": "how it is measured, as the card's source does",
                            "reason": "for fixed: why nothing you build varies it"}},

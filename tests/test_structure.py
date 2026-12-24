@@ -130,11 +130,30 @@ def test_unchecked_rows_fail_unless_declared_not_built():
     err, warn = ck.architecture_check(card, plants, {})
     assert any("row corm" in e and "not checked, no corm recorded" in e for e in err)
     err, warn = ck.architecture_check(card, plants, {"not_built": {"corm": "underground; the renders show no soil"}})
-    assert err == [] and any("not built (LINK not_built): corm: underground" in w for w in warn)
-    err, _ = ck.architecture_check(card, plants, {"not_built": {"leaf": "x"}})
+    assert err == [] and any("not drawn at all (LINK not_built): corm: underground" in w for w in warn)
+    err, _ = ck.architecture_check(card, plants, {"not_built": {"leaf": "the model has none of these"}})
     assert any("leaf is declared not built but is recorded" in e for e in err)
     err, _ = ck.architecture_check(card, plants, {"not_built": {"corm": ""}})
-    assert any("LINK not_built: a mapping" in e for e in err)
+    assert any("at least 5 words" in e for e in err)
+    err, _ = ck.architecture_check(card, plants, {"not_built": {"corm": "underground"}})
+    assert any("at least 5 words" in e for e in err)
+
+
+def test_not_built_says_drawn_as_part_of_another_organ_or_absent():
+    """24 Dec: run 5's LINK not_built mixed organs drawn as part of another (internode as the stem) with organs the
+    plants do not have at all (the leaf sheath); the two are told apart, and both are kept in the manifest."""
+    card = {"organs": {"pseudostem": "plant", "inflorescence": "pseudostem", "leaf": "pseudostem", "corm": "plant"},
+            "architecture": [{"organ": "corm", "attached_to": "plant", "position": "base"}]}
+    st = core.structure_record(plant(), "pseudostem")
+    plants = [{"i": i, "structure": st} for i in range(4)]
+    link = {"not_built": {"corm": {"drawn_as": "pseudostem", "why": "the base of the pseudostem mesh is the corm"}}}
+    err, warn = ck.architecture_check(card, plants, link)
+    assert err == [] and any("drawn as part of another organ (LINK not_built): corm as part of pseudostem" in w
+                             for w in warn)
+    err, _ = ck.architecture_check(card, plants, {"not_built": {"corm": {"drawn_as": "rhizome", "why": "a b c d e"}}})
+    assert any("drawn_as 'rhizome' is not a card organ" in e for e in err)
+    err, _ = ck.architecture_check(card, plants, {"not_built": {"corm": {"why": "the base of the pseudostem mesh"}}})
+    assert any("drawn_as names the card organ" in e for e in err)
 
 
 def test_main_stem_must_be_a_card_organ():

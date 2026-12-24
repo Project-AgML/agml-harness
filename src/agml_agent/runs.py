@@ -598,6 +598,13 @@ def compare(run: Path, root: Path = ROOT) -> dict:
                                                                          rc if side == "run" else None)
         entry["libraries_vs_reference_card"] = libs
         out["crops"][rel.with_suffix("").name] = entry
+    nd = {}                     # what each library's plants do not show, with the builder's reasons (its manifest)
+    for mf in sorted((run / "library").rglob("manifest.yaml")):
+        man = yaml.safe_load(mf.read_text()) or {}
+        if isinstance(man, dict) and man.get("not_drawn"):
+            nd[mf.parent.relative_to(run).as_posix()] = man["not_drawn"]
+    if nd:
+        out["not_drawn"] = nd
     memv = run / "memory/vocab"
     start = yaml.safe_load((run / "run.yaml").read_text()).get("memory_at_start", {})
     out["memory"] = {"files_changed": sorted(k for k, v in _files(run / "memory").items() if start.get(k) != v)}
@@ -649,6 +656,14 @@ def markdown(c: dict) -> str:
         if kind in m:
             L.append(f"- {kind}: {m[kind]['run']} in the run, {m[kind]['shared']} shared; only in the run: "
                      f"{', '.join(m[kind]['only_run']) or 'none'}; only shared: {', '.join(m[kind]['only_shared']) or 'none'}")
+    for lib, nd in (c.get("not_drawn") or {}).items():
+        L += ["", f"## Not drawn in {lib} (the builder's reasons)", ""]
+        for o, v in (nd.get("organs_drawn_as_part_of_another") or {}).items():
+            L.append(f"- {o}: drawn as part of {v['drawn_as']}. {v['why']}")
+        for o, why in (nd.get("organs_absent") or {}).items():
+            L.append(f"- {o}: not drawn. {why}")
+        for f, why in (nd.get("forms_not_built") or {}).items():
+            L.append(f"- form {f}: not built. {why}")
     if "traces" in c:
         t = c["traces"]
         L += ["", "## Traces", "", f"{t['calls']} tool calls, {t['errors']} errors: " +

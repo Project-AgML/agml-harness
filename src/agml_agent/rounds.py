@@ -3,8 +3,10 @@
 After each full check and review (grow, fix1, fix2, ...) the launcher records the round: the build file as it was
 (memory/sim/<genus_species>/rounds/<label>.py) and how the round went (rounds/rounds.yaml): library plants the
 reviewer passed (possible or unusual), library plants, whether the library check passed. A round is worse than the
-best so far when the reviewer passed fewer library plants, or as many but the library check failed where the best's
-passed. Then the best round's build file is put back and its library re-assembled from its batches (they stay on
+best so far when its library check failed where the best's passed, or both checks agree and the reviewer passed
+fewer library plants (24 Dec: a passing check first; run 5 ended on a 28-plant library whose check failed, chosen
+over a 68-plant one whose check passed by 3 against 1 of 12 plants passed, within what a 12-plant review varies on
+the same plants). Then the best round's build file is put back and its library re-assembled from its batches (they stay on
 disk: batch.py assemble), and the next session is told. At the end of a crop the run's library is the best round's.
 A round whose builder session the run's deadline or budget stopped is not compared and is never the best (23 Dec: a
 fix round cut off mid-regrow had 37 plants and a failing check only because it was unfinished; scoring it would have
@@ -70,11 +72,12 @@ def unfinished(r: dict) -> bool:
 
 
 def score(r: dict) -> tuple:
-    return (r.get("passed") or 0, bool(r.get("check_ok")))
+    """A passing library check first, then library plants the reviewer passed."""
+    return (bool(r.get("check_ok")), r.get("passed") or 0)
 
 
 def best(rs: list[dict]) -> dict | None:
-    """The best round: most library plants passed by the reviewer, then a passing library check; the earlier of
+    """The best round: a passing library check, then most library plants passed by the reviewer; the earlier of
     equals (a later round must do better to replace it). Rounds the deadline or budget stopped are left out."""
     out = None
     for r in rs:
