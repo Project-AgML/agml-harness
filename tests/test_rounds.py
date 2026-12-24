@@ -102,3 +102,12 @@ def test_a_passing_check_counts_before_plants_passed(tmp_path):
     _round(tmp_path, "fix6", "v6", 4, check_ok=False)                  # more passed but the check fails: worse
     assert rounds.after(tmp_path, "x", None) != ""
     assert (tmp_path / "memory/sim/x/foundation.py").read_text() == "v5"
+
+
+def test_a_check_counts_for_a_library_named_below_the_species(tmp_path):
+    """24 Dec, run 6: the library is triticum_aestivum_subsp_aestivum; its passing check counts (not another crop's)."""
+    f = tmp_path / "check.txt"
+    f.write_text("runs/r/library/poaceae/triticum_aestivum_subsp_aestivum: ok\nverdict: FAIL\n")
+    assert rounds._check_ok(f, "triticum_aestivum")
+    f.write_text("runs/r/library/poaceae/triticum_aestivum_subsp_aestivum: FAIL\nruns/r/library/poaceae/triticum_durum: ok\n")
+    assert not rounds._check_ok(f, "triticum_aestivum")

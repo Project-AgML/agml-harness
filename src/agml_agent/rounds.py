@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -102,10 +103,10 @@ def _check_ok(check_txt: Path | None, slug: str) -> bool:
     """Whether the library check (check.py) passed, from the launcher's check file."""
     if not check_txt or not check_txt.is_file():
         return False
-    for line in check_txt.read_text().splitlines():
-        if line.rstrip().endswith(f"/{slug}: ok"):
-            return True
-    return False
+    # the library is named after the card the build file links: the species slug or a name below it (run 6's
+    # triticum_aestivum_subsp_aestivum, 24 Dec), as the launcher's crop_lib finds it
+    ok = re.compile(rf"/{re.escape(slug)}(_[a-z0-9_]+)?: ok$")
+    return any(ok.search(line.rstrip()) for line in check_txt.read_text().splitlines())
 
 
 def _sha(p: Path) -> str | None:
