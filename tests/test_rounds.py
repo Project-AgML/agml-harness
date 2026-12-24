@@ -80,3 +80,14 @@ def test_rounds_recorded_before_the_stop_field_read_it_from_the_trace(tmp_path):
     _session(tmp_path, "grow", "deadline")
     assert rounds.load(tmp_path, "x")[0]["stopped"] == "deadline"
     assert rounds.best(rounds.load(tmp_path, "x")) is None
+
+
+def test_a_round_the_budget_stopped_is_not_compared_either(tmp_path):
+    _session(tmp_path, "grow", "done")
+    _round(tmp_path, "grow", "v1", 0)
+    _session(tmp_path, "fix1", "budget")
+    _round(tmp_path, "fix1", "v2", 0, check_ok=False)
+    note = rounds.after(tmp_path, "x", None)
+    assert "stopped by the run's budget" in note
+    assert (tmp_path / "memory/sim/x/foundation.py").read_text() == "v2"
+    assert rounds.best(rounds.load(tmp_path, "x"))["round"] == "grow"

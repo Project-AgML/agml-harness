@@ -6,9 +6,10 @@ reviewer passed (possible or unusual), library plants, whether the library check
 best so far when the reviewer passed fewer library plants, or as many but the library check failed where the best's
 passed. Then the best round's build file is put back and its library re-assembled from its batches (they stay on
 disk: batch.py assemble), and the next session is told. At the end of a crop the run's library is the best round's.
-A round whose builder session the run's deadline stopped is not compared and is never the best (23 Dec: a fix round
-cut off mid-regrow had 37 plants and a failing check only because it was unfinished; scoring it would have put the
-earlier build file back over changes no review had judged). The builder carries on from it when the run resumes.
+A round whose builder session the run's deadline or budget stopped is not compared and is never the best (23 Dec: a
+fix round cut off mid-regrow had 37 plants and a failing check only because it was unfinished; scoring it would have
+put the earlier build file back over changes no review had judged). The builder carries on from it when the run
+resumes.
 rounds/ is written only by the launcher (runs._writable refuses it to the agents).
 """
 from __future__ import annotations
@@ -60,9 +61,12 @@ def session_stop(run: Path, slug: str, label: str) -> str | None:
     return stop
 
 
+UNFINISHED = ("deadline", "budget")   # stop reasons of a builder session cut off before it finished
+
+
 def unfinished(r: dict) -> bool:
-    """A round the run's deadline stopped: not compared, never the best."""
-    return r.get("stopped") == "deadline"
+    """A round the run's deadline or budget stopped: not compared, never the best."""
+    return r.get("stopped") in UNFINISHED
 
 
 def score(r: dict) -> tuple:
@@ -71,7 +75,7 @@ def score(r: dict) -> tuple:
 
 def best(rs: list[dict]) -> dict | None:
     """The best round: most library plants passed by the reviewer, then a passing library check; the earlier of
-    equals (a later round must do better to replace it). Rounds the deadline stopped are left out."""
+    equals (a later round must do better to replace it). Rounds the deadline or budget stopped are left out."""
     out = None
     for r in rs:
         if unfinished(r):
@@ -130,7 +134,7 @@ def record(run: Path, slug: str, label: str, check_txt: Path | None, review_json
 def describe(r: dict) -> str:
     return (f"{r['round']}: reviewer passed {r['passed']} of {r.get('reviewed') or 0} library plants, "
             f"library check {'ok' if r.get('check_ok') else 'not ok'}, {r.get('plants') or 0} plants"
-            + (" (stopped by the deadline: not compared)" if unfinished(r) else ""))
+            + (f" (stopped by the {r['stopped']}: not compared)" if unfinished(r) else ""))
 
 
 def restore(run: Path, slug: str, r: dict, lib: Path | None) -> str:
@@ -151,7 +155,7 @@ def after(run: Path, slug: str, lib: Path | None) -> str:
     session (empty when the latest round is the best)."""
     rs = load(run, slug)
     if rs and unfinished(rs[-1]):
-        return (f"Round {rs[-1]['round']} was stopped by the run's deadline before it finished, so it is not compared "
+        return (f"Round {rs[-1]['round']} was stopped by the run's {rs[-1]['stopped']} before it finished, so it is not compared "
                 f"with the earlier rounds: your build file and library are as you left them; finish what you were "
                 f"doing (library_check, library_view) before new changes.")
     if len(rs) < 2:
