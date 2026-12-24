@@ -169,13 +169,17 @@ print('\n'.join(e)); sys.exit(bool(e))" "$c" "$RUN" "$crop" || rc=1
   echo "   check $1: $(tail -1 "$f")"
   return $rc
 }
+crop_lib() {   # the crop's library: library/<family>/<slug>, or a name below the species (24 Dec: run 6's builder linked
+  # the accepted card triticum_aestivum_subsp_aestivum, and the exact-name lookup missed its 87-plant library); exact first
+  find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d \( -name "$slug" -o -name "${slug}_*" \) 2>/dev/null | sort | head -1
+}
 check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the crop's library, then the reviewer
   local f="$RUN/traces/check_${n}_${slug}_$1.txt" lib rc=0
   if [ "$RESUME" = 1 ] && [ -f "$f" ]; then echo "   check $1 (earlier): $(tail -1 "$f")"; tail -1 "$f" | grep -q PASS; return; fi
-  lib=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | head -1)
+  lib=$(crop_lib)
   { echo "independent check after $1 ($(date -Is))"
     if [ -z "$lib" ] || [ ! -f "$lib/manifest.yaml" ]; then
-      echo "no library of $crop yet (library/<family>/$slug, grown with library_batch)"; rc=1
+      echo "no library of $crop yet (library/<family>/$slug or ${slug}_*, grown with library_batch)"; rc=1
     else   # finish the build: a session that ended on an edit no batch grew gets one batch per type (no agent turns)
       sim/.venv-helios/bin/python sim/library/batch.py finish "$lib" --n "$FINISH_N" 2>&1 \
         | grep -E "^finish|^SUMMARY|plants in the library" | cut -c1-400
@@ -198,7 +202,7 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
   return $rc
 }
 round_note() {   # after a recorded round: puts the best build file back if the last round was worse; the note for the builder
-  local lib; lib=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | head -1)
+  local lib; lib=$(crop_lib)
   .venv/bin/python -m agml_agent.rounds after "$RUN" "$slug" ${lib:+--lib "$lib"} 2>&1
 }
 check_types() {   # writes traces/check_<n>_<crop>_<label>.txt: the plant types of the reader's types session
@@ -324,7 +328,7 @@ $(helios_map)" "$FIX_TURNS" \
   done
   note=$(round_note)   # the crop's library is the best round's
   if [ -n "$note" ]; then   # the best build file is back; when no batch was grown from it with today's card, grow one
-    lib=$(find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d -name "$slug" 2>/dev/null | head -1)
+    lib=$(crop_lib)
     [ -n "$lib" ] && sim/.venv-helios/bin/python sim/library/batch.py finish "$lib" --n "$FINISH_N" 2>&1 \
       | grep -E "^finish|plants in the library" | cut -c1-300 | sed 's/^/   best round: /'
   fi
