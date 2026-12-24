@@ -65,3 +65,17 @@ def test_seeds_the_checked_work_and_nothing_from_grow(tmp_path):
 def test_refuses_a_source_whose_study_did_not_pass(tmp_path):
     with pytest.raises(SystemExit, match="study session did not pass"):
         sr.seed(_src(tmp_path, study_ok=False), "new", "Triticum aestivum", root=tmp_path, new=_new(tmp_path))
+
+
+def test_seeds_the_readers_work_only_for_a_new_study(tmp_path):
+    """24 Dec: Helios gained the wheat ear's awn_length, so run 6 keeps run 5's types and card and studies again."""
+    src = _src(tmp_path)
+    (src / "cards/crops/poaceae/triticum_aestivum_subsp_aestivum.yaml").write_text("the card")
+    d = sr.seed(src, "new", "Triticum aestivum", root=tmp_path, new=_new(tmp_path), sessions=("types", "read"))
+    assert (d / "cards/crops/poaceae/triticum_aestivum_subsp_aestivum.yaml").read_text() == "the card"
+    assert (d / f"memory/cards/{S}/plant_types.yaml").exists()
+    assert not (d / f"memory/sim/{S}/helios_map.yaml").exists() and not (d / f"traces/helios_model_{S}.txt").exists()
+    assert not (d / f"traces/agent_1_{S}_study.jsonl").exists() and not (d / f"traces/check_1_{S}_study.txt").exists()
+    assert "grow" not in (d / "logs/builder.md").read_text()          # (the fixture's sessions all end together)
+    with pytest.raises(SystemExit):
+        sr.seed(src, "new2", "Triticum aestivum", root=tmp_path, new=_new(tmp_path), sessions=("read",))
