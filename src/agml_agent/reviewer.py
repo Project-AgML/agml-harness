@@ -88,7 +88,7 @@ plant, with two neighbours from the same library on either side (same scale); 4 
 else removed, from the side.
 Its measurements: {measured}
 {forms}
-The crop, growth form {form}: {form_text}
+{stage_text}The crop, growth form {form}: {form_text}
 How the crop's card describes it:
 {shapes}
 Architecture (organ, what it is attached to, where, which way it points):
@@ -102,8 +102,7 @@ like this), "unusual" (real, but rare), "doubtful" (probably not a real one), "w
 Say why, concretely.
 Faults: at most {faults_max}, the ones that most stop it looking like a real {common_one} plant, most important first.
 A fault is about what an observer sees; a part a real plant shows only faintly (hidden in a sheath, small, same
-colour) should not be asked for more strongly than it shows in life. Do not repeat an earlier fault as a new one:
-give its status instead. When a fault is about one of the measurements above (too many, too long, too tall, too
+colour) should not be asked for more strongly than it shows in life. When a fault is about one of the measurements above (too many, too long, too tall, too
 wide...), name that measurement as its trait, exactly as written there, and whether the plant has too much or too
 little of it; otherwise trait "none".
 Answer with JSON only:
@@ -132,6 +131,12 @@ COMPARE = """The second image shows plants of this crop from your previous revie
 ("better"), about the same ("same"), or less ("worse")? Judge the whole look, not single parts.
 
 """
+HISTORY = """You are an agronomist who knows {common} ({name}) in the field, looking again at simulated 3D plant {label}
+(the first image: the whole plant from the side, from above, in a row, close up, and its main shoot) after an
+earlier review. Its grade is given separately, without what follows; here only say what changed.
+{earlier}{compare}Answer with JSON only:
+{{"earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any){compare_field}}}"""
+
 COMPARE_FIELD = """,
   "versus_earlier": {{"verdict": "better | same | worse", "why": "one sentence"}}"""
 VERSUS = ("better", "same", "worse")
@@ -145,7 +150,7 @@ is one of these is not a new fault: say "still there" for it here and do not nam
 
 MISSING = """You are an agronomist who knows {common} ({name}) in the field. These are six simulated 3D plants of a
 library meant to show {common_one} as grown (side views in the top row, close-ups of the main organ below).
-What is missing from these plants, or wrong with them, that an expert would notice first? Think about parts, numbers,
+{stage_text}What is missing from these plants, or wrong with them, that an expert would notice first? Think about parts, numbers,
 sizes, positions and how parts are held, and colour and surface.
 Answer with JSON only: {{"missing": [{{"part": "...", "what": "...", "importance": "high | medium | low"}}, ... up to
 five, most important first]}}"""
@@ -183,7 +188,15 @@ def _context(card: dict, forms: dict | None = None) -> dict:
             "common_one": (common[0] if common else ident.get("accepted_name", "the crop")),
             "form": form, "form_text": ((forms or {}).get(form) or {}).get("description", ""),
             "shapes": "\n".join(shapes) or "- (no shape sentences)", "rows": "\n".join(rows) or "- (none)",
-            "form_desc": _form_desc(card)}
+            "form_desc": _form_desc(card), "stage_text": stage_text(common[0] if common else ident.get("accepted_name"))}
+
+
+def stage_text(crop: str | None) -> str:
+    """LIBRARY_STAGE (the run's setting, e.g. ripening; 25 Dec): the growth stage the library shows, as a line for
+    the reviewer's prompts; "" when unset."""
+    stage = os.environ.get("LIBRARY_STAGE", "").strip()
+    return (f"The library shows {crop or 'the crop'} at this growth stage: {stage}. Judge each plant as a plant at "
+            f"that stage.\n") if stage else ""
 
 
 def _form_desc(card: dict) -> dict:
@@ -669,12 +682,19 @@ def open_faults_text(run: str | Path, crop: str) -> str:
     closed = sorted({i for e in mine[since:] for i in e.get("closed") or []})
     from agml_agent import runs
     verdicts = runs.fault_verdicts(run)
+    # faults the reader found the card does not cause come first: the builder's to fix (25 Dec)
+    build = [f for f in faults if verdicts.get(f["id"], {}).get("verdict") == "build"]
+    rest = [f for f in faults if f not in build]
+    k = max(0, EARLIER_MAX - len(build))
+    shown = build + (rest[-k:] if k else [])
     lines = [f"  open fault {f['id']} (plant {f.get('plant')}, {f.get('plant_type')}): {f['part']}: {_short(f['problem'])}"
-             + (f" [reader's verdict: {runs.FAULT_VERDICTS[verdicts[f['id']]['verdict']]}]"
+             + (" [the reader confirmed the card does not cause this: the build's to fix]"
+                if verdicts.get(f["id"], {}).get("verdict") == "build" else
+                f" [reader's verdict: {runs.FAULT_VERDICTS[verdicts[f['id']]['verdict']]}]"
                 if verdicts.get(f["id"], {}).get("verdict") in runs.FAULT_VERDICTS else "")
-             for f in faults[-EARLIER_MAX:]]
-    if len(faults) > EARLIER_MAX:
-        lines.insert(0, f"  ({len(faults)} open; the {EARLIER_MAX} most recent:)")
+             for f in shown]
+    if len(faults) > len(shown):
+        lines.insert(0, f"  ({len(faults)} open; those the reader found the build's to fix, then the most recent:)")
     if closed:
         lines.append("  found fixed since the previous round: " + "; ".join(
             f"{i} ({named[i]['part']})" if i in named else str(i) for i in closed))
@@ -842,20 +862,28 @@ def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str
         others = [x for x in pool if x != r["label"]] or [r["label"]]
         k = pool.index(r["label"]) if r["label"] in pool else 0
         nb = [others[k % len(others)], others[(k + 1) % len(others)]]
-        text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier=earlier,
-                            forms=forms_text(r, ctx),
-                            compare=COMPARE.format(**ctx) if prev else "", compare_field=COMPARE_FIELD if prev else "",
+        # graded fresh (25 Dec): the grade's prompt has no earlier faults and no earlier plants; graded with its
+        # open-fault list, run 6's fix-4 plants got 0 of 12, fresh 8-11 of 12. The history is a separate question.
+        text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier="",
+                            forms=forms_text(r, ctx), compare="", compare_field="",
                             anchor=ANCHOR.format(**ctx) if std else "", anchor_field=ANCHOR_FIELD if std else "",
                             faults_max=FAULTS_MAX, **ctx)
         sheet = plant_sheet(sd, r["label"], nb)
 
         def one():
-            a = ask(text, sheet, prev, std)
+            a = ask(text, sheet, None, std)
             if "error" not in a and grade(a) is None:      # an answer without its overall grade: ask once more
-                b = ask(text, sheet, prev, std)
+                b = ask(text, sheet, None, std)
                 a = b if grade(b) or "error" in b else {**a, "error": "no overall grade in two answers"}
             return a
-        return combine([one() for _ in range(max(1, votes))])
+        out = combine([one() for _ in range(max(1, votes))])
+        if earlier or prev:                                 # what changed: earlier faults' status, against before
+            h = ask(HISTORY.format(label=r["label"], earlier=earlier, compare=COMPARE.format(**ctx) if prev else "",
+                                   compare_field=COMPARE_FIELD if prev else "", **ctx), sheet, prev, None)
+            if "error" not in h:
+                out = {**out, "earlier": h.get("earlier") or [],
+                       **({"versus_earlier": h["versus_earlier"]} if h.get("versus_earlier") else {})}
+        return out
     return job
 
 

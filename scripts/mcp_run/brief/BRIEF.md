@@ -298,6 +298,9 @@ LINK = {                                   # a plain literal: read by the tools 
                            "reason": "for fixed: why nothing you build varies it"}},
     "forms": {"<form_id>": {"changes": "what this form changes on the plant, and how (Helios parameter, colour, "
                                        "your own geometry)"}},   # every organ form of the card
+    "gaps": {"<trait>": "what the build uses for it instead (a value or a rule) and why"},
+             # each build size in the card's build_gaps your plants need: the reader is asked whether a source
+             # gives a value or a relation; if none, your choice stands and the reviewer judges the look
               # or {"status": "not_built", "reason": "what you tried in Helios and in your own geometry"}
 }
 GROUPS = [...]            # the card's plant type ids (one label if it has none)

@@ -384,3 +384,48 @@ def test_at_most_a_few_fault_questions_at_a_time_longest_open_first(tmp_path):
     first = [q["key"]["fault"] for q in runs.card_questions(run)][:2]
     assert first == [7, 8]                                            # open in three rounds: asked first
     assert len(runs.fault_questions(run, "X")) == 8 - runs.FAULT_QUESTIONS_MAX   # the rest at the next round
+
+
+def test_card_gaps_the_builder_filled_go_to_the_reader(tmp_path, monkeypatch):
+    """25 Dec: the card had no peduncle length and the builder's own rule went unasked; with no source, the
+    builder's choice stands (the reviewer judges the look)."""
+    monkeypatch.setattr(runs, "ROOT", tmp_path)
+    run = tmp_path / "runs" / "r"
+    card = run / "cards/crops/poaceae/x.yaml"
+    card.parent.mkdir(parents=True)
+    card.write_text(yaml.safe_dump({"build_gaps": {"peduncle_length": "only means", "stem_diameter": "none"}}))
+    build = run / "memory/sim/x/foundation.py"
+    build.parent.mkdir(parents=True)
+
+    def link(gaps):
+        build.write_text("X = 1\nLINK = " + repr({"card": "runs/r/cards/crops/poaceae/x.yaml", "gaps": gaps}) + "\n")
+    link({"peduncle_length": "26% of plant height, 4-30 cm"})
+    assert runs.gap_questions(run, "x") == [1]                        # only gaps the builder records (LINK gaps)
+    qs = runs.card_questions(run)
+    assert "26% of plant height" in qs[0]["problem"] and "builder's choice stands" in qs[0]["problem"]
+    assert qs[0]["about"] == "card gap: peduncle_length"
+    assert runs.gap_questions(run, "x") == []                         # asked once
+    link({"peduncle_length": "20% of plant height", "leaf_angle": "Helios default"})
+    assert runs.gap_questions(run, "x") == [2]                        # changed choice asked again; leaf_angle is no card gap
+    monkeypatch.setenv("AGML_ROLE", "reader")
+    assert runs.card_answer(1, "The knowledge base gives only regional means; no range or relation", False, run)["ok"]
+    monkeypatch.delenv("AGML_ROLE")
+    assert "a card gap the builder filled" in runs.questions_text(run, open_only=False)
+    assert runs.gap_questions(tmp_path / "runs" / "none", "x") == []  # no build file: nothing
+    assert runs.main(["gap-questions", str(run), "x"]) == 0
+
+
+def test_faults_the_reader_found_the_builds_come_first_for_the_builder(tmp_path, monkeypatch):
+    from agml_agent import reviewer
+    run = tmp_path / "runs" / "r"
+    run.mkdir(parents=True)
+    fs = [{"id": i, "part": f"part {i}", "problem": f"fault {i}", "plant": "A", "plant_type": "t"} for i in range(1, 4)]
+    _reviewer_log(run, [{"crop": "X", "kind": "round", "faults": fs, "still_there": [], "closed": []},
+                        {"crop": "X", "kind": "round", "faults": [], "still_there": [1, 2, 3], "closed": []}])
+    runs.fault_questions(run, "X")
+    monkeypatch.setenv("AGML_ROLE", "reader")
+    q3 = next(q["id"] for q in runs.card_questions(run) if q["key"]["fault"] == 3)
+    runs.card_answer(q3, "Nothing on the card makes the stalks bare; the sheaths are missing", False, run, verdict="build")
+    monkeypatch.delenv("AGML_ROLE")
+    t = reviewer.open_faults_text(run, "X")
+    assert t.index("open fault 3") < t.index("open fault 1") and "the build's to fix" in t

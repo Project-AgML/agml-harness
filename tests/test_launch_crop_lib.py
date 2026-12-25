@@ -56,3 +56,9 @@ def test_conversations_are_carried_and_the_cap_is_500k():
     assert "CONTEXT_CAP=${CONTEXT_CAP:-500000}" in s and "CARRY=${CARRY:-1}" in s
     assert '--carry-in "$conv"' in s and '--carry-out "$conv"' in s and '"${carry[@]}"' in s
     assert 'conversation_${n}_${slug}_${role}.json' in s                 # one conversation per agent and crop
+
+
+def test_the_stage_and_the_gap_questions_are_in_the_launcher():
+    s = SCRIPT.read_text()
+    assert "export LIBRARY_STAGE=${STAGE:-}" in s and "growth stage: %s" in s and "stage ${LIBRARY_STAGE:-not set}" in s
+    assert 'agml_agent.runs gap-questions "$RUN" "$slug"' in s

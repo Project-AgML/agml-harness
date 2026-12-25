@@ -172,7 +172,10 @@ def test_earlier_faults_reach_the_prompt_and_the_log_is_written(monkeypatch, tmp
         return json.dumps(_ans("possible", earlier=[(4, "fixed")])), None
 
     out = reviewer.review(str(tmp_path), votes=1, complete=complete, set_dir=str(sd), workers=1, log=log)
-    assert all("id 4: bunch: no hands" in t for t in seen if "views of plant" in t)
+    grades = [t for t in seen if "views of plant" in t]
+    history = [t for t in seen if "looking again at simulated 3D plant" in t]
+    assert grades and not any("no hands" in t for t in grades)      # 25 Dec: graded fresh, without the fault list
+    assert len(history) == 2 and all("id 4: bunch: no hands" in t for t in history)   # asked separately, per plant
     assert out["earlier"]["closed"] == [4] and out["open_faults"] == []
     assert "earlier fault 4 fixed: bunch: no hands" in reviewer.short(out)
     lines = [json.loads(x) for x in log.read_text().splitlines()]
@@ -260,7 +263,8 @@ def test_the_next_review_compares_with_the_previous_one(monkeypatch, tmp_path):
     first = reviewer.review_plants(str(tmp_path / "try1"), [0], complete=complete, log=log)
     assert seen[0][1] == 2 and "previous review" not in seen[0][0] and first["versus_earlier"] is None
     second = reviewer.review_plants(str(tmp_path / "try2"), [0], complete=complete, log=log)
-    assert seen[1][1] == 3 and "previous review" in seen[1][0] and "versus_earlier" in seen[1][0]
+    assert seen[1][1] == 2 and "previous review" not in seen[1][0]          # the grade: fresh, one image
+    assert seen[2][1] == 3 and "previous review" in seen[2][0] and "versus_earlier" in seen[2][0]   # the history
     assert second["versus_earlier"] == {"better": 1, "same": 0, "worse": 0}
     looks = [json.loads(x)["look"] for x in log.read_text().splitlines()]
     assert all(Path(p).exists() for p in looks)
@@ -567,7 +571,18 @@ def test_every_open_fault_is_shown_and_the_builder_sees_what_was_fixed(monkeypat
            {"crop": "Wheat", "kind": "round", "faults": [], "closed": [3]}]
     (run / "logs/reviewer.jsonl").write_text("\n".join(json.dumps(e) for e in log))
     t = reviewer.open_faults_text(run, "Wheat")
-    assert "(23 open; the 20 most recent:)" in t and t.count("open fault ") == 20
+    assert "(23 open; those the reader found the build's to fix, then the most recent:)" in t and t.count("open fault ") == 20
     assert "found fixed since the previous round: 2 (part2); 3 (part3)" in t
     (run / "logs/reviewer.jsonl").write_text("")
     assert reviewer.open_faults_text(run, "Wheat") == ""
+
+
+def test_the_librarys_stage_is_told_to_the_reviewer(monkeypatch):
+    monkeypatch.setenv("LIBRARY_STAGE", "ripening")
+    ctx = reviewer._context(CARD)
+    assert "growth stage: ripening" in ctx["stage_text"]
+    p = reviewer.PLANT.format(label="A", measured="", forms="", earlier="", compare="", compare_field="", anchor="",
+                              anchor_field="", faults_max=3, **ctx)
+    assert "growth stage: ripening" in p and "growth stage: ripening" in reviewer.MISSING.format(**ctx)
+    monkeypatch.delenv("LIBRARY_STAGE")
+    assert reviewer._context(CARD)["stage_text"] == ""

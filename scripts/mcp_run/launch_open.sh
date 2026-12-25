@@ -72,6 +72,7 @@ HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS
 DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
 [ -n "$BUDGET" ] && [ -z "$PRICES" ] && { echo "BUDGET needs PRICES"; exit 1; }
 REVIEW=${REVIEW:-${JUDGE:-1}}; export REVIEWER_API_KEY=${REVIEWER_API_KEY:-${JUDGE_API_KEY:-}}
+export LIBRARY_STAGE=${STAGE:-}   # the growth stage the library shows (e.g. ripening): told to the builder (brief) and the reviewer
 export REVIEW_ANCHOR=${REVIEW_ANCHOR:-1}   # Helios's own plant as the reviewer's standard (on unless set to 0; recorded below)
 [ "$REVIEW" = 1 ] && : "${REVIEWER_API_KEY:?REVIEWER_API_KEY (or REVIEW=0)}"
 spent() {   # USD spent so far in this run: the sum of the sessions' result events
@@ -116,7 +117,7 @@ CFG=$RUN/traces/mcp_config.json
  "reviewer": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.reviewer_server"],
   "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}}}}
 JSON
-echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR; conversations carried (CARRY) $CARRY; max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
+echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR; conversations carried (CARRY) $CARRY; stage ${LIBRARY_STAGE:-not set}; max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
   | tee -a "$RUN/traces/open_model.txt"
 [ -n "$BALANCE_FLOOR" ] && echo "balance floor \$$BALANCE_FLOOR; balance now \$$(balance)${RESUME:+; resume=$RESUME}" | tee -a "$RUN/traces/open_model.txt"
 
@@ -207,6 +208,8 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
         .venv/bin/python -m agml_agent.runs review-questions "$RUN" "$RUN/traces/review_${n}_${slug}_$1.json" 2>&1 | tail -1
         # faults that stay open (2+ round reviews): does the card cause them? A question for the reader (25 Dec)
         case "$1" in grow|fix*) .venv/bin/python -m agml_agent.runs fault-questions "$RUN" "$crop" 2>&1 | tail -1 ;; esac
+        # card gaps the builder filled with its own choice: is there a source? (25 Dec)
+        case "$1" in grow|fix*) .venv/bin/python -m agml_agent.runs gap-questions "$RUN" "$slug" 2>&1 | tail -1 ;; esac
       fi
     fi
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"
@@ -282,6 +285,7 @@ print(round(max(c.values(), default=2.5) + 0.2, 4))")}
     echo "== $crop: balance \$$room above the floor; a crop costs about \$$est"
   fi
   base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/BRIEF.md)
+  [ -n "$LIBRARY_STAGE" ] && base=$(printf '%s\n\nThe library shows the crop at this growth stage: %s. Grow every plant as a plant at that stage; the reviewer judges them at it.\n' "$base" "$LIBRARY_STAGE")
   # the organ-coloured view switched off in this run's tool config (a comparison arm): its sentence leaves the brief
   if grep -q '"AGML_ORGAN_VIEW": "0"' "$CFG"; then
     base=$(printf '%s\n' "$base" | sed '/^To see which organ a named part is/,/draws each organ in its own colour\.$/d')

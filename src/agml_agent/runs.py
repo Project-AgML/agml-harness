@@ -401,6 +401,57 @@ def fault_questions(run: Path, crop: str) -> list[int]:
     return new
 
 
+def link_of(link_dir: Path) -> dict:
+    """The LINK literal of a build file (memory/sim/<crop>/foundation.py), read without running it; {} if none."""
+    import ast
+    f = Path(link_dir) / "foundation.py"
+    try:
+        for node in ast.parse(f.read_text()).body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "LINK" for t in node.targets):
+                v = ast.literal_eval(node.value)
+                return v if isinstance(v, dict) else {}
+    except (OSError, SyntaxError, ValueError):
+        pass
+    return {}
+
+
+def gap_questions(run: Path, slug: str) -> list[int]:
+    """The loop's questions to the reader about the card's build gaps the builder filled with a choice of its own
+    (25 Dec: run 6's card had no peduncle length; the builder's "26% of plant height" gave every stalk a long bare
+    top, and nobody asked whether a source had a value or a relation). One question per gap the builder records in
+    LINK `gaps` (asked again when its choice changes; at most FAULT_QUESTIONS_MAX a round). With no source, the
+    builder's choice stands and the reviewer judges the look (Earl, 25 Dec). Returns the new question ids."""
+    link = link_of(run / "memory" / "sim" / slug)
+    card_path = link.get("card")
+    try:
+        card = yaml.safe_load((ROOT / card_path).read_text()) if card_path else None
+    except OSError:
+        card = None
+    gaps = (card or {}).get("build_gaps") or {}
+    chosen = link.get("gaps") or {}
+    asked = {(q.get("key") or {}).get("id") for q in card_questions(run) if q.get("from") == "builder_gap"}
+    new = []
+    for trait, choice in chosen.items():
+        if trait not in gaps or len(new) >= FAULT_QUESTIONS_MAX:
+            continue
+        why, choice = gaps[trait], str(choice or "").strip()
+        kid = f"gap|{slug}|{trait}|{hashlib.sha256(choice.encode()).hexdigest()[:8]}"
+        if kid in asked:
+            continue
+        n = 1 + max((q["id"] for q in card_questions(run)), default=0)
+        uses = f"The builder uses instead: {choice[:500]}."
+        problem = (f"The card has no value for {trait} (build_gaps: {str(why)[:400]}). {uses} Is there a sourced "
+                   f"value, range or relation (to another trait on the card) for it in the knowledge base or the "
+                   f"papers? If yes, add it to the card (changed=true). If there truly is none, say so "
+                   f"(changed=false): the builder's choice stands and the reviewer judges how the plants look.")
+        _append_question(run, {"kind": "question", "id": n, "about": f"card gap: {trait}", "problem": problem,
+                               "from": "builder_gap", "key": {"id": kid, "gap": trait},
+                               "ts": dt.datetime.now().isoformat(timespec="minutes")})
+        asked.add(kid)
+        new.append(n)
+    return new
+
+
 def fault_verdicts(run: Path) -> dict[int, dict]:
     """{reviewer fault id: {"verdict", "text"}} from the reader's answers to fault questions."""
     return {q["key"]["fault"]: {"verdict": q["answer"].get("verdict"), "text": q["answer"].get("text", "")}
@@ -437,7 +488,8 @@ def questions_text(run: Path, open_only: bool) -> str:
     """For the launcher's prompts: the questions (open ones for the reader; answered ones for the builder)."""
     out = []
     for q in card_questions(run, open_only):
-        who = " from the review: the reviewer's faults and the card disagree" if q.get("from") == "reviewer" else ""
+        who = (" from the review: the reviewer's faults and the card disagree" if q.get("from") == "reviewer" else
+               " a card gap the builder filled with its own choice" if q.get("from") == "builder_gap" else "")
         line = f"  question {q['id']} ({q['about']}){who}: {q['problem']}"
         if q.get("answer"):
             v = q["answer"].get("verdict")
@@ -752,10 +804,17 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("review-questions", help="ask the reader about a review's card disagreements")
     q.add_argument("run", type=Path)
     q.add_argument("review", type=Path, help="the review JSON (traces/review_*.json)")
+    gq = sub.add_parser("gap-questions", help="ask the reader for sources for the card gaps the builder filled itself")
+    gq.add_argument("run", type=Path)
+    gq.add_argument("slug", help="the crop's folder under memory/sim/")
     fq = sub.add_parser("fault-questions", help="ask the reader whether the card causes the reviewer's faults that stay open")
     fq.add_argument("run", type=Path)
     fq.add_argument("crop", help="the crop's name or the start of it (as in the reviewer's log)")
     a = ap.parse_args(argv)
+    if a.cmd == "gap-questions":
+        ids = gap_questions(a.run, a.slug)
+        print(f"card questions about gaps the builder filled: {', '.join(map(str, ids)) if ids else 'none'}")
+        return 0
     if a.cmd == "fault-questions":
         ids = fault_questions(a.run, a.crop)
         print(f"card questions about faults that stay open: {', '.join(map(str, ids)) if ids else 'none'}")
