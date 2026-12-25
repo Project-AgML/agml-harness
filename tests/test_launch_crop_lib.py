@@ -62,3 +62,8 @@ def test_the_stage_and_the_gap_questions_are_in_the_launcher():
     s = SCRIPT.read_text()
     assert "export LIBRARY_STAGE=${STAGE:-}" in s and "growth stage: %s" in s and "stage ${LIBRARY_STAGE:-not set}" in s
     assert 'agml_agent.runs gap-questions "$RUN" "$slug"' in s
+
+
+def test_the_builder_gets_the_checklist_and_it_is_written_after_each_review():
+    s = SCRIPT.read_text()
+    assert 'agml_agent.checklist show "$RUN" "$crop"' in s and 'agml_agent.checklist write "$RUN" "$crop"' in s

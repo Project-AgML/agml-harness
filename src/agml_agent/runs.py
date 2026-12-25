@@ -386,14 +386,16 @@ def fault_questions(run: Path, crop: str) -> list[int]:
     for neg, _, kid, f in sorted(sticky)[:FAULT_QUESTIONS_MAX]:
         rounds = -neg
         n = 1 + max((q["id"] for q in card_questions(run)), default=0)
+        filed = reviewer._filed(f)
+        where = f"{filed['organ']} / {filed['aspect']}" if filed else f["part"]
         problem = (f"The reviewer agent has named this fault in {rounds} round reviews without finding it fixed "
-                   f"(fault {f['id']}, {f.get('plant_type') or 'any'} plants): {f['part']}: "
+                   f"(checklist item {f['id']}, {f.get('plant_type') or 'any'} plants): {where}: {f['part']}: "
                    f"\"{str(f['problem'])[:600]}\" The reviewer does not see the card. Does the card make plants "
                    f"look like this: a row's range (which end), a relation, an architecture or shape sentence, or a "
                    f"gap the builder had to fill with a choice of its own? Answer with a verdict: card (the card "
                    f"caused it; change the card, with sources), build (the card does not cause it; the builder "
                    f"must fix it), or crop (real plants of this crop do look like this; give the source).")
-        _append_question(run, {"kind": "question", "id": n, "about": f"reviewer fault {f['id']}: {f['part']}",
+        _append_question(run, {"kind": "question", "id": n, "about": f"reviewer checklist item {f['id']}: {where}",
                                "problem": problem, "from": "reviewer", "key": {"id": kid, "fault": f["id"]},
                                "ts": dt.datetime.now().isoformat(timespec="minutes")})
         asked.add(kid)

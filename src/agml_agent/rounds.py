@@ -133,17 +133,37 @@ def record(run: Path, slug: str, label: str, check_txt: Path | None, review_json
         plants = (yaml.safe_load((lib / "manifest.yaml").read_text()).get("plants") or {}).get("count")
     r = {"round": label, "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "build_file": f"rounds/{label}.py",
          "sha256": _sha(found), "passed": passed or 0, "reviewed": reviewed, "wrong": wrong or 0, "verdict": verdict,
-         "check_ok": _check_ok(check_txt, slug), "plants": plants, "stopped": session_stop(run, slug, label)}
+         "check_ok": _check_ok(check_txt, slug), "plants": plants, "stopped": session_stop(run, slug, label),
+         **_checklist(run, slug)}
     rs = [x for x in load(run, slug) if x["round"] != label] + [r]
     (d / "rounds.yaml").write_text("# reviewed rounds of the build file (written by the launcher, agml_agent.rounds)\n"
                                    + yaml.safe_dump(rs, sort_keys=False))
     return r
 
 
+def _checklist(run: Path, slug: str) -> dict:
+    """The reviewer's checklist at this round (checklist.py): items open and fixed so far, and fixed since the
+    previous round, a measure of progress beside the pass count (not used to rank rounds)."""
+    try:
+        from agml_agent import checklist, reviewer
+        crop = slug.replace("_", " ")
+        entries = reviewer.read_log(run / reviewer.LOG)
+        its = checklist.items(entries, crop)
+    except Exception:          # no reviewer log (review off): no checklist
+        return {}
+    if not its:
+        return {}
+    n_open = sum(it["status"] == "open" for it in its)
+    return {"checklist": {"open": n_open, "fixed": len(its) - n_open,
+                          "fixed_since_last": len(checklist.fixed_last_round(entries, crop))}}
+
+
 def describe(r: dict) -> str:
+    c = r.get("checklist") or {}
     return (f"{r['round']}: reviewer passed {r['passed']} of {r.get('reviewed') or 0} library plants"
             + (f" ({r['wrong']} judged wrong)" if r.get("wrong") else "") + ", "
-            f"library check {'ok' if r.get('check_ok') else 'not ok'}, {r.get('plants') or 0} plants"
+            + (f"checklist {c['open']} open, {c['fixed_since_last']} fixed since the previous round, " if c else "")
+            + f"library check {'ok' if r.get('check_ok') else 'not ok'}, {r.get('plants') or 0} plants"
             + (f" (stopped by the {r['stopped']}: not compared)" if unfinished(r) else ""))
 
 

@@ -208,6 +208,7 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
         .venv/bin/python -m agml_agent.runs review-questions "$RUN" "$RUN/traces/review_${n}_${slug}_$1.json" 2>&1 | tail -1
         # faults that stay open (2+ round reviews): does the card cause them? A question for the reader (25 Dec)
         case "$1" in grow|fix*) .venv/bin/python -m agml_agent.runs fault-questions "$RUN" "$crop" 2>&1 | tail -1 ;; esac
+        .venv/bin/python -m agml_agent.checklist write "$RUN" "$crop" 2>&1 | tail -1
         # card gaps the builder filled with its own choice: is there a source? (25 Dec)
         case "$1" in grow|fix*) .venv/bin/python -m agml_agent.runs gap-questions "$RUN" "$slug" 2>&1 | tail -1 ;; esac
       fi
@@ -262,8 +263,8 @@ $q" "$FIX_TURNS"
 }
 open_faults() {   # the hand-off: the faults the reviewer still has open for this crop (from its own log)
   [ "$REVIEW" = 1 ] || return 0
-  local t; t=$(.venv/bin/python -c "import sys; from agml_agent import reviewer; print(reviewer.open_faults_text(sys.argv[1], sys.argv[2]))" "$RUN" "$crop" 2>/dev/null)
-  [ -n "$t" ] && printf 'The reviewer agent'"'"'s faults still open for %s (named in its reviews, not yet found fixed):\n%s\n' "$crop" "$t"
+  local t; t=$(.venv/bin/python -m agml_agent.checklist show "$RUN" "$crop" 2>/dev/null)
+  [ -n "$t" ] && printf 'The reviewer agent'"'"'s checklist for %s (each fault filed by organ and aspect; [ ] open, [x] fixed):\n%s\n' "$crop" "$t"
 }
 
 n=0

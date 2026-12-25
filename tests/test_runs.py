@@ -341,7 +341,7 @@ def test_faults_that_stay_open_become_questions_for_the_reader(tmp_path, monkeyp
     ])
     assert runs.fault_questions(run, "Triticum aestivum") == [1]     # 1: two rounds; 2 closed; 3 only in trials
     q = runs.card_questions(run, open_only=True)[0]
-    assert q["from"] == "reviewer" and q["about"] == "reviewer fault 1: culms" and "2 round reviews" in q["problem"]
+    assert q["from"] == "reviewer" and q["about"] == "reviewer checklist item 1: culms" and "2 round reviews" in q["problem"]
     assert runs.fault_questions(run, "Triticum aestivum") == []      # asked once
     monkeypatch.setenv("AGML_ROLE", "reader")
     text = "Spaced-plant trials give 8-16 tillers; the long bare culm is the build's short sheaths"

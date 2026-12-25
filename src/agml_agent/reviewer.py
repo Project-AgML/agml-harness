@@ -104,12 +104,14 @@ Faults: at most {faults_max}, the ones that most stop it looking like a real {co
 A fault is about what an observer sees; a part a real plant shows only faintly (hidden in a sheath, small, same
 colour) should not be asked for more strongly than it shows in life. When a fault is about one of the measurements above (too many, too long, too tall, too
 wide...), name that measurement as its trait, exactly as written there, and whether the plant has too much or too
-little of it; otherwise trait "none".
+little of it; otherwise trait "none". File each fault under the organ it is about (whole_plant for the plant as a
+whole: habit, proportions, how the shoots stand) and the aspect that is wrong.
 Answer with JSON only:
 {{"glance": "yes | partly | no", "overall": "possible | unusual | doubtful | wrong", "why": "one or two sentences",
   "views": {{"side": {{"grade": "...", "why": "..."}}, "above": {{...}}, "row": {{...}},
              "close": {{...}}, "shoot": {{...}} (only if there is a view 5)}},
-  "faults": [{{"part": "...", "problem": "what is wrong, concretely", "trait": "<a measurement above, or none>",
+  "faults": [{{"part": "...", "organ": "<one of: {organ_ids}>", "aspect": "<one of: {aspects}>",
+              "problem": "what is wrong, concretely", "trait": "<a measurement above, or none>",
               "direction": "too much | too little | none"}}] (at most {faults_max}),
   "earlier": [{{"id": <fault id>, "status": "fixed | still there | cannot tell"}}] (one per earlier fault, if any){compare_field}{anchor_field}}}"""
 
@@ -188,7 +190,22 @@ def _context(card: dict, forms: dict | None = None) -> dict:
             "common_one": (common[0] if common else ident.get("accepted_name", "the crop")),
             "form": form, "form_text": ((forms or {}).get(form) or {}).get("description", ""),
             "shapes": "\n".join(shapes) or "- (no shape sentences)", "rows": "\n".join(rows) or "- (none)",
+            "organ_ids": ", ".join(organ_ids(card)), "aspects": ", ".join(ASPECTS),
             "form_desc": _form_desc(card), "stage_text": stage_text(common[0] if common else ident.get("accepted_name"))}
+
+
+ASPECTS = ("habit", "count", "length", "width", "angle", "position", "attachment", "shape", "colour", "surface",
+           "other")   # what is wrong with an organ (25 Dec checklist: a fault is filed by organ and aspect)
+
+
+def organ_ids(card: dict) -> list[str]:
+    """The organs a fault can be filed under: whole_plant, then the card's architecture organs in card order."""
+    out = ["whole_plant"]
+    for r in card.get("architecture") or []:
+        o = str(r.get("organ") or "").strip()
+        if o and o not in out:
+            out.append(o)
+    return out
 
 
 def stage_text(crop: str | None) -> str:
@@ -575,7 +592,9 @@ def run_verdicts(lp: Path | None) -> dict[int, dict]:
 def earlier_text(faults: list[dict], verdicts: dict[int, dict] | None = None) -> str:
     if not faults:
         return ""
-    lines = "\n".join(f"- id {f['id']}: {f['part']}: {_short(f['problem'])}{verdict_note((verdicts or {}).get(f['id']))}"
+    lines = "\n".join(f"- id {f['id']}"
+                      + (f" ({_filed(f)['organ']} / {_filed(f)['aspect']})" if _filed(f) else "")
+                      + f": {f['part']}: {_short(f['problem'])}{verdict_note((verdicts or {}).get(f['id']))}"
                       for f in faults[-EARLIER_MAX:])
     return EARLIER.format(faults=lines)
 
@@ -599,6 +618,22 @@ def same_part(a: str, b: str) -> bool:
     a new fault six times)."""
     x, y = part_words(a), part_words(b)
     return bool(x and y) and len(x & y) / len(x | y) >= 0.5
+
+
+def _filed(f: dict) -> dict:
+    """A fault's checklist filing, {"organ", "aspect"}, when the reviewer gave both (aspect one of ASPECTS)."""
+    o, a = str(f.get("organ") or "").strip().lower(), str(f.get("aspect") or "").strip().lower()
+    return {"organ": o, "aspect": a} if o and o != "none" and a in ASPECTS else {}
+
+
+def same_item(a: dict, b: dict) -> bool:
+    """Two faults are one checklist item when both are filed and their organ and aspect agree (25 Dec: matching
+    the wording left run 6 with 27 open faults, five of them one complaint about leaves bunched at the base);
+    faults without a filing (older logs) fall back to the wording of their parts (same_part)."""
+    fa, fb = _filed(a), _filed(b)
+    if fa and fb:
+        return fa == fb
+    return same_part(a.get("part", ""), b.get("part", ""))
 
 
 def _key(f: dict) -> tuple:
@@ -626,7 +661,7 @@ def log_entry(entries: list[dict], crop: str, kind: str, library: str, rows: lis
     still = sorted(i for i, st in seen.items() if i in shown_ids and "still there" in st)
     still_open = [f for f in open_faults(entries, crop) if f["id"] not in closed]
     known = {_key(f) for f in still_open}
-    parts = [(f["part"], f["id"]) for f in still_open if _part(f)]      # open faults by part, oldest first
+    parts = [(f, f["id"]) for f in still_open if _part(f) or _filed(f)]  # open faults, oldest first
     nxt = 1 + max((f["id"] for e in entries for f in e.get("faults") or []), default=0)
     new, reworded = [], {}
     for r, a in zip(rows, answers):
@@ -636,16 +671,18 @@ def log_entry(entries: list[dict], crop: str, kind: str, library: str, rows: lis
             if not isinstance(f, dict) or not f.get("problem") or _key(f) in known:
                 continue
             known.add(_key(f))
-            same = next((i for p, i in parts if same_part(p, f.get("part", ""))), None)
+            same = next((i for p, i in parts if same_item(p, f)), None)
             if same is not None:
                 reworded.setdefault(same, f["problem"])
                 if same in shown_ids and same not in closed and same not in still:
                     still.append(same)              # named again: it is still there
                 continue
-            new.append({"id": nxt, "part": f.get("part", ""), "problem": f["problem"], "plant": r.get("label"),
-                        "plant_type": r.get("plant_type")})
-            if _part(f):
-                parts.append((f.get("part", ""), nxt))
+            item = {"id": nxt, "part": f.get("part", ""), "problem": f["problem"], "plant": r.get("label"),
+                    "plant_type": r.get("plant_type")}
+            item.update({k: v for k, v in _filed(f).items()})
+            new.append(item)
+            if _part(f) or _filed(f):
+                parts.append((item, nxt))
             nxt += 1
     still.sort()
     versus = {v: 0 for v in VERSUS}
