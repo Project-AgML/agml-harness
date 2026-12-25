@@ -394,7 +394,7 @@ ORGANS_DOC = """    organs: true: instead, side views of up to 4 plants with eve
 
 
 def library_view(library_dir: str, plants: list[int | str] | None = None, close: bool = True, organ: str | None = None,
-                 organs: bool = False):
+                 organs: bool = False, standard: bool = False):
     """One image of up to 6 plants of a library or a trial, side views (labelled: plant id, plant type, measured height)
     with their close-ups below: look at it after every trial and before calling a library final, and compare what you
     see with the card's architecture rows (where each organ sits, which way it points, what hangs). Default plants:
@@ -402,9 +402,14 @@ def library_view(library_dir: str, plants: list[int | str] | None = None, close:
     organ: a card organ id (e.g. berry_fruit): instead, close-ups framed on that organ for up to 4 plants (default
     0, 1, 2), rebuilt as recorded (about a minute). Use it on each organ the card gives a `shape` and compare what
     you see with that sentence, word by word.
+    standard: true: instead, Helios's own plant of the crop (its model unchanged: the reviewer's standard) beside up
+    to 5 of these plants, from the side and from above: see what your changes did to the plant Helios draws.
 {organs}    With {which}, plants may also be `b24:3` (plant 3 of batch b24, kept or rejected, in the library or not)."""
     from mcp.server.mcpserver import Image
     from agml_agent import helios_tools as ht
+    if standard:
+        r = ht.standard_sheet(library_dir, [int(x) for x in plants] if plants else None)
+        return Image(path=r["sheet"]) if r["ok"] else {"ok": False, "error": r["error"]}
     if organs and not ORGAN_VIEW:
         return {"ok": False, "error": "the organ view is not available in this run"}
     if organs:

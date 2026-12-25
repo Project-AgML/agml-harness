@@ -221,7 +221,9 @@ The reviewer sees them from the side, from above, in a row, close up and as the 
 without the crop's name, what plant they are. When Helios has a model of the crop, the reviewer also sees Helios's own
 plant of it (the model unchanged, its count parameters such as tillers at their maximum) as the standard: a plant
 passes when it looks at least as much like the crop as that one. Helios is the standard; your changes should match it
-or improve on it, never look less like the crop than Helios alone.
+or improve on it, never look less like the crop than Helios alone. `library_view` with `standard: true` puts that
+plant beside yours, from the side and from above: look at it after each change to the plant's shape (how the shoots
+stand and spread, where the leaves are), and before calling a library final.
 
 How each trait is reached is yours to decide: a Helios parameter, your own geometry for an organ, or neither
 (`fixed` in LINK with the reason, when nothing you can build varies it). Say in LINK which it is, truthfully: a trait

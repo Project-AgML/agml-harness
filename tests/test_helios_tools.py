@@ -225,3 +225,42 @@ def test_organs_view_takes_batch_plants_and_makes_one_sheet(tmp_path, monkeypatc
     assert calls[0][calls[0].index("--plants") + 1] == "3,b24:11,5,6"           # at most 4 plants
     assert Image.open(r["sheet"]).size == (4 * 480, 22 + 1100)
     assert r["sheet"].name == "organs_003_b24_11_005_006.png"
+
+
+def test_standard_sheet_puts_helios_own_plant_beside_the_plants(tmp_path, monkeypatch):
+    """25 Dec: library_view standard: Helios's plant (side, above) first, then the plants, side over above."""
+    from PIL import Image
+    monkeypatch.setattr(ht, "ROOT", tmp_path)
+    monkeypatch.setattr(ht, "STANDARD", tmp_path / "sim/out/standard")
+    trial = fake_library(tmp_path / "runs/r1/try/t1")
+    d = trial / "renders" / "plants"; d.mkdir(parents=True)
+    for i in range(2):
+        Image.new("RGB", (360, 640), (0, 120, 0)).save(d / f"plant_{i:03d}.png")
+        Image.new("RGB", (400, 400), (0, 0, 200)).save(d / f"top_{i:03d}.png")
+    built = []
+
+    def make_anchor(lib, out):
+        built.append(out)
+        Image.new("RGB", (360, 640), (200, 0, 0)).save(out / "anchor_side.png")
+        Image.new("RGB", (400, 400), (200, 200, 0)).save(out / "anchor_top.png")
+        (out / "anchor.json").write_text('{"model": "wheat"}')
+        return {"model": "wheat"}
+    from agml_agent import reviewer
+    monkeypatch.setattr(reviewer, "make_anchor", make_anchor)
+    r = ht.standard_sheet(str(trial))
+    im = Image.open(r["sheet"])
+    assert r["ok"] and r["standard"] == {"model": "wheat"} and built == [tmp_path / "sim/out/standard/r1"]
+    assert im.size == (900, 22 + 420 + 300)                              # the standard + 2 plants
+    assert im.getpixel((150, 22 + 210)) == (200, 0, 0) and im.getpixel((150, 22 + 420 + 150)) == (200, 200, 0)
+    assert im.getpixel((450, 22 + 420 + 150)) == (0, 0, 200)              # a plant from above
+    assert ht.standard_sheet(str(trial), [1])["ok"] and len(built) == 1   # built once per run
+    assert not ht.standard_sheet(str(trial), [7])["ok"]                   # no render for plant 7
+
+
+def test_no_standard_sheet_without_a_helios_model(tmp_path, monkeypatch):
+    monkeypatch.setattr(ht, "ROOT", tmp_path)
+    monkeypatch.setattr(ht, "STANDARD", tmp_path / "sim/out/standard")
+    from agml_agent import reviewer
+    monkeypatch.setattr(reviewer, "make_anchor", lambda lib, out: None)
+    r = ht.standard_sheet(str(fake_library(tmp_path / "runs/r1/try/t1")))
+    assert not r["ok"] and "no standard plant" in r["error"]

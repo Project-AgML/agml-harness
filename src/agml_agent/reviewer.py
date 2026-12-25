@@ -65,9 +65,10 @@ FAULTS_MAX = 3          # faults per plant: the ones that most stop it looking l
 
 
 def anchor_on() -> bool:
-    """REVIEW_ANCHOR=1: show the reviewer Helios's own plant of the crop (sim/library/helios_anchor.py) as the
-    standard to grade against. Off by default until the user switches it on (19 Dec, after the calibration)."""
-    return os.environ.get("REVIEW_ANCHOR", "0") == "1"
+    """Show the reviewer Helios's own plant of the crop (sim/library/helios_anchor.py) as the standard to grade
+    against; REVIEW_ANCHOR=0 turns it off. On by default since 25 Dec: off by default (19 Dec), it was left off in
+    every organ-forms run (21-25 Dec) by a launcher that did not set it, while the best run (20 Dec) had it on."""
+    return os.environ.get("REVIEW_ANCHOR", "1") != "0"
 
 BLIND = """These are six simulated 3D plants of one crop: side views in the top row, close-ups of each plant's main
 organ below. What crop plant is it? Judge from what you see: habit, stem, leaf shape and arrangement,

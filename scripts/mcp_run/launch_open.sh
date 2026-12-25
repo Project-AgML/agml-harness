@@ -72,6 +72,7 @@ HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS
 DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
 [ -n "$BUDGET" ] && [ -z "$PRICES" ] && { echo "BUDGET needs PRICES"; exit 1; }
 REVIEW=${REVIEW:-${JUDGE:-1}}; export REVIEWER_API_KEY=${REVIEWER_API_KEY:-${JUDGE_API_KEY:-}}
+export REVIEW_ANCHOR=${REVIEW_ANCHOR:-1}   # Helios's own plant as the reviewer's standard (on unless set to 0; recorded below)
 [ "$REVIEW" = 1 ] && : "${REVIEWER_API_KEY:?REVIEWER_API_KEY (or REVIEW=0)}"
 spent() {   # USD spent so far in this run: the sum of the sessions' result events
   python3 -c "
@@ -115,7 +116,7 @@ CFG=$RUN/traces/mcp_config.json
  "reviewer": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.reviewer_server"],
   "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}}}}
 JSON
-echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
+echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR; max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
   | tee -a "$RUN/traces/open_model.txt"
 [ -n "$BALANCE_FLOOR" ] && echo "balance floor \$$BALANCE_FLOOR; balance now \$$(balance)${RESUME:+; resume=$RESUME}" | tee -a "$RUN/traces/open_model.txt"
 

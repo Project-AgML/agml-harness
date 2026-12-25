@@ -335,13 +335,14 @@ def test_the_standard_plant_is_shown_last_and_graded_against(monkeypatch, tmp_pa
     assert "standard plant: Helios's banana model unchanged" in reviewer.short(out)
 
 
-def test_no_anchor_unless_switched_on_or_already_in_the_set(monkeypatch, tmp_path):
+def test_the_standard_is_on_unless_switched_off_or_already_in_the_set(monkeypatch, tmp_path):
+    """25 Dec: off by default, the standard was left off in every organ-forms run; now on unless REVIEW_ANCHOR=0."""
     called = []
     monkeypatch.setattr(reviewer, "make_anchor", lambda lib, sd: called.append(1) or {"model": "m"})
+    monkeypatch.setenv("REVIEW_ANCHOR", "0")
+    assert reviewer._anchor(tmp_path, tmp_path) is None and called == []        # switched off
     monkeypatch.delenv("REVIEW_ANCHOR", raising=False)
-    assert reviewer._anchor(tmp_path, tmp_path) is None and called == []        # off by default
-    monkeypatch.setenv("REVIEW_ANCHOR", "1")
-    assert reviewer._anchor(tmp_path, tmp_path) == {"model": "m"} and called == [1]
+    assert reviewer._anchor(tmp_path, tmp_path) == {"model": "m"} and called == [1]   # on by default
     assert reviewer.anchor_sheet(tmp_path) is None                              # no pictures: no standard image
 
 

@@ -36,3 +36,10 @@ def test_a_skipped_fix_session_ends_the_fix_rounds_without_a_round():
     assert stop < loop.index('label="fix$k"') and "break; }" in loop[stop:stop + 200]
     end = s[s.index("done\n", s.index('run_session "fix$k"')):]
     assert "agml_agent.rounds final" in end[:600]                        # the crop's library is the best round's
+
+
+def test_the_reviewers_standard_is_on_and_recorded():
+    """25 Dec: every organ-forms run reviewed without Helios's own plant because no launcher set REVIEW_ANCHOR."""
+    s = SCRIPT.read_text()
+    assert re.search(r'^export REVIEW_ANCHOR=\$\{REVIEW_ANCHOR:-1\}', s, re.M)
+    assert "reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR" in s and 'tee -a "$RUN/traces/open_model.txt"' in s

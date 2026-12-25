@@ -343,10 +343,11 @@ def plants(library_dir: str, ids: list[int] | None = None, traits: list[str] | N
     return rows
 
 
-def render_path(library_dir: str, plant: int, close: bool = False) -> Path | None:
-    """The render of one plant: a trial's own renders, or the library's render cache."""
+def render_path(library_dir: str, plant: int, close: bool = False, view: str | None = None) -> Path | None:
+    """The render of one plant: a trial's own renders, or the library's render cache. view: the render's name
+    ("plant" side, "close", "top" from above); default from close."""
     lib = _rel(library_dir)
-    name = f"{'close' if close else 'plant'}_{plant:03d}.png"
+    name = f"{view or ('close' if close else 'plant')}_{plant:03d}.png"
     lib = lib.resolve()
     for base in (lib / "renders" / "plants",
                  RENDERS / lib.relative_to(ROOT / "library") / "plants" if _inside(lib, ROOT / "library") else None,
@@ -388,6 +389,66 @@ def view_sheet(library_dir: str, ids: list[int] | None = None, close: bool = Tru
     out = out or side[0][1].parent / f"view_{'_'.join(str(i) for i, _ in side)}{'_close' if has_close else ''}.png"
     sheet.save(out)
     return out
+
+
+STANDARD = ROOT / "sim/out/standard"
+
+
+def _standard_dir(library_dir: str) -> Path:
+    """sim/out/standard/<run id>/ for a library or trial inside runs/<id>/, else sim/out/standard/_/."""
+    lib = _rel(library_dir).resolve()
+    parts = lib.relative_to(ROOT).parts if _inside(lib, ROOT) else ()
+    return STANDARD / (parts[1] if len(parts) > 1 and parts[0] == "runs" else "_")
+
+
+def standard_plant(library_dir: str) -> dict | None:
+    """Helios's own plant of the crop (sim/library/helios_anchor.py, the reviewer's standard: the model unchanged,
+    count parameters at their maximum), built once per run into sim/out/standard/<run id>/; None when the crop has
+    no Helios model or it failed. From the build file the library or trial was grown from (its manifest)."""
+    from agml_agent import reviewer
+    lib = _rel(library_dir).resolve()
+    out = _standard_dir(library_dir)
+    if (out / "anchor.json").exists() and (out / "anchor_side.png").exists():
+        return json.loads((out / "anchor.json").read_text())
+    out.mkdir(parents=True, exist_ok=True)
+    return reviewer.make_anchor(lib, out)
+
+
+def standard_sheet(library_dir: str, ids: list[int] | None = None) -> dict:
+    """Helios's own plant beside up to 5 of the library's (or trial's) plants: side views in the top row, the same
+    plants from above below, so what the build changed in the plant's shape shows directly (25 Dec: the reviewer's
+    faults "flat star from above", "bare stalks" stayed for five rounds while nothing showed the builder the model it
+    started from)."""
+    from PIL import Image as PImage, ImageDraw
+    std = standard_plant(library_dir)
+    if not std:
+        return {"ok": False, "error": "no standard plant: the crop has no Helios model, or building it failed"}
+    sd = _standard_dir(library_dir)
+    rows = {p["i"]: p for p in plants(library_dir)}
+    if ids is None:
+        ids = sorted(rows)[:: max(1, len(rows) // 5)][:5]
+    ids = [i for i in list(ids)[:5] if render_path(library_dir, i)]
+    if not ids:
+        return {"ok": False, "error": "no renders for those plants (built with render=False?)"}
+    W, H, LAB = 300, 420, 22
+    cols = [("Helios's own plant (the standard)", sd / "anchor_side.png", sd / "anchor_top.png")]
+    for i in ids:
+        r = rows.get(i, {})
+        form = " " + "/".join((r.get("forms") or {}).values()) if r.get("forms") else ""
+        cols.append((f"plant {i} {r.get('group') or ''}{form}", render_path(library_dir, i),
+                     render_path(library_dir, i, view="top")))
+    sheet = PImage.new("RGB", (W * len(cols), LAB + H + W), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, (label, side, top) in enumerate(cols):
+        im = PImage.open(side).convert("RGB"); im.thumbnail((W, H))
+        sheet.paste(im, (k * W + (W - im.width) // 2, LAB))
+        if top and Path(top).exists():
+            ti = PImage.open(top).convert("RGB"); ti.thumbnail((W, W))
+            sheet.paste(ti, (k * W + (W - ti.width) // 2, LAB + H))
+        d.text((k * W + 4, 4), label[:48], fill=(20, 20, 20))
+    out = Path(cols[1][1]).parent / f"standard_{'_'.join(str(i) for i in ids)}.png"
+    sheet.save(out)
+    return {"ok": True, "sheet": str(out), "standard": std}
 
 
 # --------------------------------------------------------------------------------------------- the Helios source
