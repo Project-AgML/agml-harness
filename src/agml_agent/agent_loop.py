@@ -11,6 +11,9 @@ Limits, so a stuck model cannot spend GPU hours:
 - --deadline: wall clock (unix seconds); the session stops cleanly before it;
 - --context-cap: when a request's prompt reaches it, the model writes a summary of its progress and the session
   restarts from the brief plus that summary (like Claude Code's autocompact);
+- --carry-in / --carry-out (25 Dec): the agent's conversation goes on from one session to its next instead of
+  starting again: the session writes its messages to --carry-out at the end, and the next session of the same
+  agent loads them from --carry-in and adds its own instruction as a new message; only the context cap clears it;
 - the same tool call with the same arguments N times in a row, or N malformed replies in a row, ends the session;
 - --prices and --budget (an API priced per token, e.g. DeepSeek): each call's cost from its cached, uncached and
   output tokens; the session stops cleanly before a call once it has spent the budget.
@@ -58,6 +61,25 @@ REMINDER = ("Turn {turn} of {max_turns} ({left} left). This session ends with th
             "{missing}. Make the next of them now; read source or files only to fix what a call shows.")
 CUT_OFF = ("Your last reply hit the length limit while you were still thinking, so nothing was done. Think less "
            "and act: make the next tool call now, or give your final summary if the task is finished.")
+
+
+CARRY_NOTE = "A new session of the same work begins here (your conversation goes on from the last one):\n\n"
+ROUND_AGAIN = "This session's instruction, repeated after the clear:\n\n"
+
+
+def carry_clean(messages: list) -> list:
+    """A carried conversation ends on a complete exchange: an assistant reply whose tool calls did not all get a
+    result (a session stopped between them) is dropped with what follows, so the next request is valid."""
+    out = list(messages)
+    for k in range(len(out) - 1, -1, -1):
+        m = out[k]
+        if m.get("role") == "assistant" and m.get("tool_calls"):
+            ids = {c.get("id") for c in m["tool_calls"]}
+            got = {x.get("tool_call_id") for x in out[k + 1:] if x.get("role") == "tool"}
+            if not ids <= got:
+                out = out[:k]
+            break
+    return out
 
 
 def messages_sha(messages: list) -> str:
@@ -120,14 +142,15 @@ class Session:
             self.totals[k] += d.get(k, 0)
         return d
 
-    async def _compact(self, prompt: str, messages: list) -> list:
+    async def _compact(self, prompt: str, messages: list, again: str | None = None) -> list:
         resp = await self._request(messages + [{"role": "user", "content": SUMMARY_REQUEST}], None, "compact")
         summary = resp.choices[0].message.content or ""
         self.log({"type": "compact", "usage": self._usage(resp), "summary": summary,
                   "reasoning": getattr(resp.choices[0].message, "reasoning", None),
                   "model": getattr(resp, "model", None)})
-        return [{"role": "user", "content": prompt},
-                {"role": "user", "content": "Summary of your work so far (your context was cleared):\n\n" + summary}]
+        out = [{"role": "user", "content": prompt},
+               {"role": "user", "content": "Summary of your work so far (your context was cleared):\n\n" + summary}]
+        return out + ([{"role": "user", "content": ROUND_AGAIN + again}] if again else [])
 
     def _assistant(self, msg, **kw) -> dict:
         m = {"role": "assistant", "content": msg.content or "", **kw}
@@ -145,11 +168,22 @@ class Session:
         return REMINDER.format(turn=turns, max_turns=self.limits.max_turns, left=self.limits.max_turns - turns,
                                all=", ".join(self.milestones), missing=", ".join(missing))
 
-    async def run(self, prompt: str) -> dict:
+    async def run(self, prompt: str, carry: list | None = None) -> dict:
+        """carry: the agent's conversation from its previous session (--carry-in); this session's prompt is added
+        to it as a new message, and the first message (the brief of the session that began it) stays the one a
+        compaction keeps."""
         called = set()                      # tools called in this session (for the reminders)
         t0, turns, last_call, repeats, malformed, cutoffs = time.time(), 0, None, 0, 0, 0
         structured, text_calls = False, 0   # a parsed tool call seen yet; tool calls written as text in a row
-        messages = [{"role": "user", "content": prompt}]
+        carry = carry_clean(carry or [])
+        if carry:
+            base, again = carry[0]["content"], prompt
+            messages = carry + [{"role": "user", "content": CARRY_NOTE + prompt}]
+            self.log({"type": "carry", "messages": len(carry)})
+        else:
+            base, again = prompt, None
+            messages = [{"role": "user", "content": prompt}]
+        self.messages = messages
         stop, final = None, ""
         while stop is None:
             if turns >= self.limits.max_turns:
@@ -198,6 +232,7 @@ class Session:
                     messages.append(self._assistant(msg))
                     messages.append({"role": "user", "content": TEXT_CALL})
                     continue
+                messages.append(self._assistant(msg))      # the final reply stays in a carried conversation
                 final, stop = text, "done"; break
             structured, text_calls = True, 0
             messages.append(self._assistant(msg, tool_calls=[{"id": c.id, "type": "function",
@@ -250,11 +285,13 @@ class Session:
             if malformed >= self.limits.malformed_stop:
                 stop = "malformed"; break
             if usage.get("prompt_tokens", 0) >= self.limits.context_cap:
-                messages = await self._compact(prompt, messages)
+                messages = await self._compact(base, messages, again)
+                self.messages = messages
             note = self.reminder(turns, called)
             if note:
                 self.log({"type": "reminder", "turn": turns, "missing": self.missing(called)})
                 messages.append({"role": "user", "content": note})
+        self.messages = messages
         self.totals["cost_usd"] = round(self.totals["cost_usd"], 4)
         result = {"type": "result", "stop": stop, "num_turns": turns, "duration_ms": round((time.time() - t0) * 1000),
                   "usage": dict(self.totals), "result": final}
@@ -389,8 +426,12 @@ async def _main(a: argparse.Namespace) -> int:
              "milestones": milestones, "reasoning_back": a.reasoning_back, "images": not a.no_images,
              "max_tokens": a.max_tokens,
              "tool_defs": tools, "tools_sha": messages_sha(tools)})
-        res = await Session(complete, call_tool, tools, limits, log, reasoning_back=a.reasoning_back,
-                            images=not a.no_images, milestones=milestones).run(Path(a.prompt_file).read_text())
+        carry = json.loads(Path(a.carry_in).read_text()) if a.carry_in and Path(a.carry_in).is_file() else None
+        ses = Session(complete, call_tool, tools, limits, log, reasoning_back=a.reasoning_back,
+                      images=not a.no_images, milestones=milestones)
+        res = await ses.run(Path(a.prompt_file).read_text(), carry)
+        if a.carry_out:
+            Path(a.carry_out).write_text(json.dumps(carry_clean(ses.messages), ensure_ascii=False))
     out.close()
     return 0 if res["stop"] == "done" else 1
 
@@ -444,6 +485,8 @@ def main() -> None:
     p.add_argument("--remind-every", type=int, default=0, help="turns between reminders of milestones not reached")
     p.add_argument("--role", default=None, help="reader | builder: the agent this session is (its own log)")
     p.add_argument("--servers", default=None, help="MCP servers of the config to use, comma-separated (default all)")
+    p.add_argument("--carry-in", default=None, help="the agent's conversation from its previous session (JSON), to go on from")
+    p.add_argument("--carry-out", default=None, help="write this session's conversation here at the end (JSON)")
     p.add_argument("--session", default=None, help="the launcher's session name (study: the MCP server refuses builds)")
     sys.exit(asyncio.run(_main(p.parse_args())))
 

@@ -38,7 +38,7 @@
 # passed fewer library plants), the best build file is put back, its library re-assembled from its batches, and the
 # next session told; at the end the crop's library is the best round's (traces/best_<n>_<crop>.txt).
 # HOURS sets a deadline for the whole launcher (default 7, the $10 ceiling on an A100 at $1.39/h); sessions stop
-# cleanly before it. MAX_TURNS (default 400), FIX_TURNS (default 150) and CONTEXT_CAP (default 100000 tokens) are
+# cleanly before it. MAX_TURNS (default 400), FIX_TURNS (default 150) and CONTEXT_CAP (default 500000 tokens) are
 # per session.
 # Reminders: every REMIND_EVERY turns (default 50; 0 turns them off) a grow session that has not yet called
 # plant_try, library_batch, library_coverage and library_view (a fix: library_batch, library_check, library_view) is
@@ -68,7 +68,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 RUN_ID=${1:?run id}; shift; CROPS=("$@"); [ ${#CROPS[@]} -gt 0 ] || { echo "name at least one crop"; exit 1; }
 : "${OPEN_BASE_URL:?}" "${OPEN_MODEL:?}"
-HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS:-}; MAX_TURNS=${MAX_TURNS:-400}; REMIND_EVERY=${REMIND_EVERY:-50}; FIX_TURNS=${FIX_TURNS:-150}; FIX_ROUNDS=${FIX_ROUNDS:-2}; CONTEXT_CAP=${CONTEXT_CAP:-100000}; FINISH_N=${FINISH_N:-100}
+HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS:-}; MAX_TURNS=${MAX_TURNS:-400}; REMIND_EVERY=${REMIND_EVERY:-50}; FIX_TURNS=${FIX_TURNS:-150}; FIX_ROUNDS=${FIX_ROUNDS:-2}; CONTEXT_CAP=${CONTEXT_CAP:-500000}; CARRY=${CARRY:-1}; FINISH_N=${FINISH_N:-100}
 DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
 [ -n "$BUDGET" ] && [ -z "$PRICES" ] && { echo "BUDGET needs PRICES"; exit 1; }
 REVIEW=${REVIEW:-${JUDGE:-1}}; export REVIEWER_API_KEY=${REVIEWER_API_KEY:-${JUDGE_API_KEY:-}}
@@ -116,7 +116,7 @@ CFG=$RUN/traces/mcp_config.json
  "reviewer": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.reviewer_server"],
   "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}}}}
 JSON
-echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR; max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
+echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR; conversations carried (CARRY) $CARRY; max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
   | tee -a "$RUN/traces/open_model.txt"
 [ -n "$BALANCE_FLOOR" ] && echo "balance floor \$$BALANCE_FLOOR; balance now \$$(balance)${RESUME:+; resume=$RESUME}" | tee -a "$RUN/traces/open_model.txt"
 
@@ -131,8 +131,18 @@ run_session() {   # phase, the session's own instruction, max turns, [milestones
   case "$1" in read*|types*) role=reader ;; esac
   case "$1" in study*) ;; *) [ "$role" = builder ] && [ "$REVIEW" = 1 ] && servers=agml,reviewer ;; esac
   if done_session "$o"; then echo "== $crop: $1 done earlier: $(grep '"type": "result"' "$o.jsonl" | tail -1 | cut -c1-160)"; return 0; fi
-  printf '%s\n\nYou are the %s agent.\n%s\n\n%s (crop %s of %s; earlier crops'"'"' cards, memory and notes are in the run.)\n' \
-    "$base" "$role" "$(own_log "$role")" "$2" "$n" "${#CROPS[@]}" > "$o.prompt.txt"
+  # CARRY=1 (25 Dec): each agent's conversation goes on from its previous session (agent_loop --carry-in/out);
+  # only the context cap clears it. The first session of an agent gets the brief and its log; later ones only
+  # their own instruction, added to the conversation.
+  local conv="$RUN/traces/conversation_${n}_${slug}_${role}.json" carry=()
+  if [ "$CARRY" = 1 ] && [ -s "$conv" ]; then
+    printf '%s (crop %s of %s)\n' "$2" "$n" "${#CROPS[@]}" > "$o.prompt.txt"
+    carry=(--carry-in "$conv")
+  else
+    printf '%s\n\nYou are the %s agent.\n%s\n\n%s (crop %s of %s; earlier crops'"'"' cards, memory and notes are in the run.)\n' \
+      "$base" "$role" "$(own_log "$role")" "$2" "$n" "${#CROPS[@]}" > "$o.prompt.txt"
+  fi
+  [ "$CARRY" = 1 ] && carry+=(--carry-out "$conv")
   local money=()
   if [ -n "$PRICES" ]; then
     money=(--prices "$PRICES")
@@ -150,7 +160,7 @@ run_session() {   # phase, the session's own instruction, max turns, [milestones
   uv run python -m agml_agent.agent_loop --base-url "$OPEN_BASE_URL" --model "$OPEN_MODEL" --mcp-config "$CFG" \
     --prompt-file "$o.prompt.txt" --out "$o.jsonl" --max-turns "$3" --context-cap "$CONTEXT_CAP" \
     --deadline "$DEADLINE" "${money[@]}" ${4:+--milestones "$4" --remind-every "$REMIND_EVERY"} \
-    --role "$role" --servers "$servers" --session "${1%%_*}" $OPEN_ARGS 2> "$o.err"
+    --role "$role" --servers "$servers" --session "${1%%_*}" "${carry[@]}" $OPEN_ARGS 2> "$o.err"
   echo "   exit $? ($(date -Is)): $(tail -1 "$o.err")"
 }
 check_card() {   # writes traces/check_<n>_<crop>_<label>.txt: the crop's card must exist and validate

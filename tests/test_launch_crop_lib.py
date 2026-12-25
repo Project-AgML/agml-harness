@@ -49,3 +49,10 @@ def test_faults_that_stay_open_go_to_the_reader_after_each_round_review():
     s = SCRIPT.read_text()
     i = s.index("agml_agent.runs review-questions")
     assert 'agml_agent.runs fault-questions "$RUN" "$crop"' in s[i:i + 400]
+
+
+def test_conversations_are_carried_and_the_cap_is_500k():
+    s = SCRIPT.read_text()
+    assert "CONTEXT_CAP=${CONTEXT_CAP:-500000}" in s and "CARRY=${CARRY:-1}" in s
+    assert '--carry-in "$conv"' in s and '--carry-out "$conv"' in s and '"${carry[@]}"' in s
+    assert 'conversation_${n}_${slug}_${role}.json' in s                 # one conversation per agent and crop

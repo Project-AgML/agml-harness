@@ -308,3 +308,46 @@ def test_a_call_that_fails_in_transit_is_tried_again_and_others_are_not():
         raise AssertionError("no error after the waits")
     except openai.APIConnectionError:
         pass
+
+
+def _carried(replies, carry, limits=Limits()):
+    seen, events = [], []
+    it = iter(replies)
+
+    async def complete(messages, tools):
+        seen.append(list(messages)); return next(it)
+
+    async def call_tool(name, args):
+        return json.dumps({"ok": True})
+
+    ses = Session(complete, call_tool, [], limits, events.append)
+    res = asyncio.run(ses.run("ROUND 2", carry))
+    return res, events, seen, ses
+
+
+def test_a_session_goes_on_from_the_agents_previous_conversation():
+    """25 Dec: the conversation is carried from round to round; the new instruction is a new message."""
+    carry = [{"role": "user", "content": "BRIEF"}, {"role": "assistant", "content": "round 1 done"}]
+    res, events, seen, ses = _carried([reply("done")], carry)
+    assert seen[0][:2] == carry and seen[0][2]["content"].endswith("ROUND 2") and "new session" in seen[0][2]["content"]
+    assert {"type": "carry", "messages": 2} in events
+    assert ses.messages[-1]["content"] == "done"                          # what --carry-out writes
+
+
+def test_a_carried_conversation_keeps_the_brief_and_this_rounds_instruction_through_a_compaction():
+    carry = [{"role": "user", "content": "BRIEF"}, {"role": "assistant", "content": "round 1 done"}]
+    res, events, seen, _ = _carried([reply(calls=[("a", "{}")], prompt=200), reply("summary"), reply("done")],
+                                    carry, Limits(context_cap=100))
+    msgs = seen[2]
+    assert msgs[0]["content"] == "BRIEF" and "summary" in msgs[1]["content"] and msgs[2]["content"].endswith("ROUND 2")
+    assert len(msgs) == 3
+
+
+def test_a_carried_conversation_never_ends_on_tool_calls_without_results():
+    from agml_agent.agent_loop import carry_clean
+    done = [{"role": "user", "content": "BRIEF"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c0"}]},
+            {"role": "tool", "tool_call_id": "c0", "content": "ok"}]
+    cut = done + [{"role": "assistant", "content": "", "tool_calls": [{"id": "c1"}, {"id": "c2"}]},
+                  {"role": "tool", "tool_call_id": "c1", "content": "ok"}]
+    assert carry_clean(done) == done and carry_clean(cut) == done and carry_clean([]) == []
