@@ -316,3 +316,71 @@ def test_rounds_are_the_launchers(tmp_path, monkeypatch):
     from agml_agent import runs as R
     assert "launcher" in (R._writable(run / "memory/sim/x/rounds/rounds.yaml", run) or "")
     assert R._writable(run / "memory/sim/x/helios_map.yaml", run) is None
+
+
+def _reviewer_log(run, entries):
+    p = run / "logs" / "reviewer.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("".join(json.dumps(e) + "\n" for e in entries))
+
+
+def test_faults_that_stay_open_become_questions_for_the_reader(tmp_path, monkeypatch):
+    """25 Dec, run 6: faults naming no trait ("bare stalks", "a flat star from above") stayed open five rounds and
+    never reached the reader; one open in 2+ round reviews is now asked about once, and needs a verdict."""
+    run = tmp_path / "runs" / "r"
+    run.mkdir(parents=True)
+    crop = "Triticum aestivum subsp. aestivum"
+    f1 = {"id": 1, "part": "culms", "problem": "thin bare stalks", "plant": "A", "plant_type": "tall"}
+    f2 = {"id": 2, "part": "ears", "problem": "beaded spikelets", "plant": "B", "plant_type": "tall"}
+    f3 = {"id": 3, "part": "habit", "problem": "flat star from above", "plant": "C", "plant_type": "tall"}
+    _reviewer_log(run, [
+        {"crop": crop, "kind": "round", "faults": [f1, f2], "still_there": [], "closed": []},
+        {"crop": crop, "kind": "trial", "faults": [f3], "still_there": [1, 2], "closed": []},
+        {"crop": crop, "kind": "trial", "faults": [], "still_there": [3], "closed": []},
+        {"crop": crop, "kind": "round", "faults": [], "still_there": [1], "closed": [2]},
+    ])
+    assert runs.fault_questions(run, "Triticum aestivum") == [1]     # 1: two rounds; 2 closed; 3 only in trials
+    q = runs.card_questions(run, open_only=True)[0]
+    assert q["from"] == "reviewer" and q["about"] == "reviewer fault 1: culms" and "2 round reviews" in q["problem"]
+    assert runs.fault_questions(run, "Triticum aestivum") == []      # asked once
+    monkeypatch.setenv("AGML_ROLE", "reader")
+    text = "Spaced-plant trials give 8-16 tillers; the long bare culm is the build's short sheaths"
+    assert "verdict" in runs.card_answer(1, text, False, run)["error"]
+    assert "changed=true" in runs.card_answer(1, text, False, run, verdict="card")["error"]
+    assert runs.card_answer(1, text, False, run, verdict="build")["ok"]
+    assert runs.fault_verdicts(run) == {1: {"verdict": "build", "text": text}}
+    assert "a fault of the build" in runs.questions_text(run, open_only=False)
+    monkeypatch.delenv("AGML_ROLE")
+    assert runs.main(["fault-questions", str(run), "Triticum aestivum"]) == 0
+
+
+def test_the_reviewer_and_the_builder_see_the_readers_verdict(tmp_path, monkeypatch):
+    from agml_agent import reviewer
+    run = tmp_path / "runs" / "r"
+    run.mkdir(parents=True)
+    crop = "Triticum aestivum"
+    f1 = {"id": 1, "part": "habit", "problem": "a dense tuft of sixteen stems", "plant": "A", "plant_type": "tall"}
+    _reviewer_log(run, [{"crop": crop, "kind": "round", "faults": [f1], "still_there": [], "closed": []},
+                        {"crop": crop, "kind": "round", "faults": [], "still_there": [1], "closed": []}])
+    runs.fault_questions(run, crop)
+    monkeypatch.setenv("AGML_ROLE", "reader")
+    runs.card_answer(1, "Spaced plants carry 8-16 tillers in two trials (doi:10.1/x)", False, run, verdict="crop")
+    monkeypatch.delenv("AGML_ROLE")
+    v = reviewer.run_verdicts(run / "logs" / "reviewer.jsonl")
+    shown = reviewer.earlier_text([f1], v)
+    assert "real plants of this crop look like this" in shown and "judge only what goes beyond" in shown
+    assert reviewer.earlier_text([f1]).count("[") == 0                # no verdict, no note
+    assert "real plants of this crop look like this" in reviewer.open_faults_text(run, crop)
+
+
+def test_at_most_a_few_fault_questions_at_a_time_longest_open_first(tmp_path):
+    run = tmp_path / "runs" / "r"
+    run.mkdir(parents=True)
+    fs = [{"id": i, "part": f"part {i}", "problem": f"fault {i}", "plant": "A", "plant_type": "t"} for i in range(1, 9)]
+    _reviewer_log(run, [{"crop": "X", "kind": "round", "faults": fs, "still_there": [], "closed": []},
+                        {"crop": "X", "kind": "round", "faults": [], "still_there": list(range(1, 9)), "closed": []},
+                        {"crop": "X", "kind": "round", "faults": [], "still_there": [7, 8], "closed": []}])
+    assert len(runs.fault_questions(run, "X")) == runs.FAULT_QUESTIONS_MAX
+    first = [q["key"]["fault"] for q in runs.card_questions(run)][:2]
+    assert first == [7, 8]                                            # open in three rounds: asked first
+    assert len(runs.fault_questions(run, "X")) == 8 - runs.FAULT_QUESTIONS_MAX   # the rest at the next round

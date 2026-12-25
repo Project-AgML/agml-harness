@@ -195,6 +195,8 @@ check_crop() {   # writes traces/check_<n>_<crop>_<label>.txt: check.py on the c
         .venv/bin/python -m agml_agent.reviewer "$lib" --out "$RUN/traces/review_${n}_${slug}_$1.json" 2>&1 || rc=1
         # plants inside a card range that the reviewer still faults for it: a question for the reader (answer_questions)
         .venv/bin/python -m agml_agent.runs review-questions "$RUN" "$RUN/traces/review_${n}_${slug}_$1.json" 2>&1 | tail -1
+        # faults that stay open (2+ round reviews): does the card cause them? A question for the reader (25 Dec)
+        case "$1" in grow|fix*) .venv/bin/python -m agml_agent.runs fault-questions "$RUN" "$crop" 2>&1 | tail -1 ;; esac
       fi
     fi
     echo "verdict: $([ $rc = 0 ] && echo PASS || echo FAIL)"; } > "$f"

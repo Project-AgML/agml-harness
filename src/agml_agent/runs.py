@@ -299,7 +299,7 @@ def card_questions(run: Path | None = None, open_only: bool = False) -> list[dic
         if e.get("kind") == "question":
             qs[e["id"]] = {**e, "answer": None}
         elif e.get("kind") == "answer" and e.get("id") in qs:
-            qs[e["id"]]["answer"] = {k: e[k] for k in ("text", "changed", "ts") if k in e}
+            qs[e["id"]]["answer"] = {k: e[k] for k in ("text", "changed", "verdict", "ts") if k in e}
     out = list(qs.values())
     return [q for q in out if q["answer"] is None] if open_only else out
 
@@ -352,7 +352,62 @@ def review_questions(run: Path, review: dict) -> list[int]:
     return new
 
 
-def card_answer(qid: int, text: str, changed: bool, run: Path | None = None) -> dict:
+STICKY_ROUNDS = 2      # round reviews a fault stays open in before the reader is asked whether the card causes it
+FAULT_QUESTIONS_MAX = 5   # per round review, the faults open longest first (run 6's log would have asked 21 at once)
+FAULT_VERDICTS = {
+    "card": "the card caused it, and the card is changed",
+    "build": "the card does not cause it: a fault of the build, for the builder to fix",
+    "crop": "real plants of this crop look like this (sources): not a fault of the plant",
+}
+
+
+def fault_questions(run: Path, crop: str) -> list[int]:
+    """The loop's questions to the reader about the reviewer's faults that stay open: a fault named (or found still
+    there) in STICKY_ROUNDS or more round reviews. card_disagreements only catches faults on a measured trait
+    (too much, too little); most faults name none ("bare stalks", "a flat star from above") and stayed open for
+    five rounds of run 6 while the card may have been their cause (25 Dec). The reviewer does not see the card;
+    the reader reads it and the sources and answers with a verdict (FAULT_VERDICTS), which the reviewer and the
+    builder then see next to the fault. Each fault is asked about once. Written by the launcher, as from
+    "reviewer". Returns the new question ids."""
+    from agml_agent import reviewer
+    entries = reviewer.read_log(run / reviewer.LOG)
+    names = {e.get("crop") for e in entries if str(e.get("crop", "")).lower().startswith(crop.lower())}
+    asked = {(q.get("key") or {}).get("id") for q in card_questions(run) if q.get("from") == "reviewer"}
+    sticky = []
+    for name in sorted(n for n in names if n):
+        mine = [e for e in entries if e.get("crop") == name]
+        for f in reviewer.open_faults(entries, name):
+            kid = f"fault|{name}|{f['id']}"
+            rounds = sum(1 for e in mine if e.get("kind") == "round" and (
+                f["id"] in (e.get("still_there") or []) or any(x["id"] == f["id"] for x in e.get("faults") or [])))
+            if kid not in asked and rounds >= STICKY_ROUNDS:
+                sticky.append((-rounds, f["id"], kid, f))
+    new = []
+    for neg, _, kid, f in sorted(sticky)[:FAULT_QUESTIONS_MAX]:
+        rounds = -neg
+        n = 1 + max((q["id"] for q in card_questions(run)), default=0)
+        problem = (f"The reviewer agent has named this fault in {rounds} round reviews without finding it fixed "
+                   f"(fault {f['id']}, {f.get('plant_type') or 'any'} plants): {f['part']}: "
+                   f"\"{str(f['problem'])[:600]}\" The reviewer does not see the card. Does the card make plants "
+                   f"look like this: a row's range (which end), a relation, an architecture or shape sentence, or a "
+                   f"gap the builder had to fill with a choice of its own? Answer with a verdict: card (the card "
+                   f"caused it; change the card, with sources), build (the card does not cause it; the builder "
+                   f"must fix it), or crop (real plants of this crop do look like this; give the source).")
+        _append_question(run, {"kind": "question", "id": n, "about": f"reviewer fault {f['id']}: {f['part']}",
+                               "problem": problem, "from": "reviewer", "key": {"id": kid, "fault": f["id"]},
+                               "ts": dt.datetime.now().isoformat(timespec="minutes")})
+        asked.add(kid)
+        new.append(n)
+    return new
+
+
+def fault_verdicts(run: Path) -> dict[int, dict]:
+    """{reviewer fault id: {"verdict", "text"}} from the reader's answers to fault questions."""
+    return {q["key"]["fault"]: {"verdict": q["answer"].get("verdict"), "text": q["answer"].get("text", "")}
+            for q in card_questions(run) if (q.get("key") or {}).get("fault") is not None and q.get("answer")}
+
+
+def card_answer(qid: int, text: str, changed: bool, run: Path | None = None, verdict: str | None = None) -> dict:
     """The reader's answer to a builder question: what it found and whether it changed the card."""
     run = run or active()
     if run is None:
@@ -363,8 +418,18 @@ def card_answer(qid: int, text: str, changed: bool, run: Path | None = None) -> 
         return {"ok": False, "error": f"no open question {qid}"}
     if len(text.split()) < 5:
         return {"ok": False, "error": "answer in a sentence or more: what the sources say, and what you changed or why not"}
-    _append_question(run, {"kind": "answer", "id": qid, "text": text.strip(), "changed": bool(changed),
-                           "ts": dt.datetime.now().isoformat(timespec="minutes")})
+    q = next(q for q in card_questions(run, open_only=True) if q["id"] == qid)
+    if (q.get("key") or {}).get("fault") is not None:
+        if verdict not in FAULT_VERDICTS:
+            return {"ok": False, "error": "a question about a reviewer fault needs a verdict: "
+                                          + "; ".join(f"{k} ({v})" for k, v in FAULT_VERDICTS.items())}
+        if (verdict == "card") != bool(changed):
+            return {"ok": False, "error": "verdict card means the card is changed (changed=true); build and crop leave it"}
+    entry = {"kind": "answer", "id": qid, "text": text.strip(), "changed": bool(changed),
+             "ts": dt.datetime.now().isoformat(timespec="minutes")}
+    if verdict:
+        entry["verdict"] = verdict
+    _append_question(run, entry)
     return {"ok": True, "id": qid}
 
 
@@ -375,8 +440,9 @@ def questions_text(run: Path, open_only: bool) -> str:
         who = " from the review: the reviewer's faults and the card disagree" if q.get("from") == "reviewer" else ""
         line = f"  question {q['id']} ({q['about']}){who}: {q['problem']}"
         if q.get("answer"):
-            line += f"\n    reader's answer ({'card changed' if q['answer'].get('changed') else 'card unchanged'}): " \
-                    f"{q['answer']['text']}"
+            v = q["answer"].get("verdict")
+            state = FAULT_VERDICTS[v] if v in FAULT_VERDICTS else ('card changed' if q['answer'].get('changed') else 'card unchanged')
+            line += f"\n    reader's answer ({state}): {q['answer']['text']}"
         out.append(line)
     return "\n".join(out)
 
@@ -686,7 +752,14 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("review-questions", help="ask the reader about a review's card disagreements")
     q.add_argument("run", type=Path)
     q.add_argument("review", type=Path, help="the review JSON (traces/review_*.json)")
+    fq = sub.add_parser("fault-questions", help="ask the reader whether the card causes the reviewer's faults that stay open")
+    fq.add_argument("run", type=Path)
+    fq.add_argument("crop", help="the crop's name or the start of it (as in the reviewer's log)")
     a = ap.parse_args(argv)
+    if a.cmd == "fault-questions":
+        ids = fault_questions(a.run, a.crop)
+        print(f"card questions about faults that stay open: {', '.join(map(str, ids)) if ids else 'none'}")
+        return 0
     if a.cmd == "review-questions":
         if not a.review.is_file():
             return 0

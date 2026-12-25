@@ -533,10 +533,37 @@ def _short(text: str, n: int = 220) -> str:
     return t if len(t) <= n else t[:n - 3].rstrip() + "..."
 
 
-def earlier_text(faults: list[dict]) -> str:
+VERDICT_NOTES = {   # the reader's verdict on a fault that stayed open (runs.fault_questions), as the reviewer reads it
+    "crop": "the reader checked this against the sources: real plants of this crop look like this ({text}); judge "
+            "only what goes beyond that",
+    "build": "the reader checked: the crop's card does not cause this",
+    "card": "the card was changed for this ({text})",
+}
+
+
+def verdict_note(v: dict | None) -> str:
+    """A fault's reader verdict as a note after it ("" without one)."""
+    if not v or v.get("verdict") not in VERDICT_NOTES:
+        return ""
+    return " [" + VERDICT_NOTES[v["verdict"]].format(text=_short(v.get("text", ""), 300)) + "]"
+
+
+def run_verdicts(lp: Path | None) -> dict[int, dict]:
+    """The reader's verdicts on faults, for the run the reviewer's log belongs to (runs/<id>/logs/reviewer.jsonl)."""
+    if lp is None:
+        return {}
+    from agml_agent import runs
+    try:
+        return runs.fault_verdicts(lp.parent.parent)
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def earlier_text(faults: list[dict], verdicts: dict[int, dict] | None = None) -> str:
     if not faults:
         return ""
-    lines = "\n".join(f"- id {f['id']}: {f['part']}: {_short(f['problem'])}" for f in faults[-EARLIER_MAX:])
+    lines = "\n".join(f"- id {f['id']}: {f['part']}: {_short(f['problem'])}{verdict_note((verdicts or {}).get(f['id']))}"
+                      for f in faults[-EARLIER_MAX:])
     return EARLIER.format(faults=lines)
 
 
@@ -640,7 +667,11 @@ def open_faults_text(run: str | Path, crop: str) -> str:
     since = rounds[-2] + 1 if len(rounds) >= 2 else 0            # since the round before the latest one
     named = {f["id"]: f for e in mine for f in e.get("faults") or []}
     closed = sorted({i for e in mine[since:] for i in e.get("closed") or []})
+    from agml_agent import runs
+    verdicts = runs.fault_verdicts(run)
     lines = [f"  open fault {f['id']} (plant {f.get('plant')}, {f.get('plant_type')}): {f['part']}: {_short(f['problem'])}"
+             + (f" [reader's verdict: {runs.FAULT_VERDICTS[verdicts[f['id']]['verdict']]}]"
+                if verdicts.get(f["id"], {}).get("verdict") in runs.FAULT_VERDICTS else "")
              for f in faults[-EARLIER_MAX:]]
     if len(faults) > EARLIER_MAX:
         lines.insert(0, f"  ({len(faults)} open; the {EARLIER_MAX} most recent:)")
@@ -888,7 +919,7 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
     ask = _asker(complete)
     libs = [r["label"] for r in rows if r["kind"] == "library"]
     before = last_look(entries, ctx["name"])
-    plant_job = _plant_job(ask, sd, rs, ctx, libs, earlier_text(shown), before)
+    plant_job = _plant_job(ask, sd, rs, ctx, libs, earlier_text(shown, run_verdicts(lp)), before)
 
     six = libs[:6]
     ftasks = [t for t in form_tasks(lib, card, seed) if len(t["plants"]) >= 2 or t["missing"]]
@@ -971,7 +1002,7 @@ def review_plants(library_dir: str, plants: list[int] | None = None, complete=No
     anchor = _anchor(lib, sd)
     rows = rs["plants"]
     before = last_look(entries, ctx["name"])
-    job = _plant_job(_asker(complete), sd, rs, ctx, [r["label"] for r in rows], earlier_text(shown), before)
+    job = _plant_job(_asker(complete), sd, rs, ctx, [r["label"] for r in rows], earlier_text(shown, run_verdicts(lp)), before)
     with ThreadPoolExecutor(workers) as ex:
         answers = list(ex.map(job, rows))
     entry = log_entry(entries, ctx["name"], "trial", str(library_dir), rows, answers, shown, look=_save_look(sd, rows),

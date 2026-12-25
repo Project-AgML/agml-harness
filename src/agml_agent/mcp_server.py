@@ -600,10 +600,12 @@ def card_question(about: str, problem: str) -> dict:
 
 
 @tool
-def card_answer(question_id: int, answer: str, changed: bool) -> dict:
+def card_answer(question_id: int, answer: str, changed: bool, verdict: str = "") -> dict:
     """(Reader) Answer one of the builder's questions about the card: what the sources say, and whether you changed
-    the card (changed=true) or why the row stands."""
-    return runs.card_answer(question_id, answer, changed)
+    the card (changed=true) or why the row stands. A question about a reviewer fault that stays open also needs a
+    verdict: card (the card caused it; you changed it), build (the card does not cause it; the builder must fix
+    it) or crop (real plants of this crop look like this; name the source). The reviewer and the builder see it."""
+    return runs.card_answer(question_id, answer, changed, verdict=verdict or None)
 
 
 @tool

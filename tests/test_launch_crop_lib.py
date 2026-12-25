@@ -43,3 +43,9 @@ def test_the_reviewers_standard_is_on_and_recorded():
     s = SCRIPT.read_text()
     assert re.search(r'^export REVIEW_ANCHOR=\$\{REVIEW_ANCHOR:-1\}', s, re.M)
     assert "reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR" in s and 'tee -a "$RUN/traces/open_model.txt"' in s
+
+
+def test_faults_that_stay_open_go_to_the_reader_after_each_round_review():
+    s = SCRIPT.read_text()
+    i = s.index("agml_agent.runs review-questions")
+    assert 'agml_agent.runs fault-questions "$RUN" "$crop"' in s[i:i + 400]
