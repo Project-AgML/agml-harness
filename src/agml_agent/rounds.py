@@ -8,6 +8,9 @@ fewer library plants (24 Dec: a passing check first; run 5 ended on a 28-plant l
 over a 68-plant one whose check passed by 3 against 1 of 12 plants passed, within what a 12-plant review varies on
 the same plants). Then the best round's build file is put back and its library re-assembled from its batches (they stay on
 disk: batch.py assemble), and the next session is told. At the end of a crop the run's library is the best round's.
+Equal rounds (25 Dec): the one with fewer library plants the reviewer called wrong, then the later (run 6's fix 1 and fix
+2 both passed the check with 0 of 12 passed; the earlier was kept although fix 2 had no plant judged wrong and was the
+builder's later work, and a skipped round then put fix 1's build file back).
 A round whose builder session the run's deadline or budget stopped is not compared and is never the best (23 Dec: a
 fix round cut off mid-regrow had 37 plants and a failing check only because it was unfinished; scoring it would have
 put the earlier build file back over changes no review had judged). The builder carries on from it when the run
@@ -73,30 +76,32 @@ def unfinished(r: dict) -> bool:
 
 
 def score(r: dict) -> tuple:
-    """A passing library check first, then library plants the reviewer passed."""
-    return (bool(r.get("check_ok")), r.get("passed") or 0)
+    """A passing library check first, then library plants the reviewer passed, then fewer judged wrong."""
+    return (bool(r.get("check_ok")), r.get("passed") or 0, -(r.get("wrong") or 0))
 
 
 def best(rs: list[dict]) -> dict | None:
-    """The best round: a passing library check, then most library plants passed by the reviewer; the earlier of
-    equals (a later round must do better to replace it). Rounds the deadline or budget stopped are left out."""
+    """The best round: a passing library check, then most library plants passed by the reviewer, then fewest judged
+    wrong; the later of equals (the builder's later work, which no review found worse). Rounds the deadline or budget
+    stopped are left out."""
     out = None
     for r in rs:
         if unfinished(r):
             continue
-        if out is None or score(r) > score(out):
+        if out is None or score(r) >= score(out):
             out = r
     return out
 
 
-def _review(review_json: Path | None) -> tuple[int | None, int | None, str | None]:
-    """(library plants passed, library plants reviewed, verdict) from a review file."""
+def _review(review_json: Path | None) -> tuple[int | None, int | None, str | None, int | None]:
+    """(library plants passed, library plants reviewed, verdict, library plants judged wrong) from a review file."""
     if not review_json or not review_json.is_file():
-        return None, None, None
+        return None, None, None, None
     d = json.loads(review_json.read_text())
     lib = [p for p in d.get("plants") or [] if p.get("kind") == "library"]
     passed = sum(1 for p in lib if ((p.get("answer") or {}).get("overall")) in PASS)
-    return passed, len(lib), d.get("verdict")
+    wrong = sum(1 for p in lib if ((p.get("answer") or {}).get("overall")) == "wrong")
+    return passed, len(lib), d.get("verdict"), wrong
 
 
 def _check_ok(check_txt: Path | None, slug: str) -> bool:
@@ -122,12 +127,12 @@ def record(run: Path, slug: str, label: str, check_txt: Path | None, review_json
     found = sim_dir(run, slug) / "foundation.py"
     if found.is_file():
         shutil.copyfile(found, d / f"{label}.py")
-    passed, reviewed, verdict = _review(review_json)
+    passed, reviewed, verdict, wrong = _review(review_json)
     plants = None
     if lib and (lib / "manifest.yaml").is_file():
         plants = (yaml.safe_load((lib / "manifest.yaml").read_text()).get("plants") or {}).get("count")
     r = {"round": label, "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "build_file": f"rounds/{label}.py",
-         "sha256": _sha(found), "passed": passed or 0, "reviewed": reviewed, "verdict": verdict,
+         "sha256": _sha(found), "passed": passed or 0, "reviewed": reviewed, "wrong": wrong or 0, "verdict": verdict,
          "check_ok": _check_ok(check_txt, slug), "plants": plants, "stopped": session_stop(run, slug, label)}
     rs = [x for x in load(run, slug) if x["round"] != label] + [r]
     (d / "rounds.yaml").write_text("# reviewed rounds of the build file (written by the launcher, agml_agent.rounds)\n"
@@ -136,7 +141,8 @@ def record(run: Path, slug: str, label: str, check_txt: Path | None, review_json
 
 
 def describe(r: dict) -> str:
-    return (f"{r['round']}: reviewer passed {r['passed']} of {r.get('reviewed') or 0} library plants, "
+    return (f"{r['round']}: reviewer passed {r['passed']} of {r.get('reviewed') or 0} library plants"
+            + (f" ({r['wrong']} judged wrong)" if r.get("wrong") else "") + ", "
             f"library check {'ok' if r.get('check_ok') else 'not ok'}, {r.get('plants') or 0} plants"
             + (f" (stopped by the {r['stopped']}: not compared)" if unfinished(r) else ""))
 
@@ -174,6 +180,16 @@ def after(run: Path, slug: str, lib: Path | None) -> str:
             f"the crop, one change at a time, and ask the reviewer before growing.")
 
 
+def final(run: Path, slug: str, lib: Path | None) -> str:
+    """At the end of a crop: the run's library is the best round's. Puts the best round's build file back when the
+    build file in place differs (also after a last round the budget cut short, which after() leaves for the builder
+    to finish). Returns what was done, or "" when the best build file is already in place."""
+    top = best(load(run, slug))
+    if top is None or _sha(sim_dir(run, slug) / "foundation.py") == top.get("sha256"):
+        return ""
+    return f"the run's library is the best round's, {describe(top)}: " + restore(run, slug, top, lib)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -182,9 +198,13 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--check", type=Path); r.add_argument("--review", type=Path); r.add_argument("--lib", type=Path)
     a_ = sub.add_parser("after")
     a_.add_argument("run", type=Path); a_.add_argument("slug"); a_.add_argument("--lib", type=Path)
+    f_ = sub.add_parser("final")
+    f_.add_argument("run", type=Path); f_.add_argument("slug"); f_.add_argument("--lib", type=Path)
     a = p.parse_args(argv)
     if a.cmd == "record":
         print(describe(record(a.run, a.slug, a.label, a.check, a.review, a.lib)))
+    elif a.cmd == "final":
+        print(final(a.run, a.slug, a.lib))
     else:
         print(after(a.run, a.slug, a.lib))
     return 0

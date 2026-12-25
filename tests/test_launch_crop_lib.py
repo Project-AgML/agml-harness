@@ -23,3 +23,16 @@ def test_the_exact_name_comes_first_and_other_crops_are_not_found(tmp_path):
         (tmp_path / "library/poaceae" / d).mkdir(parents=True)
     assert _crop_lib(tmp_path, "triticum_aestivum").endswith("poaceae/triticum_aestivum")
     assert _crop_lib(tmp_path, "glycine_max") == ""
+
+
+def test_a_skipped_fix_session_ends_the_fix_rounds_without_a_round():
+    """25 Dec, run 6: the balance floor skipped fix4 and fix5, which were then checked and recorded as rounds of 0
+    reviewed plants. A skip has its own status, and the fix loop stops on it before label moves on."""
+    s = SCRIPT.read_text()
+    assert re.search(r"^SKIPPED=3\b", s, re.M)
+    assert s.count('skipped"; return "$SKIPPED"; }') == 2               # budget spent, balance at the floor
+    loop = s[s.index('run_session "fix$k"'):]
+    stop = loop.index('[ $? = "$SKIPPED" ] && {')
+    assert stop < loop.index('label="fix$k"') and "break; }" in loop[stop:stop + 200]
+    end = s[s.index("done\n", s.index('run_session "fix$k"')):]
+    assert "agml_agent.rounds final" in end[:600]                        # the crop's library is the best round's

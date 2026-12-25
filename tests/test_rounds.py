@@ -6,12 +6,12 @@ import yaml
 from agml_agent import rounds
 
 
-def _round(run, label, code, passed, check_ok=True, n=6):
+def _round(run, label, code, passed, check_ok=True, n=6, wrong=0):
     f = run / "memory/sim/x/foundation.py"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(code)
     rev = run / f"review_{label}.json"
-    rev.write_text(json.dumps({"verdict": "FAIL", "plants": [{"kind": "library", "answer": {"overall": "unusual" if i < passed else "doubtful"}}
+    rev.write_text(json.dumps({"verdict": "FAIL", "plants": [{"kind": "library", "answer": {"overall": "unusual" if i < passed else "wrong" if i >= n - wrong else "doubtful"}}
                                                              for i in range(n)] + [{"kind": "test_middle", "answer": {"overall": "possible"}}]}))
     chk = run / f"check_{label}.txt"
     chk.write_text(f"runs/r/library/poaceae/x: {'ok' if check_ok else 'FAIL'}\nverdict: FAIL\n")
@@ -41,8 +41,8 @@ def test_equal_rounds_keep_the_later_file_and_a_failed_check_counts(tmp_path):
     _round(tmp_path, "grow", "v1", 2)
     _round(tmp_path, "fix1", "v2", 2)
     assert rounds.after(tmp_path, "x", None) == "" and (tmp_path / "memory/sim/x/foundation.py").read_text() == "v2"
-    _round(tmp_path, "fix2", "v3", 2, check_ok=False)
-    assert rounds.after(tmp_path, "x", None) != "" and (tmp_path / "memory/sim/x/foundation.py").read_text() == "v1"
+    _round(tmp_path, "fix2", "v3", 2, check_ok=False)                 # worse: the later of the equal two is back
+    assert rounds.after(tmp_path, "x", None) != "" and (tmp_path / "memory/sim/x/foundation.py").read_text() == "v2"
 
 
 def test_a_round_without_a_review_counts_as_nothing_passed(tmp_path):
@@ -111,3 +111,27 @@ def test_a_check_counts_for_a_library_named_below_the_species(tmp_path):
     assert rounds._check_ok(f, "triticum_aestivum")
     f.write_text("runs/r/library/poaceae/triticum_aestivum_subsp_aestivum: FAIL\nruns/r/library/poaceae/triticum_durum: ok\n")
     assert not rounds._check_ok(f, "triticum_aestivum")
+
+
+def test_equal_rounds_the_later_is_best_unless_it_has_more_plants_judged_wrong(tmp_path):
+    """25 Dec, run 6: fix1 and fix2 both passed the check with 0 of 12; fix1 (one plant wrong) stayed best."""
+    _round(tmp_path, "fix1", "v1", 0, wrong=1)
+    r2 = _round(tmp_path, "fix2", "v2", 0)
+    assert r2["wrong"] == 0 and rounds.best(rounds.load(tmp_path, "x"))["round"] == "fix2"
+    _round(tmp_path, "fix3", "v3", 0)                                  # equal to fix2: the later
+    assert rounds.best(rounds.load(tmp_path, "x"))["round"] == "fix3"
+    _round(tmp_path, "fix4", "v4", 0, wrong=2)                         # more wrong: worse, fix3's file back
+    assert rounds.after(tmp_path, "x", None) != "" and (tmp_path / "memory/sim/x/foundation.py").read_text() == "v3"
+    assert "2 judged wrong" in rounds.describe(rounds.load(tmp_path, "x")[-1])
+
+
+def test_at_the_end_the_best_build_file_is_put_back_after_a_round_the_budget_cut_short(tmp_path):
+    """25 Dec: the run's library is the best round's, also when the last round was stopped by the budget."""
+    _round(tmp_path, "fix1", "v1", 1)
+    _session(tmp_path, "fix2", "budget")
+    _round(tmp_path, "fix2", "v2", 0)
+    assert rounds.after(tmp_path, "x", None).startswith("Round fix2 was stopped")   # the builder carries on
+    assert (tmp_path / "memory/sim/x/foundation.py").read_text() == "v2"
+    note = rounds.final(tmp_path, "x", None)
+    assert "fix1" in note and (tmp_path / "memory/sim/x/foundation.py").read_text() == "v1"
+    assert rounds.final(tmp_path, "x", None) == ""                     # already in place: nothing to do

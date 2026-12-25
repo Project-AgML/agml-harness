@@ -137,9 +137,9 @@ run_session() {   # phase, the session's own instruction, max turns, [milestones
     money=(--prices "$PRICES")
     if [ -n "$BUDGET" ]; then
       local left; left=$(python3 -c "print(round($BUDGET - $(spent), 4))")
-      python3 -c "import sys; sys.exit(not $left > 0)" || { echo "== BUDGET spent (\$$(spent) of \$$BUDGET): $1 skipped"; return 1; }
+      python3 -c "import sys; sys.exit(not $left > 0)" || { echo "== BUDGET spent (\$$(spent) of \$$BUDGET): $1 skipped"; return "$SKIPPED"; }
       local room; room=$(python3 -c "print(round($(above_floor) - $REVIEW_RESERVE, 4))")
-      python3 -c "import sys; sys.exit(not $room > 0)" || { echo "== BALANCE at the floor (\$$BALANCE_FLOOR): $1 skipped"; return 1; }
+      python3 -c "import sys; sys.exit(not $room > 0)" || { echo "== BALANCE at the floor (\$$BALANCE_FLOOR): $1 skipped"; return "$SKIPPED"; }
       left=$(python3 -c "print(min($left, $room))")
       money+=(--budget "$left")
     fi
@@ -169,6 +169,7 @@ print('\n'.join(e)); sys.exit(bool(e))" "$c" "$RUN" "$crop" || rc=1
   echo "   check $1: $(tail -1 "$f")"
   return $rc
 }
+SKIPPED=3   # run_session's status when the budget or the balance floor skips a session (it otherwise returns 0)
 crop_lib() {   # the crop's library: library/<family>/<slug>, or a name below the species (24 Dec: run 6's builder linked
   # the accepted card triticum_aestivum_subsp_aestivum, and the exact-name lookup missed its 87-plant library); exact first
   find -L "$RUN/library" -mindepth 2 -maxdepth 2 -type d \( -name "$slug" -o -name "${slug}_*" \) 2>/dev/null | sort | head -1
@@ -323,10 +324,14 @@ $(q=$(questions all); [ -n "$q" ] && printf 'Your questions about the card (card
 Copy what you will act on into your log (log_add) first. How to fix it is yours to decide: what is built where, from Helios or your own geometry. A fault the reviewer names is a fault of how the plant is built. Try the change on a few plants (plant_try) and ask the reviewer (plant_review) whether the faults are fixed before you grow; then grow batches again (the library restarts from the changed build file) until library_check passes, look at it with library_view, and say in notes/ what you changed and why. Do not start other work.
 $(helios_map)" "$FIX_TURNS" \
       "${RV}library_batch,library_check,library_view,log_add"
+    # a session the budget or balance skipped ran nothing: no round to check or record (25 Dec: run 6 recorded its
+    # skipped fix4 as a round of 0 reviewed plants and put an earlier build file back), and no later one can run
+    [ $? = "$SKIPPED" ] && { echo "   no more fix rounds: the money is spent; the last round checked was $label"; break; }
     label="fix$k"
     [ "$k" = "$FIX_ROUNDS" ] && check_crop "$label"
   done
-  note=$(round_note)   # the crop's library is the best round's
+  # the crop's library is the best round's (rounds final: also after a last round the budget cut short, 25 Dec)
+  lib=$(crop_lib); note=$(.venv/bin/python -m agml_agent.rounds final "$RUN" "$slug" ${lib:+--lib "$lib"} 2>&1)
   if [ -n "$note" ]; then   # the best build file is back; when no batch was grown from it with today's card, grow one
     lib=$(crop_lib)
     [ -n "$lib" ] && sim/.venv-helios/bin/python sim/library/batch.py finish "$lib" --n "$FINISH_N" 2>&1 \
