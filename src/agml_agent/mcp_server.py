@@ -190,11 +190,14 @@ def _yaml(path: str | None):
 def kb_search(query: str, crop: str = "", limit: int = 4, full: bool = False) -> list[dict]:
     """Search the local knowledge base (extension sites, Wikipedia subset, GBIF, EPPO, ontologies, open-access
     papers): sections whose title or heading names `query` first, then those mentioning the crop, then BM25.
+    A query of several words that finds nothing as an exact phrase is searched again for sections containing all
+    its words, or if none has all, the most of them (those results carry `match` saying which); short queries are
+    the most precise.
     Each result: title, heading, text (the first 700 characters unless full=True; text_chars is the full length),
     site, url (cite it as the card source ref), kind. Tables are not returned by search: open a page with
     kb_read (its sections, tables included, or those containing a word). Same as `agml-agent-kb search`."""
     from agml_agent import kb
-    out = kb.KB(_root()).search([query], crop, limit)
+    out = kb.KB(_root()).search([query], crop, limit, words=True)
     for r in out:
         r["text_chars"] = len(r["text"])
         if not full and len(r["text"]) > 700:

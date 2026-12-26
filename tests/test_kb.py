@@ -167,3 +167,18 @@ def test_kb_text_names_its_site_and_viewer_lists_sources(tiny_kb, monkeypatch):
     assert rows and rows[0]["source"] == "local_kb: UC IPM" and rows[0]["url"] == "https://ipm.example/coffee-rust"
     assert any(r["used"] for r in rows)
     assert bench_view.source_use(trace)[0] == ["local_kb"]
+
+
+def test_words_fallback_finds_sections_with_all_words_of_a_long_query(tiny_kb):
+    """26 Dec: a long query found nothing as an exact phrase; the agents' search falls back to all its words."""
+    kb.build(tiny_kb)
+    k = kb.KB(tiny_kb)
+    q = "orange pustules underside coffee"
+    assert k.search([q]) == []                       # the phrase is not in the text; default behaviour unchanged
+    hits = k.search([q], words=True)
+    assert hits and "orange powdery pustules" in hits[0]["text"] and hits[0]["match"].startswith("all words")
+    most = k.search(["orange pustules zebra giraffe"], words=True)   # no section has all: at least half of them
+    assert most and most[0]["match"].startswith("most words (at least 2 of 4)")
+    assert k.search(["orange zebra giraffe lion"], words=True) == []  # one of four is not enough
+    assert k.search(["pustules"], words=True) == k.search(["pustules"])  # one word: the normal search only
+    assert "match" not in k.search(["coffee leaf rust"], words=True)[0]  # a phrase hit is returned as before

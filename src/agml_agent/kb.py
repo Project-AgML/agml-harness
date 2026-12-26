@@ -57,6 +57,7 @@ NOT_NAMES = re.compile(r"^(healthy|normal|fresh|good|bad|ripe|unripe|rotten|dama
 # Site navigation that text extraction keeps on small pages (UC IPM photo pages): such sections are dropped.
 NAVIGATION = re.compile(r"Notifications\s+Loading|Manage Pests\s+Home|Skip to (main )?content", re.I)
 # Headings of sections that are not about the subject: reference lists, credits, publication details.
+STOPWORDS = {"the", "and", "for", "with", "from", "that", "this", "are", "was", "per", "its", "into", "than", "not"}
 NOT_CONTENT = re.compile(r"^(references?|literature cited|bibliography|citations?|sources?|further reading|"
                          r"acknowledg|authors?|publication|resources|for more information|contacts?)\b", re.I)
 SECTION_CHARS = 1500  # long sections are split at paragraph breaks into parts of about this size
@@ -908,12 +909,17 @@ class KB:
             self._local.con = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, check_same_thread=False)
         return self._local.con
 
-    def search(self, terms: list[str], crop: str = "", limit: int = 4, per_page: int = 2) -> list[dict]:
+    def search(self, terms: list[str], crop: str = "", limit: int = 4, per_page: int = 2,
+               words: bool = False) -> list[dict]:
         """Sections about one of `terms` (tried in order), best first. A section counts as about the term if the
         term is in its page title or heading; sections that only mention it in their text are used only when no
         title or heading names it (quality check 2026-11-03: passing mentions were mostly tables and other topics).
         Then appearance sections, then the crop in the title or text (ordering only, nothing is filtered by crop),
-        then BM25. Tables and names that describe no organism ("healthy", "Mg") are skipped."""
+        then BM25. Tables and names that describe no organism ("healthy", "Mg") are skipped.
+        With `words`, a term of several words that finds nothing as a phrase is searched again for sections that
+        contain all its words, anywhere in title, heading or text (26 Dec: the reader's long queries such as "wheat
+        spike ear shape" found nothing although papers on wheat spike shape are in the KB); results say so in
+        `match`."""
         out, seen_pages = [], {}
         for term in dict.fromkeys(t.strip() for t in terms if t and len(t.strip()) >= 4 and not NOT_NAMES.match(t.strip())):
             phrase = '"' + term.replace('"', " ").strip() + '"'
@@ -949,6 +955,49 @@ class KB:
                     return out
             if out:  # the first term that finds anything wins (class name, then scientific name, then aliases)
                 return out
+        if words:
+            for term in terms:
+                out = self._all_words(term or "", crop, limit, per_page)
+                if out:
+                    return out
+        return out
+
+    def _all_words(self, term: str, crop: str, limit: int, per_page: int) -> list[dict]:
+        """Sections containing every word of `term` (2+ words of 3+ letters), or if none has all, those with the most
+        of them (at least half); tables and reference lists left out; more words first, then pages mentioning the
+        crop, then BM25."""
+        ws = [w for w in dict.fromkeys(re.findall(r"[A-Za-z0-9]+", term.lower())) if len(w) >= 3 and w not in STOPWORDS]
+        if len(ws) < 2:
+            return []
+        def query(op: str, n: int) -> list:
+            try:
+                return self._con().execute(
+                    "SELECT title, heading, text, site, url, kind, bm25(docs, 8.0, 4.0, 1.0) FROM docs "
+                    f"WHERE docs MATCH ? ORDER BY bm25(docs, 8.0, 4.0, 1.0) LIMIT {n}",
+                    (f" {op} ".join(f'"{w}"' for w in ws),)).fetchall()
+            except sqlite3.OperationalError:
+                return []
+        def has(r) -> int:
+            low = (r[0] + " " + r[1] + " " + r[2]).lower()
+            return sum(bool(re.search(rf"(?<![a-z0-9]){re.escape(w)}", low)) for w in ws)
+        ok = lambda r: r[2].count("|") < 8 and not NOT_CONTENT.match(r[1].strip())
+        rows, how = [r for r in query("AND", 60) if ok(r)], "all words, not the exact phrase"
+        if not rows:  # no section has every word: those with the most of them, at least half (and 2)
+            need = max(2, (len(ws) + 1) // 2)
+            rows = [r for r in query("OR", 400) if ok(r) and has(r) >= need]
+            rows.sort(key=lambda r: (-has(r), r[6]))
+            rows, how = rows[:60], f"most words (at least {need} of {len(ws)}), not the exact phrase"
+        on_crop = self._pages_mentioning({r[4] for r in rows}, crop)
+        rows.sort(key=lambda r: (-has(r), r[4] not in on_crop, r[6]))
+        out, seen = [], {}
+        for title, heading, text, site, url, kind, _ in rows:
+            if seen.get(url, 0) >= per_page or any(o["text"] == text for o in out):
+                continue
+            seen[url] = seen.get(url, 0) + 1
+            out.append({"title": title, "heading": heading, "text": text, "site": site, "url": url, "kind": kind,
+                        "term": term, "match": how})
+            if len(out) >= limit:
+                break
         return out
 
 

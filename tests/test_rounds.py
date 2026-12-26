@@ -143,3 +143,28 @@ def test_equal_rounds_go_to_fewer_checklist_items_open():
     c = {"round": "fix2", "check_ok": True, "passed": 10, "wrong": 0, "checklist": {"open": 3}}
     assert rounds.best([a, b, c])["round"] == "grow"      # more open items or fewer passed plants: not better
     assert rounds.best([a, dict(b, checklist={"open": 9})])["round"] == "fix1"
+
+
+def test_passing_rounds_go_to_more_possible_then_better_against_the_standard_before_open_items():
+    """26 Dec, run 7's figures: all 12 of 12 passed, check ok, none wrong. The open count kept fix 2; Earl chose fix 5."""
+    def r(label, possible, better, worse, open_):
+        return {"round": label, "check_ok": True, "passed": 12, "wrong": 0, "possible": possible,
+                "versus_standard": better - worse, "checklist": {"open": open_}}
+    rs = [r("fix2", 7, 2, 4, 20), r("fix3", 7, 1, 5, 21), r("fix4", 9, 3, 2, 25), r("fix5", 11, 3, 1, 23)]
+    assert rounds.best(rs)["round"] == "fix5"
+    assert rounds.best(rs[:3])["round"] == "fix4"                      # more possible beats fewer open items
+    assert rounds.best([r("a", 9, 3, 1, 30), r("b", 9, 2, 2, 5)])["round"] == "a"   # then the standard
+    assert rounds.best([r("a", 9, 3, 1, 30), r("b", 9, 3, 1, 5)])["round"] == "b"   # then open items
+
+
+def test_a_round_records_its_possible_count_and_standard_comparison(tmp_path):
+    rev = tmp_path / "review.json"
+    rev.write_text(json.dumps({"verdict": "PASS", "versus_standard": {"better": 3, "same": 8, "worse": 1},
+                               "plants": [{"kind": "library", "answer": {"overall": o}} for o in
+                                          ["possible", "possible", "unusual", "wrong"]]
+                               + [{"kind": "test_middle", "answer": {"overall": "possible"}}]}))
+    g = rounds.grades(rev)
+    assert (g["passed"], g["possible"], g["wrong"], g["reviewed"], g["versus_standard"]) == (3, 2, 1, 4, 2)
+    rec = rounds.record(tmp_path, "x", "grow", None, rev, None)
+    assert rec["possible"] == 2 and rec["versus_standard"] == 2
+    assert "2 graded possible" in rounds.describe(rec) and "+2" in rounds.describe(rec)

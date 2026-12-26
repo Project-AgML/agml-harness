@@ -76,15 +76,19 @@ def unfinished(r: dict) -> bool:
 
 
 def score(r: dict) -> tuple:
-    """A passing library check first, then library plants the reviewer passed, then fewer judged wrong, then fewer
-    checklist items open (25 Dec: fix rounds after a pass work on the open items)."""
-    return (bool(r.get("check_ok")), r.get("passed") or 0, -(r.get("wrong") or 0),
-            -((r.get("checklist") or {}).get("open") or 0))
+    """A passing library check first, then library plants the reviewer passed, then fewer judged wrong, then more
+    graded possible (not only unusual), then better against the Helios standard (better minus worse), then fewer
+    checklist items open. 26 Dec: run 7's passing fix rounds (12 of 12, check ok, none wrong) were split on the open
+    count first, which rises when the reviewer looks closer; it kept fix 2 (7 possible, 2 better / 4 worse) over fix 5
+    (11 possible, 3 better / 1 worse), and Earl chose fix 5."""
+    return (bool(r.get("check_ok")), r.get("passed") or 0, -(r.get("wrong") or 0), r.get("possible") or 0,
+            r.get("versus_standard") or 0, -((r.get("checklist") or {}).get("open") or 0))
 
 
 def best(rs: list[dict]) -> dict | None:
     """The best round: a passing library check, then most library plants passed by the reviewer, then fewest judged
-    wrong, then fewest checklist items open; the later of equals (the builder's later work, which no review found worse). Rounds the deadline or budget
+    wrong, then most graded possible, then best against the Helios standard, then fewest checklist items open; the
+    later of equals (the builder's later work, which no review found worse). Rounds the deadline or budget
     stopped are left out."""
     out = None
     for r in rs:
@@ -97,13 +101,22 @@ def best(rs: list[dict]) -> dict | None:
 
 def _review(review_json: Path | None) -> tuple[int | None, int | None, str | None, int | None]:
     """(library plants passed, library plants reviewed, verdict, library plants judged wrong) from a review file."""
+    g = grades(review_json)
+    return g.get("passed"), g.get("reviewed"), g.get("verdict"), g.get("wrong")
+
+
+def grades(review_json: Path | None) -> dict:
+    """The review's grades of the library plants: passed (possible or unusual), possible, wrong, reviewed, verdict,
+    and versus_standard (plants better than the Helios standard minus worse; None without the comparison)."""
     if not review_json or not review_json.is_file():
-        return None, None, None, None
+        return {}
     d = json.loads(review_json.read_text())
     lib = [p for p in d.get("plants") or [] if p.get("kind") == "library"]
-    passed = sum(1 for p in lib if ((p.get("answer") or {}).get("overall")) in PASS)
-    wrong = sum(1 for p in lib if ((p.get("answer") or {}).get("overall")) == "wrong")
-    return passed, len(lib), d.get("verdict"), wrong
+    overall = [((p.get("answer") or {}).get("overall")) for p in lib]
+    vs = d.get("versus_standard")
+    return {"passed": sum(o in PASS for o in overall), "possible": overall.count("possible"),
+            "wrong": overall.count("wrong"), "reviewed": len(lib), "verdict": d.get("verdict"),
+            "versus_standard": (vs.get("better", 0) - vs.get("worse", 0)) if isinstance(vs, dict) else None}
 
 
 def _check_ok(check_txt: Path | None, slug: str) -> bool:
@@ -129,12 +142,14 @@ def record(run: Path, slug: str, label: str, check_txt: Path | None, review_json
     found = sim_dir(run, slug) / "foundation.py"
     if found.is_file():
         shutil.copyfile(found, d / f"{label}.py")
-    passed, reviewed, verdict, wrong = _review(review_json)
+    g = grades(review_json)
+    passed, reviewed, verdict, wrong = g.get("passed"), g.get("reviewed"), g.get("verdict"), g.get("wrong")
     plants = None
     if lib and (lib / "manifest.yaml").is_file():
         plants = (yaml.safe_load((lib / "manifest.yaml").read_text()).get("plants") or {}).get("count")
     r = {"round": label, "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "build_file": f"rounds/{label}.py",
-         "sha256": _sha(found), "passed": passed or 0, "reviewed": reviewed, "wrong": wrong or 0, "verdict": verdict,
+         "sha256": _sha(found), "passed": passed or 0, "reviewed": reviewed, "wrong": wrong or 0, "possible": g.get("possible") or 0,
+         "versus_standard": g.get("versus_standard"), "verdict": verdict,
          "check_ok": _check_ok(check_txt, slug), "plants": plants, "stopped": session_stop(run, slug, label),
          **_checklist(run, slug)}
     rs = [x for x in load(run, slug) if x["round"] != label] + [r]
@@ -163,7 +178,10 @@ def _checklist(run: Path, slug: str) -> dict:
 def describe(r: dict) -> str:
     c = r.get("checklist") or {}
     return (f"{r['round']}: reviewer passed {r['passed']} of {r.get('reviewed') or 0} library plants"
-            + (f" ({r['wrong']} judged wrong)" if r.get("wrong") else "") + ", "
+            + (f" ({r['wrong']} judged wrong)" if r.get("wrong") else "")
+            + (f", {r['possible']} graded possible" if r.get("possible") is not None else "")
+            + (f", against the Helios standard {r['versus_standard']:+d} (better minus worse)"
+               if r.get("versus_standard") is not None else "") + ", "
             + (f"checklist {c['open']} open, {c['fixed_since_last']} fixed since the previous round, " if c else "")
             + f"library check {'ok' if r.get('check_ok') else 'not ok'}, {r.get('plants') or 0} plants"
             + (f" (stopped by the {r['stopped']}: not compared)" if unfinished(r) else ""))
