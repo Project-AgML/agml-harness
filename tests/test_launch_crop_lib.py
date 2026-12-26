@@ -67,3 +67,10 @@ def test_the_stage_and_the_gap_questions_are_in_the_launcher():
 def test_the_builder_gets_the_checklist_and_it_is_written_after_each_review():
     s = SCRIPT.read_text()
     assert 'agml_agent.checklist show "$RUN" "$crop"' in s and 'agml_agent.checklist write "$RUN" "$crop"' in s
+
+
+def test_fix_rounds_after_a_pass_only_with_fix_after_pass_and_open_items():
+    s = SCRIPT.read_text()
+    assert "FIX_AFTER_PASS=${FIX_AFTER_PASS:-0}" in s
+    assert '[ "$FIX_AFTER_PASS" = 1 ] && [ "$(checklist_open)" -gt 0 ] || break' in s
+    assert "checklist_open() {" in s and "fix after a pass (FIX_AFTER_PASS)" in s

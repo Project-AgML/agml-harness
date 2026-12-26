@@ -76,13 +76,15 @@ def unfinished(r: dict) -> bool:
 
 
 def score(r: dict) -> tuple:
-    """A passing library check first, then library plants the reviewer passed, then fewer judged wrong."""
-    return (bool(r.get("check_ok")), r.get("passed") or 0, -(r.get("wrong") or 0))
+    """A passing library check first, then library plants the reviewer passed, then fewer judged wrong, then fewer
+    checklist items open (25 Dec: fix rounds after a pass work on the open items)."""
+    return (bool(r.get("check_ok")), r.get("passed") or 0, -(r.get("wrong") or 0),
+            -((r.get("checklist") or {}).get("open") or 0))
 
 
 def best(rs: list[dict]) -> dict | None:
     """The best round: a passing library check, then most library plants passed by the reviewer, then fewest judged
-    wrong; the later of equals (the builder's later work, which no review found worse). Rounds the deadline or budget
+    wrong, then fewest checklist items open; the later of equals (the builder's later work, which no review found worse). Rounds the deadline or budget
     stopped are left out."""
     out = None
     for r in rs:

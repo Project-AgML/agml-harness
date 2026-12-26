@@ -135,3 +135,11 @@ def test_at_the_end_the_best_build_file_is_put_back_after_a_round_the_budget_cut
     note = rounds.final(tmp_path, "x", None)
     assert "fix1" in note and (tmp_path / "memory/sim/x/foundation.py").read_text() == "v1"
     assert rounds.final(tmp_path, "x", None) == ""                     # already in place: nothing to do
+
+
+def test_equal_rounds_go_to_fewer_checklist_items_open():
+    a = {"round": "grow", "check_ok": True, "passed": 11, "wrong": 0, "checklist": {"open": 21}}
+    b = {"round": "fix1", "check_ok": True, "passed": 11, "wrong": 0, "checklist": {"open": 25}}
+    c = {"round": "fix2", "check_ok": True, "passed": 10, "wrong": 0, "checklist": {"open": 3}}
+    assert rounds.best([a, b, c])["round"] == "grow"      # more open items or fewer passed plants: not better
+    assert rounds.best([a, dict(b, checklist={"open": 9})])["round"] == "fix1"

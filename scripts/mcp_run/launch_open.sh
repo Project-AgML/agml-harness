@@ -68,7 +68,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 RUN_ID=${1:?run id}; shift; CROPS=("$@"); [ ${#CROPS[@]} -gt 0 ] || { echo "name at least one crop"; exit 1; }
 : "${OPEN_BASE_URL:?}" "${OPEN_MODEL:?}"
-HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS:-}; MAX_TURNS=${MAX_TURNS:-400}; REMIND_EVERY=${REMIND_EVERY:-50}; FIX_TURNS=${FIX_TURNS:-150}; FIX_ROUNDS=${FIX_ROUNDS:-2}; CONTEXT_CAP=${CONTEXT_CAP:-500000}; CARRY=${CARRY:-1}; FINISH_N=${FINISH_N:-100}
+HOURS=${HOURS:-7}; PRICES=${PRICES:-}; BUDGET=${BUDGET:-}; OPEN_ARGS=${OPEN_ARGS:-}; MAX_TURNS=${MAX_TURNS:-400}; REMIND_EVERY=${REMIND_EVERY:-50}; FIX_TURNS=${FIX_TURNS:-150}; FIX_ROUNDS=${FIX_ROUNDS:-2}; CONTEXT_CAP=${CONTEXT_CAP:-500000}; CARRY=${CARRY:-1}; FIX_AFTER_PASS=${FIX_AFTER_PASS:-0}; FINISH_N=${FINISH_N:-100}
 DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
 [ -n "$BUDGET" ] && [ -z "$PRICES" ] && { echo "BUDGET needs PRICES"; exit 1; }
 REVIEW=${REVIEW:-${JUDGE:-1}}; export REVIEWER_API_KEY=${REVIEWER_API_KEY:-${JUDGE_API_KEY:-}}
@@ -117,7 +117,7 @@ CFG=$RUN/traces/mcp_config.json
  "reviewer": {"command": "uv", "args": ["run", "--directory", "$PWD", "python", "-m", "agml_agent.reviewer_server"],
   "env": {"AGML_RUN_DIR": "$PWD/$RUN", "HELIOS_SRC": "$HELIOS_SRC"}}}}
 JSON
-echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR; conversations carried (CARRY) $CARRY; stage ${LIBRARY_STAGE:-not set}; max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
+echo "$OPEN_MODEL at $OPEN_BASE_URL; ${PRICES:+prices $PRICES per M (cached,uncached,output); budget \$${BUDGET:-none}; }${OPEN_ARGS:+args $OPEN_ARGS; }deadline $(date -d @${DEADLINE%.*} -Is); reviewer standard (REVIEW_ANCHOR) $REVIEW_ANCHOR; conversations carried (CARRY) $CARRY; stage ${LIBRARY_STAGE:-not set}; fix after a pass (FIX_AFTER_PASS) $FIX_AFTER_PASS; max turns $MAX_TURNS; reminders every $REMIND_EVERY; context cap $CONTEXT_CAP" \
   | tee -a "$RUN/traces/open_model.txt"
 [ -n "$BALANCE_FLOOR" ] && echo "balance floor \$$BALANCE_FLOOR; balance now \$$(balance)${RESUME:+; resume=$RESUME}" | tee -a "$RUN/traces/open_model.txt"
 
@@ -261,6 +261,11 @@ answer_questions() {   # the reader answers the builder's open questions about t
 $q" "$FIX_TURNS"
   check_card "read_answer$1" || true
 }
+checklist_open() {   # the reviewer's checklist items still open for this crop (0 without a review)
+  .venv/bin/python -c "import sys; from pathlib import Path; from agml_agent import checklist, reviewer
+its = checklist.items(reviewer.read_log(Path(sys.argv[1]) / reviewer.LOG), sys.argv[2])
+print(sum(i['status'] == 'open' for i in its))" "$RUN" "$crop" 2>/dev/null || echo 0
+}
 open_faults() {   # the hand-off: the faults the reviewer still has open for this crop (from its own log)
   [ "$REVIEW" = 1 ] || return 0
   local t; t=$(.venv/bin/python -m agml_agent.checklist show "$RUN" "$crop" 2>/dev/null)
@@ -329,11 +334,17 @@ $(helios_map)" "$MAX_TURNS" \
     if [ "$RECHECK" = 1 ] && ! done_session "$RUN/traces/agent_${n}_${slug}_fix$k"; then
       RECHECK=0; label="recheck_before_fix$k"   # the library changed outside the rounds (a card fix, a regrow): check it as it is
     fi
-    check_crop "$label" && break
+    # a passing round ends the fixes, unless FIX_AFTER_PASS=1 and the reviewer's checklist still has open items
+    # (25 Dec: run 7 passed 11 of 12 with its waxy leaves drawn grey-white, a fault the reviewer named but passed)
+    passed_round=0
+    if check_crop "$label"; then
+      passed_round=1
+      [ "$FIX_AFTER_PASS" = 1 ] && [ "$(checklist_open)" -gt 0 ] || break
+    fi
     python3 -c "import time,sys; sys.exit(time.time() > $DEADLINE)" || { echo "DEADLINE reached"; break 2; }
     answer_questions "$k"
     note=$(round_note); [ -n "$note" ] && echo "   best round: $note" | cut -c1-300
-    run_session "fix$k" "This session: fix only, the builder agent's (round $k of $FIX_ROUNDS).${note:+
+    run_session "fix$k" "This session: fix only, the builder agent's (round $k of $FIX_ROUNDS).$([ "$passed_round" = 1 ] && printf ' The library passed the check and the review; this round works on the open items of the reviewer'"'"'s checklist below. The best round is kept: a round that loses passed plants is not.')${note:+
 $note
 }The run's independent check and the reviewer agent's review of $crop's library found:
 $(cat "$RUN/traces/check_${n}_${slug}_$label.txt")
