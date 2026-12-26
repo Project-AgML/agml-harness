@@ -221,6 +221,110 @@ def _form_desc(card: dict) -> dict:
     return {o: {f: (d or {}).get("description", "") for f, d in fs.items()} for o, fs in cards.organ_forms(card).items()}
 
 
+COVERAGE = """You are an agronomist who knows {common} ({name}) in the field. This sheet shows a crop library's
+plant types and organ forms together: one row per plant type, one column per form of an organ; each cell is one
+plant of that type with that form, labelled with its plant letter, type, form and height: its side view on top (every cell
+at one scale, so heights compare across the sheet) and a close-up of its main organ below. An empty cell has no
+plant of that type and form in this review.
+{stage_text}The plant types, from the crop's card:
+{types}
+The organ forms (a plant takes one form of each organ aspect; the rest of the plant stays the same):
+{forms}
+Judge the library as a whole, not one plant: does each plant type look like that kind of {common_one} as the card
+describes it, and do the types differ from each other as described (height, habit, ...)? Does each form show as
+described, and the same way in every type? Grade each type and each form: "possible" (real {common_one} of that
+type or form looks like this), "unusual" (real, but rare), "doubtful" (probably not), "wrong" (no real one looks
+like this). Say why, concretely.
+Faults: at most {faults_max}, the ones that most stop the library showing the crop's types and forms, most
+important first, filed under the organ (whole_plant for habit, proportions, height) and the aspect that is wrong;
+name the plant letter it is clearest on.
+Answer with JSON only:
+{{"types": {{"<type id>": {{"grade": "...", "why": "..."}}, ...}},
+  "forms": {{"<organ aspect: form id, as listed>": {{"grade": "...", "why": "..."}}, ...}},
+  "faults": [{{"part": "...", "organ": "<one of: {organ_ids}>", "aspect": "<one of: {aspects}>",
+              "problem": "what is wrong, concretely", "plant": "<plant letter>", "trait": "none",
+              "direction": "none"}}] (at most {faults_max})}}"""
+
+
+def coverage_cells(card: dict, rows: list[dict]) -> tuple[list[str], list[tuple[str, str]], dict]:
+    """The coverage sheet's layout from the review set's library plants: plant types (rows), (slot, form) columns
+    from the card, and for each (type, slot, form) the first library plant of it (or None)."""
+    from agml_agent import cards
+    lib = [r for r in rows if r.get("kind") == "library"]
+    types = list(cards.plant_types(card)) or sorted({str(r.get("plant_type")) for r in lib})
+    cols = [(slot, f) for slot, fs in cards.organ_forms(card).items() for f in fs]
+    cell = {}
+    for t in types:
+        mine = [r for r in lib if str(r.get("plant_type")) == t]
+        for slot, f in cols or [("", "")]:
+            cell[(t, slot, f)] = next((r for r in mine if not slot or (r.get("forms") or {}).get(slot) == f), None)
+    return types, cols, cell
+
+
+def coverage_on(card: dict, rows: list[dict]) -> bool:
+    """A coverage sheet is worth asking for when the library has 2+ plant types or any organ forms."""
+    from agml_agent import cards
+    return len(coverage_cells(card, rows)[0]) >= 2 or bool(cards.organ_forms(card))
+
+
+def coverage_sheet(set_dir: Path, card: dict, rows: list[dict], units: dict | None = None):
+    """Types (rows) x organ forms (columns): each cell one library plant of that type and form, side view uncropped
+    (the set's side views share one frame, so heights compare) over its close-up, labelled."""
+    from PIL import Image, ImageDraw
+    from agml_agent import cards
+    types, cols, cell = coverage_cells(card, rows)
+    cols = cols or [("", "")]
+    W, HS, HC, LAB, LEFT = 190, 300, 150, 44, 110
+    sheet = Image.new("RGB", (LEFT + W * len(cols), LAB + (HS + HC + 18) * len(types)), "white")
+    d = ImageDraw.Draw(sheet)
+    for c, (slot, f) in enumerate(cols):
+        d.text((LEFT + c * W + 4, 4), cards.slot_label(slot) if slot else "plants", fill=(90, 90, 90))
+        d.text((LEFT + c * W + 4, 20), f or "", fill=(0, 0, 0))
+    h = next((t for t in ("plant_height",) if any(t in (r.get("measured") or {}) for r in rows)), None)
+    for k, t in enumerate(types):
+        y0 = LAB + k * (HS + HC + 18)
+        d.text((4, y0 + HS // 2), t, fill=(0, 0, 0))
+        for c, (slot, f) in enumerate(cols):
+            r, x0 = cell.get((t, slot, f)), LEFT + c * W
+            if r is None:
+                d.text((x0 + 20, y0 + HS // 2), "none in this review", fill=(170, 0, 0))
+                continue
+            side = _open(set_dir / f"{r['label']}_side.png"); side.thumbnail((W - 6, HS))
+            sheet.paste(side, (x0 + (W - side.width) // 2, y0 + HS - side.height))
+            if (set_dir / f"{r['label']}_close.png").exists():
+                cl = _open(set_dir / f"{r['label']}_close.png"); cl.thumbnail((W - 6, HC))
+                sheet.paste(cl, (x0 + (W - cl.width) // 2, y0 + HS + 16))
+            hv = (r.get("measured") or {}).get(h) if h else None
+            d.text((x0 + 4, y0 + 2), f"plant {r['label']}" + (f", {hv:.2f} {(units or {}).get(h, 'm')}" if isinstance(hv, (int, float)) else ""),
+                   fill=(40, 40, 40))
+    return sheet
+
+
+def coverage_prompt(card: dict, ctx: dict) -> str:
+    from agml_agent import cards
+    types = "\n".join(f"- {t}: {d}" for t, d in cards.plant_types(card).items()) or "- (one plant type)"
+    forms = "\n".join(f"- {cards.slot_label(slot)}: {f}: {(v or {}).get('description', '')}"
+                      + (f" (in types: {', '.join(v['types'])})" if (v or {}).get("types") else "")
+                      for slot, fs in cards.organ_forms(card).items() for f, v in fs.items()) or "- (no organ forms)"
+    return COVERAGE.format(types=types, forms=forms, faults_max=FAULTS_MAX, **ctx)
+
+
+def coverage_score(answer: dict) -> dict:
+    """The coverage answer's grades: per type and per form, and ok when at most a third of them are doubtful or wrong
+    and none is wrong; ok None when the answer has no grades (a failed call is not judged, and fails nothing)."""
+    a = answer or {}
+    g = lambda v: str((v or {}).get("grade", "")).strip().lower() if isinstance(v, dict) else ""
+    types = {k: g(v) for k, v in (a.get("types") or {}).items() if g(v) in GRADES}
+    forms = {k: g(v) for k, v in (a.get("forms") or {}).items() if g(v) in GRADES}
+    allg = list(types.values()) + list(forms.values())
+    bad = [x for x in allg if x not in OK]
+    return {"types": types, "forms": forms,
+            "ok": ("wrong" not in allg and len(bad) <= MAX_BAD * len(allg)) if allg else None,
+            "why": {k: (v or {}).get("why") for part in ("types", "forms") for k, v in (a.get(part) or {}).items()
+                    if isinstance(v, dict) and g(v) not in OK},
+            "faults": (a.get("faults") or [])[:FAULTS_MAX], "error": a.get("error")}
+
+
 FORMS_OF = """It is built as these forms of its organs, from the card: {forms}. Judge it as a {common_one} plant
 with these forms: a form the card describes is not a fault in itself; how well the rest of the plant goes with it is.
 """
@@ -691,7 +795,8 @@ def log_entry(entries: list[dict], crop: str, kind: str, library: str, rows: lis
         if r.get("kind") != "test_pushed" and v in versus:
             versus[v] += 1
     return {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "crop": crop, "kind": kind, "library": library,
-            "verdict": verdict, "grades": {r["label"]: grade(a or {}) for r, a in zip(rows, answers)},
+            "verdict": verdict, "grades": {r["label"]: grade(a or {}) for r, a in zip(rows, answers)
+                                                 if r.get("kind") != "coverage"},
             "closed": closed, "still_there": still, "faults": new,
             "reworded": {str(k): v for k, v in reworded.items()},
             "versus": versus if compared and any(versus.values()) else None,
@@ -988,14 +1093,19 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
 
     six = libs[:6]
     ftasks = [t for t in form_tasks(lib, card, seed) if len(t["plants"]) >= 2 or t["missing"]]
+    cover = coverage_on(card, rows)
     jobs = ([("plant", r) for r in rows] + [("blind", None)] * votes + [("missing", None)]
-            + [("forms", t) for t in ftasks])
+            + [("forms", t) for t in ftasks] + ([("coverage", None)] if cover else []))
     def run(job):
         kind, r = job
         if kind == "plant":
             return plant_job(r)
         if kind == "blind":
             return ask(BLIND, group_sheet(sd, six))
+        if kind == "coverage":    # 26 Dec: the library's types and forms side by side, judged as a whole
+            im = coverage_sheet(sd, card, rows, rs.get("units"))
+            im.save(sd / "coverage.png")
+            return ask(coverage_prompt(card, ctx), im)
         if kind == "forms":
             if len(r["plants"]) < 2:
                 return {}
@@ -1015,9 +1125,17 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         out["forms"] = [form_score(t, a) for t, a in zip(ftasks, answers[len(rows) + votes + 1:])]
         if not all(f["ok"] for f in out["forms"]):
             out["verdict"] = "FAIL"
+    cov_rows, cov_answers = [], []
+    if cover:
+        out["coverage"] = {**coverage_score(answers[-1]), "sheet": str(sd / "coverage.png")}
+        if out["coverage"]["ok"] is False:
+            out["verdict"] = "FAIL"
+        # its faults go on the reviewer's checklist like a plant's (filed under the plant they are clearest on)
+        cov_rows = [{"label": "coverage", "kind": "coverage", "plant_type": None}]
+        cov_answers = [{"faults": out["coverage"]["faults"]}]
     out["card_disagreements"] = card_disagreements(card, rows, plants)
-    entry = log_entry(entries, ctx["name"], "round", str(library_dir), rows, plants, shown, out["verdict"],
-                      _save_look(sd, rows), compared=before is not None)
+    entry = log_entry(entries, ctx["name"], "round", str(library_dir), rows + cov_rows, plants + cov_answers, shown,
+                      out["verdict"], _save_look(sd, rows), compared=before is not None)
     write_log(lp, entry)
     out.update({"library": str(library_dir), "crop": ctx["name"], "set": str(sd), "names": names_of(card),
                 "model": os.environ.get("REVIEWER_MODEL") or os.environ.get("JUDGE_MODEL") or "deepseek-flash",
@@ -1029,7 +1147,8 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
                 "versus_earlier": entry["versus"], "compared_with": before,
                 "open_faults": open_faults(entries + [entry], ctx["name"]),
                 "anchor": anchor, "versus_standard": _versus_standard(plants, rows),
-                "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING, "anchor": ANCHOR, "forms": FORMS}})
+                "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING, "anchor": ANCHOR, "forms": FORMS,
+                            "coverage": COVERAGE}})
     return out
 
 
@@ -1156,6 +1275,15 @@ def short(out: dict) -> str:
                      + "; " + ", ".join(f"plant {v['plant']} is {v['form']}, seen as {v['answer'] or 'no answer'}"
                                         for v in f["plants"].values())
                      + (f" ({f['why']})" if f.get("why") else ""))
+    cv = out.get("coverage")
+    if cv:
+        lines.append(f"  plant types and organ forms together ({cv.get('sheet')}): "
+                     f"{'PASS' if cv['ok'] else 'FAIL' if cv['ok'] is False else 'not judged'}: "
+                     + ", ".join(f"type {k} {v}" for k, v in cv["types"].items()) + "; "
+                     + ", ".join(f"form {k} {v}" for k, v in cv["forms"].items())
+                     + "".join(f"; {k}: {w}" for k, w in (cv.get("why") or {}).items() if w)
+                     + "".join(f"; fault: {f.get('part')}: {f.get('problem')}" for f in cv.get("faults") or [])
+                     + (f"; no answer ({cv['error']})" if cv.get("error") else ""))
     if out["missing"]:
         lines.append("  what is missing: " + "; ".join(f"{m.get('part')}: {m.get('what')} ({m.get('importance')})"
                                                       for m in out["missing"][:5]))

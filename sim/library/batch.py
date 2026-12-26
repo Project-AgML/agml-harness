@@ -29,7 +29,8 @@ recorded with it, so `check.py --rebuild` can rebuild any of them.
 finish: if the build file or card changed after the last batch (a session that ended on an edit), grow one batch
   of each plant type from the files as they are now (the launcher does this before each check).
 
-review-set: the plants the reviewer sees. N library plants spread over the plant types, each rebuilt as recorded,
+review-set: the plants the reviewer sees. N library plants (more when coverage needs them: every type's organ forms
+and its shortest and tallest plant) spread over the plant types, each rebuilt as recorded,
   plus hidden test plants: one from the middle of the library (should pass) and copies of it with one build size
   pushed far out of its real range (should fail). Shuffled under neutral labels; set.json keeps the key.
 """
@@ -1019,6 +1020,45 @@ def push_traits(card: dict, sampled: dict) -> list[str]:
     return build + [t for t in sampled if t not in build]
 
 
+def height_trait(plants: list[dict]) -> str | None:
+    """The measured trait the plants' height is in: plant_height, else the first measured trait named *height*."""
+    names = {t for p in plants for t, v in (p.get("measured") or {}).items() if isinstance(v, (int, float))}
+    return "plant_height" if "plant_height" in names else next((t for t in sorted(names) if "height" in t), None)
+
+
+def coverage_pick(plants: list[dict], rng) -> list[dict]:
+    """The library plants a review must include (26 Dec: 12 plants drawn at random could leave a form or a type's
+    extremes unreviewed): for each plant type, its shortest and tallest plant, and plants until every organ form the
+    type has in the library is shown at least once (each next plant the one showing the most forms not yet shown,
+    ties at random). Types in turn, so a review cut short still has every type."""
+    h = height_trait(plants)
+    per_type = []
+    for t in sorted({p["group"] for p in plants}, key=str):
+        pool = [p for p in plants if p["group"] == t]
+        mine = []
+        tall = [p for p in pool if isinstance((p.get("measured") or {}).get(h), (int, float))] if h else []
+        if tall:
+            for p in (min(tall, key=lambda p: p["measured"][h]), max(tall, key=lambda p: p["measured"][h])):
+                if p not in mine:
+                    mine.append(p)
+        shown = {(o, f) for p in mine for o, f in (p.get("forms") or {}).items()}
+        todo = {(o, f) for p in pool for o, f in (p.get("forms") or {}).items()} - shown
+        while todo:
+            gain = [(len(todo & set((p.get("forms") or {}).items())), p) for p in pool if p not in mine]
+            best = max((g for g, _ in gain), default=0)
+            if not best:
+                break
+            ties = [p for g, p in gain if g == best]
+            p = ties[int(rng.integers(len(ties)))]
+            mine.append(p)
+            todo -= set((p.get("forms") or {}).items())
+        per_type.append(mine)
+    out = []
+    for k in range(max((len(m) for m in per_type), default=0)):
+        out += [m[k] for m in per_type if k < len(m)]
+    return out
+
+
 def cmd_review_set(a) -> None:
     import build as bld
     lib, out = a.library.resolve(), a.out.resolve()
@@ -1047,6 +1087,8 @@ def cmd_review_set(a) -> None:
         pick = [next(p for p in plants if p["i"] == i) for i in want if any(p["i"] == i for p in plants)]
         if not pick:
             sys.exit(f"none of plants {want} in {lib}")
+    if not a.plants:      # every type's forms and its shortest and tallest plants first (26 Dec), then a spread
+        pick = coverage_pick(plants, rng)
     while not a.plants and len(pick) < min(a.n, len(plants)):
         ts = sorted(by_type, key=str)
         pool = by_type[ts[k % len(ts)]]

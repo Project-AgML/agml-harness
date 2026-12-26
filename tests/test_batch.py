@@ -469,3 +469,29 @@ def test_the_manifest_keeps_what_is_not_drawn_with_the_reasons():
                                                           "why": "each internode is a segment of the stem tube"}},
         "organs_absent": {"leaf_sheath": "the model draws no sheath: the internode runs up to the ligule"},
         "forms_not_built": {"awnless": "the ear mesh always draws its awns"}}
+
+
+def test_review_plants_cover_every_types_forms_and_its_shortest_and_tallest():
+    """26 Dec: a random 12 could leave a form or a type's extremes unreviewed."""
+    rng0 = np.random.default_rng(0)
+    plants = []
+    for i in range(60):
+        t = "semi_dwarf" if i % 2 else "tall"
+        awns = ["awned", "awnletted", "awnless"][int(rng0.integers(3))] if i != 41 else "awnletted"
+        plants.append({"i": i, "group": t, "measured": {"plant_height": 0.5 + i / 100},
+                       "forms": {"inflorescence.awns": awns, "leaf.angle": ["erect", "drooping"][i % 4 // 2]}})
+    plants[41]["forms"]["inflorescence.awns"] = "awnletted"
+    for p in plants:   # the only awnletted semi-dwarf plant is 41
+        if p["group"] == "semi_dwarf" and p["i"] != 41 and p["forms"]["inflorescence.awns"] == "awnletted":
+            p["forms"]["inflorescence.awns"] = "awned"
+    pick = batch.coverage_pick(plants, np.random.default_rng(1))
+    for t in ("semi_dwarf", "tall"):
+        mine = [p for p in pick if p["group"] == t]
+        pool = [p for p in plants if p["group"] == t]
+        assert {(o, f) for p in pool for o, f in p["forms"].items()} == {(o, f) for p in mine for o, f in p["forms"].items()}
+        hs = [p["measured"]["plant_height"] for p in pool]
+        assert {min(hs), max(hs)} <= {p["measured"]["plant_height"] for p in mine}
+    assert any(p["i"] == 41 for p in pick) and len(pick) <= 10 and len({p["i"] for p in pick}) == len(pick)
+    assert [p["group"] for p in pick[:2]] == ["semi_dwarf", "tall"]          # types in turn
+    assert batch.height_trait([{"measured": {"pseudostem_height": 2.0, "leaf_count": 9}}]) == "pseudostem_height"
+    assert batch.coverage_pick([{"i": 0, "group": None, "measured": {}, "forms": {}}], np.random.default_rng(1)) == []

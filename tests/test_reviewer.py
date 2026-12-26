@@ -586,3 +586,84 @@ def test_the_librarys_stage_is_told_to_the_reviewer(monkeypatch):
     assert "growth stage: ripening" in p and "growth stage: ripening" in reviewer.MISSING.format(**ctx)
     monkeypatch.delenv("LIBRARY_STAGE")
     assert reviewer._context(CARD)["stage_text"] == ""
+
+
+# ---- the coverage sheet: plant types and organ forms together (26 Dec) ----------------------------------------------
+
+FCARD = {"identity": {"accepted_name": "Triticum aestivum", "common_names": ["bread wheat"], "form": "tillering_grass",
+                      "plant_types": {"semi_dwarf": {"description": "short"}, "tall": {"description": "tall landrace"}},
+                      "organ_forms": {"inflorescence": {"awns": {
+                          "awned": {"description": "long awns", "sources": []},
+                          "awnless": {"description": "no awns", "types": ["tall"], "sources": []}}}}},
+         "architecture": [], "traits": []}
+
+
+def frows():
+    out = []
+    for k, (t, f) in enumerate([("semi_dwarf", "awned"), ("tall", "awned"), ("tall", "awnless"), ("semi_dwarf", "awned")]):
+        out.append({"label": chr(65 + k), "kind": "library", "expect": None, "plant": k, "plant_type": t,
+                    "forms": {"inflorescence.awns": f}, "measured": {"plant_height": 0.7 + k / 10}})
+    out.append({"label": "P", "kind": "test_pushed", "expect": "fail", "plant": 1, "plant_type": "tall",
+                "forms": {"inflorescence.awns": "awnless"}, "pushed": "plant_height", "valid": True, "measured": {}})
+    return out
+
+
+def test_coverage_cells_and_sheet(tmp_path):
+    r = frows()
+    for x in r:
+        for v in ("side", "close"):
+            Image.new("RGB", (40, 60), (0, 120, 0)).save(tmp_path / f"{x['label']}_{v}.png")
+    types, cols, cell = reviewer.coverage_cells(FCARD, r)
+    assert types == ["semi_dwarf", "tall"] and cols == [("inflorescence.awns", "awned"), ("inflorescence.awns", "awnless")]
+    assert cell[("semi_dwarf", "inflorescence.awns", "awned")]["label"] == "A"
+    assert cell[("tall", "inflorescence.awns", "awnless")]["label"] == "C"          # the test plant P is not used
+    assert cell[("semi_dwarf", "inflorescence.awns", "awnless")] is None
+    im = reviewer.coverage_sheet(tmp_path, FCARD, r)
+    assert im.width == 110 + 190 * 2 and reviewer.coverage_on(FCARD, r) and not reviewer.coverage_on(CARD, rows())
+    p = reviewer.coverage_prompt(FCARD, reviewer._context(FCARD))
+    assert "- semi_dwarf: short" in p and "inflorescence (awns): awnless: no awns (in types: tall)" in p
+
+
+def test_coverage_score():
+    a = {"types": {"semi_dwarf": {"grade": "possible"}, "tall": {"grade": "doubtful", "why": "too short"}},
+         "forms": {"awned": {"grade": "possible"}, "awnless": {"grade": "possible"}}, "faults": [{"part": "x"}] * 5}
+    s = reviewer.coverage_score(a)
+    assert s["ok"] and s["why"] == {"tall": "too short"} and len(s["faults"]) == reviewer.FAULTS_MAX
+    assert not reviewer.coverage_score({**a, "forms": {"awned": {"grade": "wrong"}}})["ok"]
+    assert reviewer.coverage_score({"error": "x"})["ok"] is None          # no answer: not judged, fails nothing
+
+
+def test_review_round_asks_for_the_coverage_sheet_and_files_its_faults(monkeypatch, tmp_path):
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)
+    sd = tmp_path / "set"; sd.mkdir()
+    r = frows()
+    for x in r:
+        for v in ("side", "top", "close"):
+            Image.new("RGB", (40, 60), (0, 120, 0)).save(sd / f"{x['label']}_{v}.png")
+    (sd / "set.json").write_text(json.dumps({"library": "l", "units": {"plant_height": "m"}, "plants": r}))
+    lib = tmp_path / "lib"; lib.mkdir()
+    monkeypatch.setattr(reviewer, "_card", lambda lib: FCARD)
+    monkeypatch.setattr(reviewer, "form_tasks", lambda *a, **k: [])
+    cov = {"types": {"semi_dwarf": {"grade": "possible"}, "tall": {"grade": "wrong", "why": "no taller"}},
+           "forms": {"awned": {"grade": "possible"}},
+           "faults": [{"part": "culm", "organ": "whole_plant", "aspect": "habit", "problem": "tall type not taller",
+                       "plant": "B"}]}
+
+    def complete(msgs):
+        text = msgs[0]["content"][0]["text"]
+        if "What crop plant is it" in text:
+            return json.dumps({"guesses": [{"name": "bread wheat (Triticum aestivum)"}]}), None
+        if "What is missing" in text:
+            return json.dumps({"missing": []}), None
+        if "plant types and organ forms together" in text:
+            return json.dumps(cov), None
+        return json.dumps(ans("wrong" if "plant P" in text else "possible")), None
+
+    log = tmp_path / "reviewer.jsonl"
+    out = reviewer.review(str(lib), votes=3, complete=complete, set_dir=str(sd), workers=2, log=log)
+    assert (sd / "coverage.png").exists() and out["coverage"]["types"]["tall"] == "wrong"
+    assert out["verdict"] == "FAIL" and out["coverage"]["ok"] is False           # a type graded wrong fails the review
+    entry = json.loads(log.read_text().splitlines()[-1])
+    assert any(f["problem"] == "tall type not taller" and f["plant"] == "coverage" for f in entry["faults"])
+    assert "coverage" not in entry["grades"]
+    assert "plant types and organ forms together" in reviewer.short(out) and "type tall wrong" in reviewer.short(out)
