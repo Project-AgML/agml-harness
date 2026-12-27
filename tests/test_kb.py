@@ -38,6 +38,14 @@ def test_build_splits_pages_into_tagged_sections_and_search_finds_them(tiny_kb):
     assert kb.KB(tiny_kb).search(["Hemileia vastatrix", "coffee leaf rust"])  # later terms are tried when earlier find nothing
 
 
+def test_a_title_from_the_site_config_wins_over_the_page_title(tiny_kb, monkeypatch):
+    url = "https://ipm.example/coffee-rust"
+    monkeypatch.setattr(kb, "sites", lambda: {"ucipm": {"titles": {url: "Coffee guide (Coffea arabica)"}}})
+    kb.build(tiny_kb)
+    hits = kb.KB(tiny_kb).search(["orange powdery pustules"], crop="Coffea arabica")
+    assert hits and all(h["title"] == "Coffee guide (Coffea arabica)" for h in hits)
+
+
 def test_sections_split_long_text_at_paragraphs():
     md = "# Title\n" + "\n".join(["word " * 60] * 10)
     parts = kb.sections(md, "T")

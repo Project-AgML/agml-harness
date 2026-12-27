@@ -593,6 +593,9 @@ def build(root: Path) -> dict:
                     md = trafilatura.extract(html, output_format="markdown", include_formatting=True,
                                              include_tables=True, include_links=False, include_images=False,
                                              url=r["final_url"]) or ""
+                # a title the site config gives (titles: {url: title}) wins over the one read from the page: some PDFs
+                # open with a date line or a code, not their subject
+                title = (cfg.get("titles") or {}).get(r["final_url"]) or title
                 if not md or LEAK.search(title) or LEAK.search(md):  # leakage: no pages about datasets or ML
                     continue
                 if not english(md):  # Tamil and other non-English pages
@@ -940,9 +943,10 @@ class KB:
             # without a title or heading naming it, the exact term must be in the text (stemming matches "Thumbe" to
             # "thumb") and so must the crop: passing mentions elsewhere were mostly off topic (2026-11-04: "bruised" ->
             # Jimsonweed, "Leaf Rot" -> spinach watering, "pink disease" -> a forage grass)
-            # (GBIF treatments of insects often name a crop as a host in passing: title matches only)
+            # (GBIF treatments of insects often name a crop as a host in passing: title matches only). The crop may be
+            # in the page title instead (27 Dec: a UPOV wheat guideline's "Ear: shape in profile" never says wheat)
             rows = named or [r for r in rows if r[3] != "gbif_backbone" and whole.search(r[2].lower()) and crop
-                             and crop.lower() in r[2].lower()]
+                             and crop.lower() in (r[0] + " " + r[2]).lower()]
             on_crop = self._pages_mentioning({r[4] for r in rows}, crop)
             rows.sort(key=lambda r: (low not in r[0].lower(), r[4] not in on_crop, r[5] != "symptom", r[6]))
             for title, heading, text, site, url, kind, score in rows:

@@ -97,6 +97,11 @@ sites:
             https://www.upov.int/documents/d/upov/tg-documents-en-tg080.pdf,
             https://www.upov.int/documents/d/upov/tg-documents-en-tg123.pdf]
     allow: '^https://www\.upov\.int/documents/d/upov/tg-documents-en-tg\d+\.pdf$'
+    # the PDFs open with a date line, which the build would take as the title
+    titles:
+      https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf: 'UPOV Test Guidelines TG/3: Wheat (Triticum aestivum)'
+      https://www.upov.int/documents/d/upov/tg-documents-en-tg080.pdf: 'UPOV Test Guidelines TG/80: Soybean (Glycine max)'
+      https://www.upov.int/documents/d/upov/tg-documents-en-tg123.pdf: 'UPOV Test Guidelines TG/123: Banana (Musa acuminata, Musa balbisiana and hybrids)'
     follow: false
     documents: true
     max_pages: 10
