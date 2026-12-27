@@ -133,6 +133,8 @@ def test_every_card_organ_form_says_what_will_show_it(tmp_path):
     assert err == ["organ_forms leaf.droopy: leaf_droop is not in build_parameters"]
     forms["leaf.droopy"] = {"by": "not_built", "how": "Helios's blade always arches"}
     assert hm.problems(_map(organ_forms=forms), FORM_CARD, src)[0] == []
+    forms["leaf.droopy"] = {"by": "own_organ", "how": "Helios's blade always arches: the builder's own blade"}   # 27 Dec
+    assert hm.problems(_map(organ_forms=forms), FORM_CARD, src)[0] == []
     forms["leaf.droopy"] = {"by": "magic", "how": "x"}
     assert any("by is one of" in e for e in hm.problems(_map(organ_forms=forms), FORM_CARD, src)[0])
 

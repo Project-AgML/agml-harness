@@ -21,6 +21,7 @@ of what the builder believed Helios can do, tied to the Helios source of the run
       tiller_count: {sets: "tillers per plant", source: "plugins/plantarchitecture/src/PlantLibrary.cpp:6705"}
     organ_forms:                    # every organ form on the card: how a build can show it
       <organ>.<aspect>.<form_id>: {by: helios_parameter, parameter: <name>, how: "what the parameter changes"}
+      <organ>.<aspect>.<form_id>: {by: own_organ, how: "the organ you build in place of Helios's, and why Helios's cannot"}
       <organ>.<aspect>.<form_id>: {by: not_built, how: "what Helios does in its place, and why it is not built"}
     traits:                         # every trait on the card
       plant_height: {status: parameter, parameter: internode_length_max, how: "...", source: "file:line"}
@@ -34,7 +35,8 @@ Build parameters (added 22 Dec) are how Helios varies one organ between plants (
 grapevine's berry_diameter and cluster_berry_count); the map lists every one the model accepts, so a crop whose
 model has organ parameters is built with them. organ_forms says, for each form on the card, what will show it:
 by helios_parameter or build_parameter (named, and in the map), colour, own_geometry (a small addition to a Helios
-organ) or not_built.
+organ), own_organ (the builder's own organ in place of Helios's for the plants of that form, when Helios's organ
+cannot show it; added 27 Dec, Earl: agents build missing geometry themselves) or not_built.
 """
 from __future__ import annotations
 
@@ -49,7 +51,7 @@ ORGAN_STATUS = ("drawn", "not_drawn")
 TRAIT_STATUS = ("parameter", "fixed", "not_in_helios")
 NEAR = 40
 KEYS = {"crop", "card", "helios_model", "summary", "organs", "parameters", "build_parameters", "organ_forms", "traits"}
-FORM_BY = ("helios_parameter", "build_parameter", "colour", "own_geometry", "not_built")
+FORM_BY = ("helios_parameter", "build_parameter", "colour", "own_geometry", "own_organ", "not_built")
 SRC = re.compile(r"^(?P<path>[^:]+):(?P<a>\d+)(?:-(?P<b>\d+))?$")
 
 

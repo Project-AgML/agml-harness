@@ -726,3 +726,18 @@ def test_a_form_unlike_its_description_fails_and_goes_on_the_checklist(monkeypat
     assert "matches its description: no (bristles all round)" in reviewer.short(out)
     ok = reviewer.form_score(task, {"match": truth, "true_answer": {"true": {k: {"verdict": "partly"} for k in truth}}})
     assert ok["ok"] and reviewer.form_score(task, {"match": truth})["ok"]      # partly passes; no second answer: fails nothing
+
+
+def test_coverage_leaves_out_forms_with_no_plant():
+    """27 Dec, run 9: the five ear shapes and awnless had no plant (not built), and the reviewer graded their empty
+    columns "possible"; they are now named as not shown, not graded."""
+    r = [x for x in frows() if x["forms"]["inflorescence.awns"] != "awnless"]
+    gone = reviewer.coverage_unshown(FCARD, r)
+    assert gone == ["inflorescence (awns): awnless"]
+    p = reviewer.coverage_prompt(FCARD, reviewer._context(FCARD), r)
+    assert "do not grade them.\n- inflorescence (awns): awnless" in p and "awnless: no awns" not in p
+    a = {"types": {"tall": {"grade": "possible"}}, "forms": {"inflorescence (awns): awned": {"grade": "possible"},
+                                                             "inflorescence (awns): awnless": {"grade": "possible"}}}
+    s = reviewer.coverage_score(a, gone)
+    assert list(s["forms"]) == ["inflorescence (awns): awned"] and s["not_shown"] == gone
+    assert reviewer.coverage_unshown(FCARD, frows()) == [] and reviewer.coverage_unshown(FCARD, None) == []

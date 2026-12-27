@@ -199,7 +199,7 @@ parameters:                  # the Helios parameters a build can set for this cr
 build_parameters:            # every build parameter the model accepts (helios_build_parameters)
   tiller_count: {sets: "tillers per plant", source: "<path>:<line>"}
 organ_forms:                 # every organ form on the card: what will show it
-  <organ>.<aspect>.<form_id>: {by: helios_parameter | build_parameter | colour | own_geometry | not_built,
+  <organ>.<aspect>.<form_id>: {by: helios_parameter | build_parameter | colour | own_geometry | own_organ | not_built,
                       parameter: <name, for the two parameter kinds>, how: "..."}
 traits:                      # every trait on the card
   plant_height: {status: parameter, parameter: internode_length_max, how: "...", source: "<path>:<line>"}
@@ -321,13 +321,17 @@ def build(s, knob, age, seed, variant=None)    # -> (ctx, plant_architecture, pl
 def height(ctx, pa, pid) -> float              # by the card's convention
 def measure(ctx, pa, pid, s, variant=None)     # -> ({card trait: value}, {"close_up": [x, y, z] of the main organ})
 ```
-**Organ forms must show on the plant, built on Helios's own plant.** Each form must change the plant the way its card
-description says, by what Helios offers or a small addition to its plant: a leaf angle or curvature parameter, a
-colour, a small piece of your own geometry added to a Helios organ. Never replace or hide a Helios organ to make a form
-(a Python ear in place of Helios's, a Helios part shrunk out of sight): Helios's organs are the standard the plant is
-judged by. A form that would need that goes in LINK `forms` as `not_built`, with the reason; so does a form that
-needs a Helios organ without a part its own geometry always draws (a form "without X" when Helios's organ mesh
-always shows X, or something that looks like X): the plain Helios organ is not that form. A not_built form is never
+**Organ forms must show on the plant.** Each form must change the plant the way its card description says. Start
+from what Helios offers: a parameter, a colour, a small piece of your own geometry added to a Helios organ. **When
+Helios's organ cannot show a form** (its mesh always draws a part the form lacks, or its shape cannot be changed to the
+form's), build that organ yourself for the plants of that form: your own geometry in place of Helios's organ, at
+Helios's organ's place, size and colour, so the rest of the plant stays Helios's. Look at Helios's organ closely first
+(its mesh, its parts, how it attaches) so yours is as good; try a few plants and ask `plant_review` before growing, and
+keep it only if the reviewer finds it right. Your organ is judged like Helios's: against the Helios standard, in the
+blind form test, and against the form's description. Never shrink or hide a part out of sight to make a form. A form
+goes in LINK `forms` as `not_built`, with the reason, only when you tried and could not make an organ the reviewer
+accepts; the plain Helios organ is never a form it does not show (a form "without X" when Helios's organ draws X).
+A not_built form is never
 drawn on a plant, so no plant carries a form it does not show. A form that is only a label is not a form: each batch
 builds one plant once per form (`form_test` in its summary), and forms that build the identical plant fail
 library_check. The reviewer is shown one plant of each form, unlabelled, and must tell them apart.

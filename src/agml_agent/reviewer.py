@@ -301,29 +301,46 @@ def coverage_sheet(set_dir: Path, card: dict, rows: list[dict], units: dict | No
     return sheet
 
 
-def coverage_prompt(card: dict, ctx: dict) -> str:
+def coverage_unshown(card: dict, rows: list[dict] | None) -> list[str]:
+    """The card's forms (as the coverage prompt labels them) with no library plant in the review: not built, or not
+    drawn this time. 27 Dec, run 9: the reviewer graded all six empty columns (awnless, five ear shapes) "possible"."""
+    from agml_agent import cards
+    if rows is None:
+        return []
+    types, cols, cell = coverage_cells(card, rows)
+    return [f"{cards.slot_label(slot)}: {f}" for slot, f in cols if not any(cell.get((t, slot, f)) for t in types)]
+
+
+def coverage_prompt(card: dict, ctx: dict, rows: list[dict] | None = None) -> str:
     from agml_agent import cards
     types = "\n".join(f"- {t}: {d}" for t, d in cards.plant_types(card).items()) or "- (one plant type)"
+    gone = set(coverage_unshown(card, rows))
     forms = "\n".join(f"- {cards.slot_label(slot)}: {f}: {(v or {}).get('description', '')}"
                       + (f" (in types: {', '.join(v['types'])})" if (v or {}).get("types") else "")
-                      for slot, fs in cards.organ_forms(card).items() for f, v in fs.items()) or "- (no organ forms)"
+                      for slot, fs in cards.organ_forms(card).items() for f, v in fs.items()
+                      if f"{cards.slot_label(slot)}: {f}" not in gone) or "- (no organ forms)"
+    if gone:
+        forms += ("\nThese forms have no plant on the sheet (their columns are empty): do not grade them.\n"
+                  + "\n".join(f"- {g}" for g in sorted(gone)))
     return COVERAGE.format(types=types, forms=forms, faults_max=FAULTS_MAX, **ctx)
 
 
-def coverage_score(answer: dict) -> dict:
+def coverage_score(answer: dict, unshown: list[str] | None = None) -> dict:
     """The coverage answer's grades: per type and per form, and ok when at most a third of them are doubtful or wrong
-    and none is wrong; ok None when the answer has no grades (a failed call is not judged, and fails nothing)."""
+    and none is wrong; ok None when the answer has no grades (a failed call is not judged, and fails nothing). Forms
+    with no plant on the sheet (unshown) are not graded, whatever the answer says, and are listed as not shown."""
     a = answer or {}
+    gone = {x.strip().lower() for x in unshown or []}
     g = lambda v: str((v or {}).get("grade", "")).strip().lower() if isinstance(v, dict) else ""
     types = {k: g(v) for k, v in (a.get("types") or {}).items() if g(v) in GRADES}
-    forms = {k: g(v) for k, v in (a.get("forms") or {}).items() if g(v) in GRADES}
+    forms = {k: g(v) for k, v in (a.get("forms") or {}).items() if g(v) in GRADES and k.strip().lower() not in gone}
     allg = list(types.values()) + list(forms.values())
     bad = [x for x in allg if x not in OK]
     return {"types": types, "forms": forms,
             "ok": ("wrong" not in allg and len(bad) <= MAX_BAD * len(allg)) if allg else None,
             "why": {k: (v or {}).get("why") for part in ("types", "forms") for k, v in (a.get(part) or {}).items()
                     if isinstance(v, dict) and g(v) not in OK},
-            "faults": (a.get("faults") or [])[:FAULTS_MAX], "error": a.get("error")}
+            "faults": (a.get("faults") or [])[:FAULTS_MAX], "error": a.get("error"), "not_shown": list(unshown or [])}
 
 
 FORMS_TRUE = """You are an agronomist who knows {common} ({name}) in the field. These {k} simulated 3D plants of one
@@ -1164,7 +1181,7 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         if kind == "coverage":    # 26 Dec: the library's types and forms side by side, judged as a whole
             im = coverage_sheet(sd, card, rows, rs.get("units"))
             im.save(sd / "coverage.png")
-            return ask(coverage_prompt(card, ctx), im, max_tokens=COVERAGE_TOKENS)
+            return ask(coverage_prompt(card, ctx, rows), im, max_tokens=COVERAGE_TOKENS)
         if kind == "forms":
             if len(r["plants"]) < 2:
                 return {}
@@ -1192,7 +1209,7 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
             cov_rows.append({"label": "forms", "kind": "coverage", "plant_type": f.get("plant_type")})
             cov_answers.append({"faults": form_true_faults(f)})
     if cover:
-        out["coverage"] = {**coverage_score(answers[-1]), "sheet": str(sd / "coverage.png")}
+        out["coverage"] = {**coverage_score(answers[-1], coverage_unshown(card, rows)), "sheet": str(sd / "coverage.png")}
         if out["coverage"]["ok"] is False:
             out["verdict"] = "FAIL"
         # its faults go on the reviewer's checklist like a plant's (filed under the plant they are clearest on)
@@ -1351,6 +1368,7 @@ def short(out: dict) -> str:
                      + ", ".join(f"form {k} {v}" for k, v in cv["forms"].items())
                      + "".join(f"; {k}: {w}" for k, w in (cv.get("why") or {}).items() if w)
                      + "".join(f"; fault: {f.get('part')}: {f.get('problem')}" for f in cv.get("faults") or [])
+                     + (f"; no plant, not graded: {', '.join(cv['not_shown'])}" if cv.get("not_shown") else "")
                      + (f"; no answer ({cv['error']})" if cv.get("error") else ""))
     if out["missing"]:
         lines.append("  what is missing: " + "; ".join(f"{m.get('part')}: {m.get('what')} ({m.get('importance')})"
