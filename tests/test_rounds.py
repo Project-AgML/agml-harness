@@ -168,3 +168,13 @@ def test_a_round_records_its_possible_count_and_standard_comparison(tmp_path):
     rec = rounds.record(tmp_path, "x", "grow", None, rev, None)
     assert rec["possible"] == 2 and rec["versus_standard"] == 2
     assert "2 graded possible" in rounds.describe(rec) and "+2" in rounds.describe(rec)
+
+
+def test_a_passing_review_counts_before_plants_passed():
+    """26 Dec, run 8b: grow (12 of 12, FAIL on a leaf angle form) against fix 3 (9 of 12, PASS): fix 3 is best."""
+    def r(name, passed, verdict):
+        return {"round": name, "check_ok": True, "passed": passed, "reviewed": 12, "wrong": 0, "possible": 2,
+                "versus_standard": -11, "verdict": verdict, "checklist": {"open": 20}}
+    rs = [r("grow", 12, "FAIL"), r("fix1", 10, "FAIL"), r("fix3", 9, "PASS")]
+    assert rounds.best(rs)["round"] == "fix3"
+    assert rounds.best(rs + [r("fix4", 11, "PASS")])["round"] == "fix4"     # among passing rounds, plants passed

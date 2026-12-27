@@ -80,13 +80,15 @@ def score(r: dict) -> tuple:
     graded possible (not only unusual), then better against the Helios standard (better minus worse), then fewer
     checklist items open. 26 Dec: run 7's passing fix rounds (12 of 12, check ok, none wrong) were split on the open
     count first, which rises when the reviewer looks closer; it kept fix 2 (7 possible, 2 better / 4 worse) over fix 5
-    (11 possible, 3 better / 1 worse), and Earl chose fix 5."""
-    return (bool(r.get("check_ok")), r.get("passed") or 0, -(r.get("wrong") or 0), r.get("possible") or 0,
+    (11 possible, 3 better / 1 worse), and Earl chose fix 5. 26 Dec (Earl): a passing review counts before plants
+    passed; run 8b kept grow (12 of 12 passed, FAIL on a leaf angle form) over fix 3 (9 of 12, PASS, every organ
+    form told apart blind) and started fix 4 from grow."""
+    return (bool(r.get("check_ok")), r.get("verdict") == "PASS", r.get("passed") or 0, -(r.get("wrong") or 0), r.get("possible") or 0,
             r.get("versus_standard") or 0, -((r.get("checklist") or {}).get("open") or 0))
 
 
 def best(rs: list[dict]) -> dict | None:
-    """The best round: a passing library check, then most library plants passed by the reviewer, then fewest judged
+    """The best round: a passing library check, then a passing review, then most library plants passed by the reviewer, then fewest judged
     wrong, then most graded possible, then best against the Helios standard, then fewest checklist items open; the
     later of equals (the builder's later work, which no review found worse). Rounds the deadline or budget
     stopped are left out."""

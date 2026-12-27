@@ -437,10 +437,13 @@ def test_review_round_with_organ_forms(monkeypatch, tmp_path, tell_apart):
             return json.dumps({"missing": []}), None
         if "different form of the leaf" in text:
             return json.dumps({"match": truth if tell_apart else {k: "none" for k in truth}, "why": "w"}), None
+        if "You are now told which form" in text:
+            return json.dumps({"true": {k: {"verdict": "yes", "why": "w"} for k in truth}}), None
         return json.dumps(ans(expected[text.split("views of plant ")[1][0]])), None
 
     out = reviewer.review(str(lib), votes=1, complete=complete, set_dir=str(sd), workers=1, log=False)
     assert out["forms"][0]["right"] == (2 if tell_apart else 0)
+    assert {v["verdict"] for v in out["forms"][0]["true"].values()} == {"yes"}
     assert out["verdict"] == ("PASS" if tell_apart else "FAIL")
     assert f"organ forms, leaf (tall): {'PASS' if tell_apart else 'FAIL'}" in reviewer.short(out)
 
@@ -649,8 +652,12 @@ def test_review_round_asks_for_the_coverage_sheet_and_files_its_faults(monkeypat
            "faults": [{"part": "culm", "organ": "whole_plant", "aspect": "habit", "problem": "tall type not taller",
                        "plant": "B"}]}
 
-    def complete(msgs):
+    limits = {}
+
+    def complete(msgs, max_tokens=None):
         text = msgs[0]["content"][0]["text"]
+        if "plant types and organ forms together" in text:
+            limits["coverage"] = max_tokens
         if "What crop plant is it" in text:
             return json.dumps({"guesses": [{"name": "bread wheat (Triticum aestivum)"}]}), None
         if "What is missing" in text:
@@ -661,9 +668,61 @@ def test_review_round_asks_for_the_coverage_sheet_and_files_its_faults(monkeypat
 
     log = tmp_path / "reviewer.jsonl"
     out = reviewer.review(str(lib), votes=3, complete=complete, set_dir=str(sd), workers=2, log=log)
-    assert (sd / "coverage.png").exists() and out["coverage"]["types"]["tall"] == "wrong"
+    assert (sd / "coverage.png").exists() and limits["coverage"] == reviewer.COVERAGE_TOKENS and out["coverage"]["types"]["tall"] == "wrong"
     assert out["verdict"] == "FAIL" and out["coverage"]["ok"] is False           # a type graded wrong fails the review
     entry = json.loads(log.read_text().splitlines()[-1])
     assert any(f["problem"] == "tall type not taller" and f["plant"] == "coverage" for f in entry["faults"])
     assert "coverage" not in entry["grades"]
     assert "plant types and organ forms together" in reviewer.short(out) and "type tall wrong" in reviewer.short(out)
+
+
+def test_a_form_unlike_its_description_fails_and_goes_on_the_checklist(monkeypatch, tmp_path):
+    """26 Dec (run 8b): an "awnless" ear that kept the simulator's bristles was told apart blind; told the forms, the
+    reviewer must say whether each plant matches its form's description."""
+    import copy
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)
+    sd = tmp_path / "set"; sd.mkdir()
+    r = rows()
+    for x in r:
+        for v in ("side", "top", "close"):
+            Image.new("RGB", (40, 60), (0, 120, 0)).save(sd / f"{x['label']}_{v}.png")
+    (sd / "set.json").write_text(json.dumps({"library": "l", "units": {}, "plants": r}))
+    lib, fcard = _forms_lib(tmp_path)
+    card = copy.deepcopy(CARD)
+    card["identity"]["organ_forms"] = fcard["identity"]["organ_forms"]
+    card["identity"]["groups"] = fcard["identity"]["groups"]
+    card["identity"].pop("plant_types", None)
+    monkeypatch.setattr(reviewer, "_card", lambda lib: card)
+    monkeypatch.setattr(reviewer, "organ_shots", lambda lib, organ, ids: {})
+    task = reviewer.form_tasks(lib, card, seed=1)[0]
+    truth = {p["label"]: p["form"] for p in task["plants"]}
+    bad = sorted(truth)[0]
+    told = []
+
+    def complete(msgs):
+        text = msgs[0]["content"][0]["text"]
+        if "What crop plant is it" in text:
+            return json.dumps({"guesses": [{"name": "banana"}]}), None
+        if "What is missing" in text:
+            return json.dumps({"missing": []}), None
+        if "different form of the leaf" in text:
+            return json.dumps({"match": truth, "why": "w"}), None
+        if "You are now told which form" in text:
+            told.append(text)
+            return json.dumps({"true": {k: {"verdict": "no" if k == bad else "partly", "why": "bristles all round"}
+                                        for k in truth}}), None
+        g = "possible" if "plant P" not in text and "plant Q" not in text else "wrong"
+        return json.dumps({**ans(g), "faults": [{"part": "pseudostem", "organ": "pseudostem", "aspect": "colour",
+                                                  "problem": "too pale"}]}), None
+
+    log = tmp_path / "reviewer.jsonl"
+    out = reviewer.review(str(lib), votes=1, complete=complete, set_dir=str(sd), workers=1, log=log)
+    f = out["forms"][0]
+    assert f["right"] == len(truth) and f["unlike"] == [truth[bad]] and not f["ok"] and out["verdict"] == "FAIL"
+    assert all(f"plant {k}: {v}:" in told[0] for k, v in truth.items())          # told each plant's form
+    entry = json.loads(log.read_text().splitlines()[-1])
+    assert any(x["problem"].startswith(f"the {truth[bad]} form does not look like its description") and
+               x["organ"] == "leaf" and x["plant"] == "forms" for x in entry["faults"])
+    assert "matches its description: no (bristles all round)" in reviewer.short(out)
+    ok = reviewer.form_score(task, {"match": truth, "true_answer": {"true": {k: {"verdict": "partly"} for k in truth}}})
+    assert ok["ok"] and reviewer.form_score(task, {"match": truth})["ok"]      # partly passes; no second answer: fails nothing

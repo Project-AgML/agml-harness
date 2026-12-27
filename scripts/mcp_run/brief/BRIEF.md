@@ -66,6 +66,11 @@ library then grows every form within each type. **Forms that vary different thin
 the organ**: an ear that is awned or awnless, and also glaucous or glossy, has two aspects (`awns`, `wax`), so a
 plant can have an ear that is both awned and glaucous, as real ones do. Put only forms that exclude each other in
 one aspect.
+**Graded classes are forms too**: where sources score how an organ looks in named classes (a fruit shape scored as
+round, oblong or pear-shaped; a leaf margin from entire to deeply lobed; hairiness from absent to dense), put the
+classes the crop itself shows under one aspect, each with a quote, even when a measurement underneath is
+continuous: the library grows each class, and ranges stay the card's work. Leave out classes the sources give only
+for other taxa.
 **Decide a type by whether the form exists, not by whether the knowledge base gives it its own ranges.** Ranges are
 the card's work: where no source separates the types, the card gives one shared row and says why in
 `same_for_types`. One type is a claim that the crop has no structural forms: then `considered` must say which splits

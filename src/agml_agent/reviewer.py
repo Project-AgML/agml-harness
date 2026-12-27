@@ -230,7 +230,8 @@ plant of that type and form in this review.
 {types}
 The organ forms (a plant takes one form of each organ aspect; the rest of the plant stays the same):
 {forms}
-Judge the library as a whole, not one plant: does each plant type look like that kind of {common_one} as the card
+Judge the library as a whole, not one plant: look along each row and down each column rather than at every cell
+in turn, and keep your reasoning short. Does each plant type look like that kind of {common_one} as the card
 describes it, and do the types differ from each other as described (height, habit, ...)? Does each form show as
 described, and the same way in every type? Grade each type and each form: "possible" (real {common_one} of that
 type or form looks like this), "unusual" (real, but rare), "doubtful" (probably not), "wrong" (no real one looks
@@ -323,6 +324,50 @@ def coverage_score(answer: dict) -> dict:
             "why": {k: (v or {}).get("why") for part in ("types", "forms") for k, v in (a.get(part) or {}).items()
                     if isinstance(v, dict) and g(v) not in OK},
             "faults": (a.get("faults") or [])[:FAULTS_MAX], "error": a.get("error")}
+
+
+FORMS_TRUE = """You are an agronomist who knows {common} ({name}) in the field. These {k} simulated 3D plants of one
+library were each built as one form of the {organ}: side views in the top row, {close} below, each numbered.
+You are now told which form each plant was built as, with the crop card's description of the form:
+{told}
+For each plant judge only the {organ}: does it look like the description of its form, as the {organ} of a real
+{common_one} plant of that form would? A form described as lacking a part does not match when the part is there;
+a form described by a size or position does not match when it shows another. Answer "yes", "partly" or "no", and
+say concretely what you see.
+Answer with JSON only: {{"true": {{"1": {{"verdict": "yes | partly | no", "why": "..."}}, ...}}}}"""
+
+TRUE_VERDICTS = ("yes", "partly", "no")
+
+
+def form_true_prompt(card: dict, ctx: dict, task: dict, shots: dict | None = None) -> str:
+    """The second form question (26 Dec): told which form each plant is, does its organ match the form's description?
+    The blind match only shows that the forms differ (run 8b: an "awnless" ear that kept the simulator's bristles was
+    told apart from the awned one, and nothing asked whether it had no awns)."""
+    from agml_agent import cards
+    fs = cards.organ_forms(card)[task["organ"]]
+    told = "\n".join(f"- plant {p['label']}: {p['form']}: {(fs.get(p['form']) or {}).get('description', '')}"
+                     for p in task["plants"])
+    organ = cards.slot_label(task["organ"])
+    have = sum(1 for p in task["plants"] if p["plant"] in (shots or {}))
+    close = (f"close-ups of each plant's {organ}" if have == len(task["plants"])
+             else f"close-ups of each plant's {organ} where it was found, else of its main organ" if have
+             else "close-ups of each plant's main organ")
+    return FORMS_TRUE.format(**ctx, k=len(task["plants"]), organ=organ, told=told, close=close)
+
+
+def form_true_faults(score: dict) -> list[dict]:
+    """A form whose plant the reviewer said does not match its description, as a checklist fault: filed under the
+    organ and the aspect when the aspect is one of ASPECTS, else "other"."""
+    from agml_agent import cards
+    organ, _, aspect = str(score["organ"]).partition(".")
+    out = []
+    for lab, v in (score.get("true") or {}).items():
+        if v.get("verdict") == "no":
+            out.append({"part": cards.slot_label(score["organ"]), "organ": organ,
+                        "aspect": aspect if aspect in ASPECTS else "other",
+                        "problem": f"the {v['form']} form does not look like its description: {v.get('why') or ''}".strip(),
+                        "trait": "none", "direction": "none"})
+    return out
 
 
 FORMS_OF = """It is built as these forms of its organs, from the card: {forms}. Judge it as a {common_one} plant
@@ -576,13 +621,23 @@ def form_prompt(card: dict, ctx: dict, task: dict, shots: dict | None = None) ->
 
 
 def form_score(task: dict, answer: dict) -> dict:
-    """How many plants the reviewer matched to their form; an organ's forms pass when more than half are right and
-    no form lacks a plant."""
+    """How many plants the reviewer matched to their form, and (told the forms) whether each plant's organ matches
+    its form's description; an organ's forms pass when more than half are matched blind, no form lacks a plant and
+    no plant was judged not to match its description ("partly" passes; a missing second answer fails nothing)."""
     m = (answer or {}).get("match") or {}
     right = sum(str(m.get(p["label"], "")).strip().lower() == p["form"] for p in task["plants"])
     k = len(task["plants"])
+    tv = ((answer or {}).get("true_answer") or {}).get("true") or {}
+    true = {}
+    for p in task["plants"]:
+        v = tv.get(p["label"]) if isinstance(tv, dict) else None
+        verdict = str((v or {}).get("verdict", "")).strip().lower() if isinstance(v, dict) else ""
+        if verdict in TRUE_VERDICTS:
+            true[p["label"]] = {"form": p["form"], "verdict": verdict, "why": (v or {}).get("why")}
+    unlike = [x["form"] for x in true.values() if x["verdict"] == "no"]
     return {"organ": task["organ"], "plant_type": task["plant_type"], "right": right, "of": k,
-            "missing": task["missing"], "ok": k >= 2 and right * 2 > k and not task["missing"],
+            "missing": task["missing"], "true": true, "unlike": unlike,
+            "ok": k >= 2 and right * 2 > k and not task["missing"] and not unlike,
             "plants": {p["label"]: {"plant": p["plant"], "form": p["form"], "answer": m.get(p["label"])}
                        for p in task["plants"]}, "why": (answer or {}).get("why"), "error": (answer or {}).get("error"),
             "close_ups": (answer or {}).get("close_ups")}
@@ -970,10 +1025,13 @@ def _setup(library_dir: str) -> tuple[Path, Path, dict, dict]:
     return root, lib, card, _context(card, forms)
 
 
+COVERAGE_TOKENS = 32768   # 26 Dec: the coverage sheet's answer ran out of 16K tokens in reasoning twice (finish: length)
+
+
 def _asker(complete):
     complete = complete or _openai_complete
 
-    def ask(text, image, *extras):
+    def ask(text, image, *extras, max_tokens: int | None = None):
         content = [{"type": "text", "text": text},
                    {"type": "image_url", "image_url": {"url": "data:image/png;base64," + _b64(image)}}]
         for extra in extras:      # the previous review's plants, then the standard plant (each only when there is one)
@@ -981,7 +1039,8 @@ def _asker(complete):
                 content.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + _b64(extra)}})
         for attempt in range(2):                                   # one retry: an empty answer happens
             try:
-                out, reasoning = complete([{"role": "user", "content": content}])
+                msgs = [{"role": "user", "content": content}]
+                out, reasoning = complete(msgs, max_tokens=max_tokens) if max_tokens else complete(msgs)
                 a = _parse(out)
                 a["reasoning"] = reasoning
                 return a
@@ -1105,13 +1164,15 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         if kind == "coverage":    # 26 Dec: the library's types and forms side by side, judged as a whole
             im = coverage_sheet(sd, card, rows, rs.get("units"))
             im.save(sd / "coverage.png")
-            return ask(coverage_prompt(card, ctx), im)
+            return ask(coverage_prompt(card, ctx), im, max_tokens=COVERAGE_TOKENS)
         if kind == "forms":
             if len(r["plants"]) < 2:
                 return {}
             from agml_agent import cards
             shots = organ_shots(lib, cards.slot_organ(r["organ"]), [p["plant"] for p in r["plants"]])
-            a = ask(form_prompt(card, ctx, r, shots), forms_sheet(lib, r, shots))
+            sheet = forms_sheet(lib, r, shots)
+            a = ask(form_prompt(card, ctx, r, shots), sheet)
+            a["true_answer"] = ask(form_true_prompt(card, ctx, r, shots), sheet)   # after the blind match: told now
             return {**a, "close_ups": "organ" if len(shots) == len(r["plants"]) else
                     f"organ for {len(shots)} of {len(r['plants'])}, main organ for the rest" if shots else "main organ"}
         return ask(MISSING.format(**ctx), group_sheet(sd, six))
@@ -1126,13 +1187,17 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         if not all(f["ok"] for f in out["forms"]):
             out["verdict"] = "FAIL"
     cov_rows, cov_answers = [], []
+    for f in out.get("forms") or []:       # a form unlike its description goes on the checklist
+        if f.get("unlike"):
+            cov_rows.append({"label": "forms", "kind": "coverage", "plant_type": f.get("plant_type")})
+            cov_answers.append({"faults": form_true_faults(f)})
     if cover:
         out["coverage"] = {**coverage_score(answers[-1]), "sheet": str(sd / "coverage.png")}
         if out["coverage"]["ok"] is False:
             out["verdict"] = "FAIL"
         # its faults go on the reviewer's checklist like a plant's (filed under the plant they are clearest on)
-        cov_rows = [{"label": "coverage", "kind": "coverage", "plant_type": None}]
-        cov_answers = [{"faults": out["coverage"]["faults"]}]
+        cov_rows.append({"label": "coverage", "kind": "coverage", "plant_type": None})
+        cov_answers.append({"faults": out["coverage"]["faults"]})
     out["card_disagreements"] = card_disagreements(card, rows, plants)
     entry = log_entry(entries, ctx["name"], "round", str(library_dir), rows + cov_rows, plants + cov_answers, shown,
                       out["verdict"], _save_look(sd, rows), compared=before is not None)
@@ -1148,7 +1213,7 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
                 "open_faults": open_faults(entries + [entry], ctx["name"]),
                 "anchor": anchor, "versus_standard": _versus_standard(plants, rows),
                 "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING, "anchor": ANCHOR, "forms": FORMS,
-                            "coverage": COVERAGE}})
+                            "forms_true": FORMS_TRUE, "coverage": COVERAGE}})
     return out
 
 
@@ -1210,14 +1275,14 @@ def _env(name: str, default: str | None = None) -> str | None:
     return os.environ.get(f"REVIEWER_{name}") or os.environ.get(f"JUDGE_{name}") or default
 
 
-def _openai_complete(msgs):
+def _openai_complete(msgs, max_tokens: int = 16384):
     from openai import OpenAI
     key = _env("API_KEY")
     if not key:
         raise RuntimeError("REVIEWER_API_KEY is not set")
     c = OpenAI(base_url=_env("BASE_URL", "https://api.deepseek.com"), api_key=key, timeout=600)
     r = c.chat.completions.create(model=_env("MODEL", "deepseek-flash"), messages=msgs,
-                                  max_tokens=16384, response_format={"type": "json_object"})
+                                  max_tokens=max_tokens, response_format={"type": "json_object"})
     m = r.choices[0].message
     usage = getattr(r, "usage", None)
     if usage is not None:
@@ -1274,7 +1339,10 @@ def short(out: dict) -> str:
                      + (f"; no library plant of {', '.join(f['missing'])}" if f["missing"] else "")
                      + "; " + ", ".join(f"plant {v['plant']} is {v['form']}, seen as {v['answer'] or 'no answer'}"
                                         for v in f["plants"].values())
-                     + (f" ({f['why']})" if f.get("why") else ""))
+                     + (f" ({f['why']})" if f.get("why") else "")
+                     + "".join(f"; told the forms, plant {lab} ({x['form']}) matches its description: "
+                               f"{x['verdict']}" + (f" ({x['why']})" if x.get("why") else "")
+                               for lab, x in (f.get("true") or {}).items()))
     cv = out.get("coverage")
     if cv:
         lines.append(f"  plant types and organ forms together ({cv.get('sheet')}): "
