@@ -20,7 +20,7 @@ import yaml
 
 ROOT = Path("cards")
 SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "traits", "relations", "conditions",
-            "build_gaps", "single_source", "same_for_types", "wide_ranges", "notes"}
+            "build_gaps", "single_source", "same_for_types", "wide_ranges", "form_sizes", "notes"}
 
 # The sizes and counts a plant of each growth form is built from (a harness rule, not botany): a card for a library
 # must give each one as a trait, or say in build_gaps why the knowledge base has no value for it. Without them the
@@ -666,6 +666,43 @@ def form_ids(card: dict) -> dict[str, str]:
     return {f: organ for organ, forms in organ_forms(card).items() if isinstance(forms, dict) for f in forms}
 
 
+def _quotes(v) -> set[str]:
+    return {" ".join(str(x.get("quote") or "").split()).lower() for x in (v or {}).get("sources") or []
+            if isinstance(x, dict) and x.get("quote")}
+
+
+def scale_only_forms(forms: dict) -> list[str]:
+    """Forms of one aspect whose every quote is also quoted by every other form of the aspect: the source lists the
+    classes (a scoring scale, "1 = tapering; 3 = parallel side; ...") but shows none of them in the crop. 27 Dec, run
+    9: five ear shapes rested on one scale from a panel of mostly other subspecies."""
+    qs = {f: _quotes(v) for f, v in forms.items() if isinstance(v, dict)}
+    if len(qs) < 2:
+        return []
+    return [f for f, q in qs.items() if q and all(q <= o for g, o in qs.items() if g != f)]
+
+
+SCALE_ONLY = ("{w}: its only quote is shared by every form of the aspect (a scale or list of the classes); give a "
+              "quote of its own that shows this form in the crop itself (cultivars, accessions or plants of it that "
+              "have it), or leave the form out and say why under considered")
+
+
+def form_size_errs(card: dict) -> list[str]:
+    """Each organ form is either named by a row (organ_form: <form_id>, e.g. awn length on awned ears) or listed in
+    form_sizes with why it has none (a colour; or which searches found no size). 27 Dec, run 9: no row gave an ear
+    width, an awn length or anything else for any form, so the forms reached the builder as words only."""
+    named = {r.get("organ_form") for sec in TYPE_ROWS for r in card.get(sec) or [] if isinstance(r, dict)}
+    fs = card.get("form_sizes") or {}
+    if not isinstance(fs, dict):
+        return ["form_sizes: a mapping {form_id: why no row gives this form a size (a colour; or what was searched)}"]
+    errs = [f"form_sizes.{f}: not a form in identity.organ_forms" for f in fs if f not in form_ids(card)]
+    for f, slot in form_ids(card).items():
+        if f not in named and not (isinstance(fs.get(f), str) and len(fs[f].split()) >= 3):
+            errs.append(f"identity.organ_forms.{slot}.{f}: no row gives this form a size; search the knowledge base for "
+                        f"what makes it (a part's length, width or count, where it is widest, how dense) and add rows "
+                        f"with organ_form: {f}, or say in form_sizes why it has none")
+    return errs
+
+
 def _organ_form_errs(card: dict, present: set, groups: set) -> list[str]:
     """identity.organ_forms and the rows that name one (organ_form: <form_id>): each organ an organ of the card
     with at least two forms (one form is no variation), form ids unique across organs, each form with a
@@ -711,6 +748,7 @@ def _organ_form_errs(card: dict, present: set, groups: set) -> list[str]:
             elif ts and groups and (unknown := [t for t in ts if t not in groups]):
                 errs.append(f"{fw}: types {unknown} not in identity.plant_types")
             errs += _sources(v.get("sources"), fw)
+        errs += [SCALE_ONLY.format(w=f"{w}.{f}") for f in scale_only_forms(forms)]
         for g in sorted(groups):
             if not forms_for_type(card, g).get(slot):
                 errs.append(f"{w}: no form occurs in plant type {g!r}; every plant type needs at least one form of "
@@ -724,7 +762,7 @@ def _organ_form_errs(card: dict, present: set, groups: set) -> list[str]:
                 errs.append(f"{w}: organ_form {f!r} is not a form in identity.organ_forms")
             elif r.get("group") and r["group"] not in (slots[seen[f]][f].get("types") or [r["group"]]):
                 errs.append(f"{w}: organ_form {f!r} does not occur in plant type {r['group']!r}")
-    return errs
+    return errs + form_size_errs(card)
 
 
 def _plant_type_errs(card: dict) -> list[str]:

@@ -353,14 +353,18 @@ def test_a_long_stem_segment_drawn_apart_from_height_is_an_error_until_related()
 
 
 FORM_SRC = [{"ref": "https://example.org/wheat", "quote": "Awned and awnless.", "accessed": "2026-12-21"}]
+AWNLESS_SRC = [{"ref": "https://example.org/wheat", "quote": "Cultivar X has awnless ears.", "accessed": "2026-12-27"}]
+AWNED_SRC = [{"ref": "https://example.org/wheat", "quote": "Cultivar Y has long awns.", "accessed": "2026-12-27"}]
 
 
 def with_forms(**over):
     c = copy.deepcopy(CARD)
     c["identity"]["groups"] = {"semi_dwarf": "carries Rht dwarfing alleles", "tall": "no Rht alleles"}
     c["identity"]["organ_forms"] = {"inflorescence": {
-        "awned": {"description": "ear with long awns", "sources": FORM_SRC},
-        "awnless": {"description": "ear without any awns", "types": ["semi_dwarf"], "sources": FORM_SRC}}}
+        "awned": {"description": "ear with long awns", "sources": FORM_SRC + AWNED_SRC},
+        "awnless": {"description": "ear without any awns", "types": ["semi_dwarf"], "sources": FORM_SRC + AWNLESS_SRC}}}
+    c["form_sizes"] = {"awned": "no awn length in the knowledge base (searched awn length)",
+                       "awnless": "no awns: nothing to size"}
     for k, v in over.items():
         v(c)
     return c
@@ -457,8 +461,11 @@ def with_aspects():
     aw = c["identity"]["organ_forms"]["inflorescence"]
     c["identity"]["organ_forms"]["inflorescence"] = {
         "awns": aw,
-        "wax": {"glaucous": {"description": "ear with a bluish wax bloom", "sources": FORM_SRC},
-                "glossy": {"description": "ear plain green without wax", "sources": FORM_SRC}}}
+        "wax": {"glaucous": {"description": "ear with a bluish wax bloom", "sources": FORM_SRC + [
+                    dict(FORM_SRC[0], quote="Cultivar X has glaucous ears.")]},
+                "glossy": {"description": "ear plain green without wax", "sources": FORM_SRC + [
+                    dict(FORM_SRC[0], quote="Cultivar Y has glossy ears.")]}}}
+    c["form_sizes"].update(glaucous="a colour: no size", glossy="a colour: no size")
     return c
 
 
@@ -509,3 +516,25 @@ def test_min_and_max_come_from_the_quotes():
     assert cards.range_source_problems(row(0.0014, 0.0029, "FLL and FLW", derived="length x width x 0.75")) == []
     assert "derived is a sentence" in cards.range_source_problems(row(1, 2, "x", derived="yes"))[0]
     assert cards.range_source_problems({"traits": [{"trait": "x", "min": None, "max": 3}]}) == []
+
+
+def test_a_form_resting_only_on_a_scale_quote_and_a_form_without_a_size():
+    """27 Dec, run 9: five ear shapes all quoted one scoring scale ("1 = tapering; 3 = parallel side; ..."), from a
+    panel of mostly other subspecies, and no row sized any form."""
+    c = with_forms()
+    for f in ("awned", "awnless"):
+        c["identity"]["organ_forms"]["inflorescence"][f]["sources"] = FORM_SRC
+    found = errs(c)
+    assert sum("its only quote is shared by every form" in e for e in found) == 2, found     # both rest on the scale
+    assert cards.scale_only_forms(with_forms()["identity"]["organ_forms"]["inflorescence"]) == []
+    c["identity"]["organ_forms"]["inflorescence"]["awnless"]["sources"] = FORM_SRC + AWNLESS_SRC
+    assert cards.scale_only_forms(c["identity"]["organ_forms"]["inflorescence"]) == ["awned"]   # awnless has its own
+    c = with_forms()
+    c.pop("form_sizes")
+    found = errs(c)
+    assert sum("no row gives this form a size" in e for e in found) == 2, found
+    c["traits"].append(dict(c["traits"][0], organ_form="awned"))                  # a row sized for the form
+    c["form_sizes"] = {"awnless": "no awns: nothing to size"}
+    assert not any("gives this form a size" in e for e in errs(c))
+    c["form_sizes"]["hooded"] = "x y z"
+    assert any("form_sizes.hooded: not a form" in e for e in errs(c))

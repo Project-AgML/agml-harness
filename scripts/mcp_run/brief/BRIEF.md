@@ -71,6 +71,12 @@ round, oblong or pear-shaped; a leaf margin from entire to deeply lobed; hairine
 classes the crop itself shows under one aspect, each with a quote, even when a measurement underneath is
 continuous: the library grows each class, and ranges stay the card's work. Leave out classes the sources give only
 for other taxa.
+**Each form needs a quote that shows it in this crop**, not only the scale or list that names the classes ("1 =
+tapering; 3 = parallel side; ..." names five shapes but shows none in a plant): cultivars, accessions or plants of
+the crop that have the form. A source about related subspecies or wild relatives does not show a form in the crop;
+a panel that mixes them shows it only where the source says which have it. A form whose only quote is shared by
+every form of its aspect fails `plant_types_check`. Write each description from the sources, and keep your own
+words to what the quotes say.
 **Decide a type by whether the form exists, not by whether the knowledge base gives it its own ranges.** Ranges are
 the card's work: where no source separates the types, the card gives one shared row and says why in
 `same_for_types`. One type is a claim that the crop has no structural forms: then `considered` must say which splits
@@ -138,9 +144,15 @@ build_gaps: {<trait>: why the knowledge base has no value for it}   # only build
 single_source: {<trait>: why the knowledge base has no second source}   # only build sizes with one source
 same_for_types: {<trait>: why one range holds for every plant type}    # lengths with no row per plant type
 wide_ranges: {<trait>: why the max holds for the plants the row describes}   # only a max far above the other sources
+form_sizes: {<form_id>: why no row gives this form a size}   # a colour; or what you searched and did not find
 ```
 A trait or architecture row that holds for one organ form only names it, `organ_form: <form_id>` (e.g. awn length
 only on awned ears); a plant then takes its own form's rows, and rows of its other forms never apply to it.
+**Size every organ form.** A form the builder must make needs the numbers that make it, not words alone: for each
+form search the knowledge base for what sets it apart (a part's length or width, where the organ is widest, how dense
+its parts are, how long its awns or hairs) and add those rows with `organ_form`. A form with none (a colour, or a
+size no source gives) goes in `form_sizes` with why, and what you searched; the card check fails on a form that
+has neither.
 ```yaml
 conditions: [{id: , kind: nutrient | water | temperature | disease | pest | mechanical | weed, visible: ,
               effects: [{trait: , change: increase | decrease, by: }], sources: [...]}]

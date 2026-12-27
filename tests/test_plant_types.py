@@ -114,17 +114,18 @@ def test_the_types_session_writes_no_card(tmp_path, monkeypatch):
 
 
 Q_AW = "awned and awnless cultivars are grown"
+Q_AWNED = "cultivar Y carries long awns"
+Q_AWNLESS = "cultivar X has awnless ears"
+_S = lambda q: {"ref": "https://doi.org/10.1/x", "quote": q, "accessed": "2026-12-21"}
 FORMS = {"inflorescence": {
-    "awned": {"description": "ear with long awns", "sources": [{"ref": "https://doi.org/10.1/x", "quote": Q_AW,
-                                                              "accessed": "2026-12-21"}]},
-    "awnless": {"description": "ear without awns", "types": ["semi_dwarf"],
-                "sources": [{"ref": "https://doi.org/10.1/x", "quote": Q_AW, "accessed": "2026-12-21"}]}}}
+    "awned": {"description": "ear with long awns", "sources": [_S(Q_AW), _S(Q_AWNED)]},
+    "awnless": {"description": "ear without awns", "types": ["semi_dwarf"], "sources": [_S(Q_AW), _S(Q_AWNLESS)]}}}
 
 
 def _kb_forms(tmp_path) -> Path:
     p = _kb(tmp_path)
     con = sqlite3.connect(p)
-    con.execute("UPDATE docs SET text = text || ?", (f" In both, {Q_AW}.",))
+    con.execute("UPDATE docs SET text = text || ?", (f" In both, {Q_AW}. Also {Q_AWNED}; and {Q_AWNLESS}.",))
     con.commit()
     con.close()
     return p
@@ -180,7 +181,8 @@ def test_the_card_must_copy_the_chosen_organ_forms():
 def test_organ_forms_grouped_by_aspect_in_plant_types():
     types = {"semi_dwarf", "tall"}
     wax = {"glaucous": dict(FORMS["inflorescence"]["awned"], description="bluish wax bloom"),
-           "glossy": dict(FORMS["inflorescence"]["awned"], description="plain green")}
+           "glossy": dict(FORMS["inflorescence"]["awnless"], description="plain green", types=None)}
+    wax["glossy"].pop("types")
     grouped = {"inflorescence": {"awns": FORMS["inflorescence"], "wax": wax}}
     assert pt.form_problems(grouped, types) == []
     mixed = {"inflorescence": dict(FORMS["inflorescence"], wax=wax)}
@@ -190,3 +192,12 @@ def test_organ_forms_grouped_by_aspect_in_plant_types():
     assert pt.card_mismatch(card, doc) == []
     card["identity"]["organ_forms"] = {"inflorescence": dict(FORMS["inflorescence"], **wax)}   # one flat list
     assert any("organ forms chosen in the types session" in e for e in pt.card_mismatch(card, doc))
+
+
+def test_forms_resting_only_on_a_scale_quote_fail_the_types_check():
+    """27 Dec, run 9: every ear shape quoted only one scoring scale, which shows none of them in bread wheat."""
+    types = {"semi_dwarf", "tall"}
+    scale = {"inflorescence": {f: dict(v, sources=[_S(Q_AW)]) for f, v in FORMS["inflorescence"].items()}}
+    found = pt.form_problems(scale, types)
+    assert sum("its only quote is shared by every form" in e for e in found) == 2, found
+    assert not any("its only quote" in e for e in pt.form_problems(FORMS, types))

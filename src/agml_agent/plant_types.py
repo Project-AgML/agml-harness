@@ -145,6 +145,7 @@ def form_problems(forms, types: set, organs: set | None = None) -> list[str]:
             src = e.get("sources")
             if not isinstance(src, list) or not any(isinstance(x, dict) and x.get("ref") and x.get("quote") for x in src):
                 errs.append(f"{fw}: sources: at least one {{ref, quote, accessed}} that shows this form in the crop")
+        errs += [cards.SCALE_ONLY.format(w=f"{w}.{f}") for f in cards.scale_only_forms(fs)]
         for t in sorted(types):
             if not any(isinstance(e, dict) and (not e.get("types") or t in (e.get("types") or [])) for e in fs.values()):
                 errs.append(f"{w}: no form occurs in plant type {t!r}; every type needs a form of each aspect "
