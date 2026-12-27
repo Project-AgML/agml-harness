@@ -188,3 +188,31 @@ queries:
     added: '2026-12-09'
     by: claude (reference)
     reason: banana_phenotyping with nothing excluded (no ML filter, no topic exclusions)
+  wheat_ear_shape_colour:
+    crop:
+    - Triticum aestivum
+    - bread wheat
+    - common wheat
+    about:
+    - spike shape
+    - ear shape
+    - spike morphology
+    - spike density
+    - spike compactness
+    - clavate
+    - fusiform
+    - glume colour
+    - glume color
+    - chaff colour
+    - chaff color
+    - spike colour
+    - spike color
+    - DUS
+    - UPOV
+    - morphological descriptors
+    exclude: []
+    keep_ml: true
+    added: '2026-12-27'
+    by: claude
+    reason: 'ear shape and ear/glume colour forms in bread wheat itself (run 10''s card: no source shows them in
+      ssp. aestivum)'

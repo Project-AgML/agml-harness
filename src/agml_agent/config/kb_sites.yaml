@@ -86,6 +86,21 @@ sites:
     documents: true
     max_pages: 5000
 
+  # UPOV Test Guidelines (DUS examination of new plant varieties): each crop's characteristics (ear shape in profile,
+  # ear colour, glaucosity, density; leaflet shape; ...) with their classes and named example varieties. Added
+  # 2026-12-27 for the organ forms of crop cards: run 10's reader found no source showing ear shapes in bread wheat
+  # itself. English PDFs of the three reference crops: wheat TG/3, soybean TG/80, banana TG/123.
+  - name: upov_tg
+    label: UPOV Test Guidelines
+    robots: https://www.upov.int/robots.txt
+    start: [https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf,
+            https://www.upov.int/documents/d/upov/tg-documents-en-tg080.pdf,
+            https://www.upov.int/documents/d/upov/tg-documents-en-tg123.pdf]
+    allow: '^https://www\.upov\.int/documents/d/upov/tg-documents-en-tg\d+\.pdf$'
+    follow: false
+    documents: true
+    max_pages: 10
+
   # EPPO taxon pages: preferred name, other scientific names, common names in many languages, taxonomy -> names table
   - name: eppo_taxa
     label: EPPO Global Database
