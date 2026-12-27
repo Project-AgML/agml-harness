@@ -131,8 +131,11 @@ def _kb_forms(tmp_path) -> Path:
     return p
 
 
+CHARS = {"https://doi.org/10.1/x": [{"name": "awned and awnless", "form": "inflorescence"}]}
+
+
 def test_organ_forms_pass_and_are_listed(tmp_path):
-    _write(tmp_path, dict(TWO, organ_forms=FORMS))
+    _write(tmp_path, dict(TWO, organ_forms=FORMS, characteristics=CHARS))
     r = pt.check(tmp_path, "Triticum aestivum", _kb_forms(tmp_path))
     assert r["ok"], r["errors"]
     assert r["organ_forms"] == {"inflorescence": ["awned", "awnless"]}
@@ -201,3 +204,35 @@ def test_forms_resting_only_on_a_scale_quote_fail_the_types_check():
     found = pt.form_problems(scale, types)
     assert sum("its only quote is shared by every form" in e for e in found) == 2, found
     assert not any("its only quote" in e for e in pt.form_problems(FORMS, types))
+
+
+def test_each_source_of_a_form_lists_all_it_grades(tmp_path):
+    """27 Dec: run 11's reader cited a guideline for ear shape, density and awns but never looked at the ear colour
+    it also scores. Every source a form cites must list what it grades, each to a form aspect or considered."""
+    kb_path = _kb_forms(tmp_path)
+    _write(tmp_path, dict(TWO, organ_forms=FORMS))
+    assert any(e.startswith("characteristics: for every source") for e in pt.check(tmp_path, "Triticum aestivum",
+                                                                                     kb_path)["errors"])
+    _write(tmp_path, dict(TWO, organ_forms=FORMS, characteristics={"https://doi.org/10.9/other": [
+        {"name": "x", "form": "inflorescence"}]}))
+    errs = pt.check(tmp_path, "Triticum aestivum", kb_path)["errors"]
+    assert any("10.1/x is cited in organ_forms but lists no characteristics" in e for e in errs)
+    assert any("10.9/other is not in the KB" in e for e in errs)
+    # a name the source does not use, a considered entry that does not exist, and both form and considered
+    bad = {"https://doi.org/10.1/x": [{"name": "awned and awnless", "form": "inflorescence"},
+                                      {"name": "ear colour", "considered": "colour"},
+                                      {"name": "awnless ears", "form": "inflorescence", "considered": "winter_vs_spring"}]}
+    _write(tmp_path, dict(TWO, organ_forms=FORMS, characteristics=bad))
+    errs = pt.check(tmp_path, "Triticum aestivum", kb_path)["errors"]
+    assert any("'ear colour' not found in the source's text" in e for e in errs)
+    assert any("considered 'colour' is not an entry of considered" in e for e in errs)
+    assert any("give one of form" in e for e in errs)
+    # every aspect must be named by a characteristic; one going to considered is fine
+    ok = {"https://doi.org/10.1/x": [{"name": "awned and awnless", "form": "inflorescence"},
+                                     {"name": "tall landraces", "considered": "winter_vs_spring"}]}
+    _write(tmp_path, dict(TWO, organ_forms=FORMS, characteristics=ok))
+    assert pt.check(tmp_path, "Triticum aestivum", kb_path)["ok"]
+    only_considered = {"https://doi.org/10.1/x": [{"name": "awned and awnless", "considered": "winter_vs_spring"}]}
+    _write(tmp_path, dict(TWO, organ_forms=FORMS, characteristics=only_considered))
+    assert any("organ_forms.inflorescence: no characteristic" in e
+               for e in pt.check(tmp_path, "Triticum aestivum", kb_path)["errors"])

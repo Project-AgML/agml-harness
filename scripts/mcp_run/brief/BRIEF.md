@@ -57,6 +57,9 @@ organ_forms:                 # optional: the forms one organ takes, the rest of 
         sources: [...]
 considered:                  # every other split you found in the sources, and why it is not a type
   <name>: {why: <reason>, sources: [...]}
+characteristics:             # with organ_forms: every source an organ form cites, and everything it grades
+  <ref>:                     # the ref as cited in organ_forms
+    - {name: <the characteristic in the source's own words>, form: <organ>.<aspect>}   # or considered: <name>
 ```
 
 Search for height classes, growth habit, branching, how the stem or shoot ends, and leaf, flower, ear or fruit forms.
@@ -77,6 +80,12 @@ the crop that have the form. A source about related subspecies or wild relatives
 a panel that mixes them shows it only where the source says which have it. A form whose only quote is shared by
 every form of its aspect fails `plant_types_check`. Write each description from the sources, and keep your own
 words to what the quotes say.
+**Go through each source you cite for a form, all of it.** A descriptor list, scoring scale or trait table usually
+grades more of the crop's organs than the one you came for. Under `characteristics`, list every characteristic each
+cited source grades for the crop's organs (in its own words, so `plant_types_check` finds them in its text), each
+going to an aspect of `organ_forms` or to a `considered` entry saying why it is not a form of the library (for
+example not seen at the library's stage). Open the source with kb_read to see all of it, not only the sections a
+search returned.
 **Decide a type by whether the form exists, not by whether the knowledge base gives it its own ranges.** Ranges are
 the card's work: where no source separates the types, the card gives one shared row and says why in
 `same_for_types`. One type is a claim that the crop has no structural forms: then `considered` must say which splits

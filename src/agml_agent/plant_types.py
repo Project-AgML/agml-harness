@@ -23,6 +23,9 @@ The file: memory/cards/<genus_species>/plant_types.yaml in the run
             sources: [{ref, quote, accessed}]
     considered:                 # every other split found in the sources, and why it is not a type
       <name>: {why: <reason>, sources: [...]}      # sources optional
+    characteristics:            # with organ_forms: every source an organ form cites, and all it grades
+      <ref>:                    # the ref as cited in organ_forms
+        - {name: <the characteristic as the source names it>, form: <organ>.<aspect>}   # or considered: <name>
 
 A form of one organ (awned or awnless ear, erect or drooping leaves) is not a plant type: the plant's structure is
 the same. It goes in organ_forms, which the card copies to identity.organ_forms and the library varies within each
@@ -31,6 +34,10 @@ glossy: two aspects, so an ear can be both awned and glaucous); a plain list of 
 22 Dec) is one aspect. Checked for organ_forms: each organ in the vocabulary, at least two forms per aspect, ids
 unique, a description and a source for each form (quotes looked up), its types among the plant types, and every
 type with a form of each aspect.
+Checked for characteristics (27 Dec: run 11's reader read a variety-testing guideline for ear shape, density, awns
+and wax but never looked at the ear colour it also scores): every source cited in organ_forms lists the
+characteristics it grades for the crop's organs, all of them and not only those used, each name found in that
+source's text and each going to an aspect of organ_forms or a considered entry; and every aspect is named there.
 
 Checked here: at least one type; ids are snake_case; every type has a description and a source; every quote is
 found at its source in the knowledge base; every considered split has a reason; and a crop with one type must say
@@ -97,6 +104,7 @@ def problems(doc: dict) -> list[str]:
         if not isinstance(e, dict) or not str(e.get("why") or "").strip():
             errs.append(f"considered.{k}: why: the reason this split is not a plant type")
     errs += form_problems(doc.get("organ_forms"), set(types))
+    errs += characteristic_problems(doc)
     if len(types) == 1 and not considered:
         errs.append("one plant type: say in considered which splits of the crop you looked for in the sources "
                     "(height classes, growth habit, branching, flower or fruit forms, ...) and why none is a "
@@ -153,6 +161,81 @@ def form_problems(forms, types: set, organs: set | None = None) -> list[str]:
     return errs
 
 
+CHAR_HINT = ("characteristics: for every source cited in organ_forms, list each characteristic it grades for the "
+             "crop's organs (all of them, not only those you used), as {name: <as the source names it>, form: "
+             "<organ>.<aspect>} or {name, considered: <entry>}")
+
+
+def form_refs(forms) -> list[str]:
+    """The source refs cited by organ forms, in order."""
+    from agml_agent import cards
+    if not isinstance(forms, dict):
+        return []
+    slots, _ = cards.form_slots(forms)
+    refs = [str(x["ref"]) for fs in slots.values() for e in fs.values() if isinstance(e, dict)
+            for x in (e.get("sources") or []) if isinstance(x, dict) and x.get("ref")]
+    return list(dict.fromkeys(refs))
+
+
+def characteristic_problems(doc: dict) -> list[str]:
+    """characteristics of a plant types file, without the knowledge base (check looks the names up)."""
+    from agml_agent import cards
+    forms = doc.get("organ_forms")
+    if not isinstance(forms, dict) or not forms:
+        return []
+    chars = doc.get("characteristics")
+    if not isinstance(chars, dict):
+        return [CHAR_HINT]
+    slots = set(cards.form_slots(forms)[0])
+    considered = set(doc.get("considered") or {}) if isinstance(doc.get("considered"), dict) else set()
+    have = {cards.kb_url(str(k)): v for k, v in chars.items()}
+    errs, named = [], set()
+    for ref in form_refs(forms):
+        items = have.get(cards.kb_url(ref))
+        if not isinstance(items, list) or not items:
+            errs.append(f"characteristics: {ref} is cited in organ_forms but lists no characteristics; give every "
+                        f"characteristic it grades for the crop's organs, not only those you used")
+    for ref, items in chars.items():
+        for i, c in enumerate(items if isinstance(items, list) else [items]):
+            w = f"characteristics.{ref}[{i}]"
+            if not isinstance(c, dict) or not str(c.get("name") or "").strip():
+                errs.append(f"{w}: give {{name, form: <organ>.<aspect>}} or {{name, considered: <entry>}}")
+                continue
+            f, k = c.get("form"), c.get("considered")
+            if bool(f) == bool(k):
+                errs.append(f"{w} ({c['name']}): give one of form: <organ>.<aspect> or considered: <entry>")
+            elif f and f not in slots:
+                errs.append(f"{w} ({c['name']}): form {f!r} is not an aspect of organ_forms ({', '.join(sorted(slots))})")
+            elif k and k not in considered:
+                errs.append(f"{w} ({c['name']}): considered {k!r} is not an entry of considered; add it with why")
+            if f:
+                named.add(f)
+    errs += [f"organ_forms.{s}: no characteristic of a cited source goes to this aspect; name it under "
+             f"characteristics" for s in sorted(slots - named)]
+    return errs
+
+
+def characteristic_names_errs(doc: dict, kb_path: Path) -> list[str]:
+    """Each characteristic name must be found (whitespace and case aside) in its source's text in the KB."""
+    import sqlite3
+    from agml_agent import cards
+    chars = doc.get("characteristics") if isinstance(doc, dict) else None
+    if not isinstance(chars, dict):
+        return []
+    con = sqlite3.connect(f"file:{kb_path}?mode=ro", uri=True)
+    errs = []
+    for ref, items in chars.items():
+        url = cards.kb_url(str(ref))
+        text = cards._norm(" ".join(t for (t,) in con.execute("SELECT text FROM docs WHERE url = ?", (url,))))
+        if not text:
+            errs.append(f"characteristics: {ref} is not in the KB")
+            continue
+        for c in items if isinstance(items, list) else []:
+            if isinstance(c, dict) and c.get("name") and cards._norm(str(c["name"])) not in text:
+                errs.append(f"characteristics.{ref}: {c['name']!r} not found in the source's text; use its own words")
+    return errs
+
+
 def vocab_organs(run: Path) -> set | None:
     from agml_agent import cards
     for d in (run / "memory" / "vocab", Path(__file__).resolve().parents[2] / "cards" / "vocab"):
@@ -182,6 +265,7 @@ def check(run: Path, crop: str, kb_path: Path | None) -> dict:
     if kb_path is not None and isinstance(doc, dict) and isinstance(doc.get("types"), dict):
         errs += cards.check_quotes({"types": doc["types"], "considered": doc.get("considered") or {},
                                     "organ_forms": doc.get("organ_forms") or {}}, kb_path)
+        errs += characteristic_names_errs(doc, kb_path)
     types = list(doc["types"]) if isinstance(doc, dict) and isinstance(doc.get("types"), dict) else []
     forms = doc.get("organ_forms") if isinstance(doc, dict) and isinstance(doc.get("organ_forms"), dict) else {}
     return {"ok": not errs, "file": rel, "errors": errs, "types": types,
