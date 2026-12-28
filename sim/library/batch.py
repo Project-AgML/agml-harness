@@ -287,10 +287,7 @@ def card_at(card: dict, stage: int) -> dict:
     """The card as it is at one BBCH stage: each trait's rows at that stage (cards.stage_rows: a stage's own rows; at
     ripening and after, the rows with no stage too). Everything that reads ranges from a card (compare, coverage,
     sampling) reads a stage this way."""
-    out = dict(card)
-    names = list(dict.fromkeys(r.get("trait") for r in card.get("traits") or [] if isinstance(r, dict)))
-    out["traits"] = [r for t in names for r in _cards().stage_rows(card, t, stage)]
-    return out
+    return _cards().card_at(card, stage)
 
 
 def mature_card(card: dict, ages: dict) -> dict:
@@ -1288,14 +1285,23 @@ def cmd_review_set(a) -> None:
             q = json.loads(json.dumps(mid))
             q["targets"][t] = r[1] * 2.5 if r[1] > 0 else r[1] + 2.5 * (r[1] - r[0])
             entries.append({"kind": "test_pushed", "plant": q, "expect": "fail", "pushed": t})
+    if ages:      # 28 Dec: each plant is reviewed one by one at a stage of its own, in groups (see review_stages)
+        for e, b in zip(entries, review_stages(entries, ages)):
+            e["stage"] = b
     order = rng.permutation(len(entries))
     out.mkdir(parents=True, exist_ok=True)
-    rows, made = [], []
+    rows, made, at = [], [], {}
     for e_i in order:   # build every plant first: the side views share one frame, so the row view is at one scale
         p = entries[e_i]["plant"]
-        made.append(bld.plant_record(fd, link, {"group": p["group"], "targets": p["targets"], "forms": p.get("forms"),
-                                                "card_rows": p["card_rows"]}, p["i"], p["seed"], variant(p), age(p)))
+        q = {"group": p["group"], "targets": p["targets"], "forms": p.get("forms"), "card_rows": p["card_rows"]}
+        made.append(bld.plant_record(fd, link, q, p["i"], p["seed"], variant(p), age(p)))
+        b = entries[e_i].get("stage")
+        if b is not None and b != max(ages):     # the same plant at its review stage (the knob of its last stage)
+            k = made[-1][0]["height_knob"][fd.HEIGHT_KNOB["parameter"]]
+            at[e_i] = bld.build_at(fd, link, q, p["seed"], variant(p), ages[b], k)
     frame = side_frame(fd, max(top_of(b) for _, b in made))
+    frames = {b: stage_frame(max(top_of(at[i][1]) for i in at if entries[i]["stage"] == b))   # one scale per stage
+              for b in {entries[i]["stage"] for i in at}}
     for lab_i, e_i in enumerate(order):
         e = entries[e_i]
         label = chr(ord("A") + lab_i)
@@ -1314,11 +1320,30 @@ def cmd_review_set(a) -> None:
         row = {"label": label, "kind": e["kind"], "expect": e["expect"], "plant": p["i"], "plant_type": p["group"],
                "forms": p.get("forms") or {}, "measured": rec["measured"], "outside": res["outside"],
                "faults": res["faults"]}
+        if e.get("stage") is not None:      # reviewed one by one at this stage: its views there, judged against it
+            row.update(stage=e["stage"], age=ages[e["stage"]], measured_last=rec["measured"])
+            if e_i in at:
+                st, bt = at[e_i]
+                v, fr = f"{label}_s{e['stage']}", frames[e["stage"]]
+                bld.render(bt, out / f"{v}_side.png", height_m=fr, size=REVIEW_SIDE)
+                render_top(bt, out / f"{v}_top.png", fr, size=REVIEW_TOP)
+                if st["extra"].get("close_up"):
+                    bld.render(bt, out / f"{v}_close.png", look=st["extra"]["close_up"],
+                               distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45), size=REVIEW_CLOSE)
+                sres = compare_stages(full, {"forms": p.get("forms"), "stages": {str(e["stage"]): st}}, link,
+                                      p["group"], {e["stage"]: sharpest_turn(bt, link)})
+                try:
+                    render_shoot(bt, link, out / f"{v}_shoot.png", fr)
+                except Exception as ex:
+                    print(f"{v}: no main-shoot view ({ex})", flush=True)
+                row.update(views=v, measured=st["measured"], outside=sres["outside"], faults=sres["faults"])
+                res = sres
         if e.get("pushed"):
             row["pushed"] = e["pushed"]
             row["valid"] = any(o["trait"] == e["pushed"] for o in res["outside"])   # the push reached the plant
         rows.append(row)
-        print(f"{label}: {e['kind']} plant {p['i']}" + (f" ({e['pushed']} pushed)" if e.get("pushed") else ""), flush=True)
+        print(f"{label}: {e['kind']} plant {p['i']}" + (f" ({e['pushed']} pushed)" if e.get("pushed") else "")
+              + (f" at BBCH {e['stage']}" if e.get("stage") is not None else ""), flush=True)
     units = {t: next((r.get("unit") for r in core.trait_rows(card, t) if r.get("unit")), "") for r in rows for t in r["measured"]}
     strips = review_strips(fd, link, full, entries, ages, out, variant, a.strips) if ages else []
     (out / "set.json").write_text(json.dumps({"library": man["library"], "units": units, "plants": rows,
@@ -1327,6 +1352,26 @@ def cmd_review_set(a) -> None:
 
 
 STRIPS = int(os.environ.get("REVIEW_STRIPS", "4"))   # plants a staged review shows at every stage
+GROUP = 3            # plants reviewed one by one at the same stage (the "in a row" view compares them at one scale)
+
+
+def review_stages(entries: list[dict], ages: dict, group: int = GROUP) -> list[int]:
+    """The stage each review-set plant is reviewed at one by one (28 Dec: not only the last stage). The library
+    plants are spread over a few stages, evenly from the first to the last, `group` plants each (so the row view
+    has neighbours at the same stage); the hidden test plants go over the same stages in turn, so the reviewer is
+    checked at early stages too."""
+    st = sorted(ages)
+    lib = [e for e in entries if e["kind"] == "library"]
+    k = max(1, min(len(st), round(len(lib) / group)))
+    pick = sorted({st[round(j * (len(st) - 1) / (k - 1))] for j in range(k)}) if k > 1 else [st[-1]]
+    out, n_lib, n_test = [], 0, 0
+    for e in entries:
+        if e["kind"] == "library":
+            # the first plants (every type's forms, its shortest and tallest: coverage_pick) at the last stage
+            out.append(pick[len(pick) - 1 - min(len(pick) - 1, n_lib * len(pick) // max(1, len(lib)))]); n_lib += 1
+        else:
+            out.append(pick[(len(pick) - 1 - n_test) % len(pick)]); n_test += 1   # the middle plant at the last
+    return out
 
 
 def strip_plants(entries: list[dict], k: int = STRIPS) -> list[dict]:

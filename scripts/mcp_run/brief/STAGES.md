@@ -19,6 +19,8 @@ not a different plant per stage.
   is inside that stage's card rows, without faults, and without organs the card says it does not have yet (the
   reasons name the stage: `BBCH 3 plant_height ... outside`). Coverage is given per stage too. `library_view` with
   `stages: true` shows one plant at every stage.
-- **Reviewer.** It sees a few plants at every stage beside Helios's own plant at the same ages, grades each stage and
-  whether the plant grows like the crop, and is shown the stage pictures in a random order to name each one's stage
-  blind: stages that cannot be told apart fail the review.
+- **Reviewer.** It reviews the library's plants one by one at a few stages from the seedling to ripening (three
+  plants per stage, judged against that stage's card rows; the plants that cover every form at the last stage), and
+  sees a few plants at every stage beside Helios's own plant at the same ages: it grades each stage and whether the
+  plant grows like the crop, and is shown the stage pictures in a random order to name each one's stage blind:
+  stages that cannot be told apart fail the review. The form tests are at the last stage.

@@ -163,3 +163,12 @@ def test_strips_take_one_plant_per_type_and_the_middle_test_plant(tmp_path, monk
     assert s["label"] == "S1" and s["stage_kept"] == {"1": True, "5": True, "9": True}
     assert s["stages"]["1"]["height_m"] == 0.1 and (tmp_path / "S1_side_s1.png").exists()
     assert batch.stage_frame(0.1) > 0.1 and batch.stage_frame(0.0) == 0.05
+
+
+def test_review_plants_are_spread_over_stages_in_groups_of_three():
+    ages = {b: 10.0 * b for b in range(1, 10)}
+    entries = [{"kind": "library"}] * 12 + [{"kind": "test_middle"}, {"kind": "test_pushed"}, {"kind": "test_pushed"}]
+    got = batch.review_stages(entries, ages)
+    assert got[:12] == [9, 9, 9, 6, 6, 6, 4, 4, 4, 1, 1, 1]       # the first (form-covering) plants at the last stage
+    assert got[12:] == [9, 6, 4]                                   # the hidden tests over the same stages
+    assert batch.review_stages([{"kind": "library"}] * 2, ages) == [9, 9]   # too few for groups: the last stage

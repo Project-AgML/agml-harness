@@ -339,11 +339,12 @@ def review_questions(run: Path, review: dict) -> list[int]:
              for q in card_questions(run) if q.get("from") == "reviewer"}
     new = []
     for x in review.get("card_disagreements") or []:
-        kid = f"{x['plant_type']}|{x['trait']}|{x['direction']}"
+        kid = f"{x['plant_type']}|{x['trait']}|{x['direction']}" + (f"|{x['stage']}" if x.get("stage") is not None else "")
         if kid in asked and asked[kid] == x["range"]:
             continue
         n = 1 + max((q["id"] for q in card_questions(run)), default=0)
-        about = f"{x['trait']}" + (f" ({x['plant_type']})" if x.get("plant_type") else "")
+        about = f"{x['trait']}" + (f" ({x['plant_type']})" if x.get("plant_type") else "") \
+            + (f" at BBCH {x['stage']}" if x.get("stage") is not None else "")
         _append_question(run, {"kind": "question", "id": n, "about": about, "problem": reviewer.disagreement_text(x),
                                "from": "reviewer", "key": {"id": kid, "range": x["range"]},
                                "ts": dt.datetime.now().isoformat(timespec="minutes")})

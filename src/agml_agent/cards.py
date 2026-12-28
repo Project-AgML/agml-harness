@@ -855,6 +855,14 @@ def stage_rows(card: dict, trait: str, stage: int) -> list[dict]:
     return own or ([r for r in rows if r.get("stage") is None] if stage >= MATURE_FROM else [])
 
 
+def card_at(card: dict, stage: int | None) -> dict:
+    """The card as it is at one BBCH stage: each trait's rows at that stage (stage_rows); the card itself for None."""
+    if stage is None:
+        return card
+    names = list(dict.fromkeys(r.get("trait") for r in card.get("traits") or [] if isinstance(r, dict)))
+    return {**card, "traits": [r for t in names for r in stage_rows(card, t, stage)]}
+
+
 def stage_problems(card: dict, vocab: Vocab, stages: list[int]) -> list[str]:
     """A card for a library shown at several stages: every stage of the run in development.stages with its days
     after sowing, the organs present and a source; each build size given at every stage where its organ is there

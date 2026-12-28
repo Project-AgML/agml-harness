@@ -878,3 +878,34 @@ def test_reviewer_calls_are_priced_into_the_runs_cost_ledger(monkeypatch, tmp_pa
     reviewer.record_cost(u); reviewer.record_cost(u)
     lines = [json.loads(x) for x in led.read_text().splitlines()]
     assert len(lines) == 2 and lines[0]["cost_usd"] == 1.206 and "completion_tokens_details" not in lines[0]["usage"]
+
+
+def test_a_plant_reviewed_at_an_early_stage_is_shown_and_judged_there(monkeypatch, tmp_path):
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)
+    r = rows()
+    for x in r:
+        x.update(stage=3, age=40.0, views=f"{x['label']}_s3", measured_last={"leaf_lamina_length": 2.0})
+        for v in ("side", "top", "close"):
+            Image.new("RGB", (40, 60), (0, 120, 0)).save(tmp_path / f"{x['label']}_s3_{v}.png")
+    r[0].update(stage=9, views="A")                                       # A at the last stage: its own pictures
+    for v in ("side", "top"):
+        Image.new("RGB", (40, 60), (0, 120, 0)).save(tmp_path / f"A_{v}.png")
+    rs = {"plants": r, "units": {}}
+    seen = []
+    ask = lambda text, image, *extra, **k: (seen.append((text, image)), ans("possible"))[1]
+    job = reviewer._plant_job(ask, tmp_path, rs, reviewer._context(CARD), [x["label"] for x in r[:4]], "")
+    job(r[1])
+    text, im = seen[0]
+    assert "growth stage BBCH 3" in text and "40 days" in text and "not missing" in text
+    job(r[0])
+    assert "BBCH 9" in seen[1][0] and "BBCH 3" not in seen[1][0]
+
+
+def test_card_disagreements_are_per_review_stage():
+    card = {"traits": [{"trait": "plant_height", "min": 0.6, "max": 1.0, "unit": "m"},
+                       {"trait": "plant_height", "min": 0.1, "max": 0.3, "unit": "m", "stage": 3}]}
+    f = {"faults": [{"trait": "plant_height", "direction": "too much", "problem": "too tall"}], "overall": "doubtful"}
+    rs = [{"label": c, "kind": "library", "plant_type": "t", "stage": 3, "measured": {"plant_height": 0.25}} for c in "ABC"]
+    out = reviewer.card_disagreements(card, rs, [f, f, f])
+    assert out and out[0]["range"] == [0.1, 0.3] and out[0]["stage"] == 3 and out[0]["of"] == 3
+    assert "at BBCH 3" in reviewer.disagreement_text(out[0])

@@ -297,7 +297,8 @@ def coverage_sheet(set_dir: Path, card: dict, rows: list[dict], units: dict | No
     for c, (slot, f) in enumerate(cols):
         d.text((LEFT + c * W + 4, 4), cards.slot_label(slot) if slot else "plants", fill=(90, 90, 90))
         d.text((LEFT + c * W + 4, 20), f or "", fill=(0, 0, 0))
-    h = next((t for t in ("plant_height",) if any(t in (r.get("measured") or {}) for r in rows)), None)
+    h = next((t for t in ("plant_height",) if any(t in (r.get("measured_last") or r.get("measured") or {})
+                                                  for r in rows)), None)
     for k, t in enumerate(types):
         y0 = LAB + k * (HS + HC + 18)
         d.text((4, y0 + HS // 2), t, fill=(0, 0, 0))
@@ -311,7 +312,7 @@ def coverage_sheet(set_dir: Path, card: dict, rows: list[dict], units: dict | No
             if (set_dir / f"{r['label']}_close.png").exists():
                 cl = _open(set_dir / f"{r['label']}_close.png"); cl.thumbnail((W - 6, HC))
                 sheet.paste(cl, (x0 + (W - cl.width) // 2, y0 + HS + 16))
-            hv = (r.get("measured") or {}).get(h) if h else None
+            hv = (r.get("measured_last") or r.get("measured") or {}).get(h) if h else None
             d.text((x0 + 4, y0 + 2), f"plant {r['label']}" + (f", {hv:.2f} {(units or {}).get(h, 'm')}" if isinstance(hv, (int, float)) else ""),
                    fill=(40, 40, 40))
     return sheet
@@ -480,9 +481,10 @@ def _tight(im, pad: int = 12):
     return im.crop((max(0, bb[0] - pad), max(0, bb[1] - pad), min(im.width, bb[2] + pad), min(im.height, bb[3] + pad)))
 
 
-def plant_sheet(set_dir: Path, label: str, neighbours: list[str]):
+def plant_sheet(set_dir: Path, label: str, neighbours: list[str], shown: str | None = None):
     """Labelled panels: side, above, in a row (neighbours on either side, same scale), close-up, and the main shoot
-    alone when the set has it."""
+    alone when the set has it. label and neighbours name the pictures (<label>_side.png...); shown: the plant's
+    label on the sheet, when the pictures are named otherwise (a plant's views at its review stage, A_s3)."""
     from PIL import Image, ImageDraw
     side = _open(set_dir / f"{label}_side.png")
     row_imgs = [_open(set_dir / f"{n}_side.png") for n in (neighbours[0], label, neighbours[1])]
@@ -512,7 +514,7 @@ def plant_sheet(set_dir: Path, label: str, neighbours: list[str]):
         im = im.copy(); im.thumbnail((PANEL, PANEL))
         x, y = (k % cols) * PANEL, (k // cols) * (PANEL + LAB)
         sheet.paste(im, (x + (PANEL - im.width) // 2, y + LAB))
-        d.text((x + 4, y + 3), f"plant {label}: {title}", fill=(20, 20, 20))
+        d.text((x + 4, y + 3), f"plant {shown or label}: {title}", fill=(20, 20, 20))
     return sheet
 
 
@@ -1150,13 +1152,14 @@ def card_disagreements(card: dict, rows: list[dict], answers: list[dict]) -> lis
             t, d = str(f.get("trait") or "").strip(), str(f.get("direction") or "").strip().lower()
             if d not in DIRECTIONS or t not in (r.get("measured") or {}):
                 continue
-            key = (r.get("plant_type"), t, d)
+            key = (r.get("plant_type"), t, d, r.get("stage"))      # a staged set: per review stage
             if all(x[0] is not r for x in seen.get(key, [])):
                 seen.setdefault(key, []).append((r, str(f.get("problem") or "")))
     out = []
-    for (ptype, t, d), hits in sorted(seen.items(), key=lambda kv: str(kv[0])):
-        n = sum(1 for r, _ in lib if r.get("plant_type") == ptype)
-        rng = card_range(card, t, ptype)
+    from agml_agent import cards
+    for (ptype, t, d, stage), hits in sorted(seen.items(), key=lambda kv: str(kv[0])):
+        n = sum(1 for r, _ in lib if r.get("plant_type") == ptype and r.get("stage") == stage)
+        rng = card_range(cards.card_at(card, stage), t, ptype)
         if rng is None or len(hits) < max(2, DISAGREE_SHARE * n):
             continue
         lo, hi, unit = rng
@@ -1165,10 +1168,10 @@ def card_disagreements(card: dict, rows: list[dict], answers: list[dict]) -> lis
             continue
         faulted = {id(r) for r, _ in hits}
         others = [r["measured"][t] for r, _ in lib if r.get("plant_type") == ptype and id(r) not in faulted
-                  and isinstance((r.get("measured") or {}).get(t), (int, float))]
+                  and r.get("stage") == stage and isinstance((r.get("measured") or {}).get(t), (int, float))]
         out.append({"trait": t, "plant_type": ptype, "direction": d, "plants": [r["label"] for r, _ in hits],
                     "of": n, "values": sorted(vals), "others": sorted(others), "range": [lo, hi], "unit": unit,
-                    "words": [w for _, w in hits][:3]})
+                    "words": [w for _, w in hits][:3], **({"stage": stage} if stage is not None else {})})
     return out
 
 
@@ -1178,7 +1181,8 @@ def disagreement_text(x: dict) -> str:
     fmt = lambda vs: ", ".join(f"{v:.3g}" for v in vs)
     words = "; ".join(f'"{w[:300]}"' for w in x["words"])
     return (f"The reviewer agent named {x['trait']} as {x['direction']} on {len(x['plants'])} of the {x['of']} "
-            f"{x['plant_type'] or ''} plants it reviewed, and every one measured inside the card's range "
+            f"{x['plant_type'] or ''} plants it reviewed" + (f" at BBCH {x['stage']}" if x.get("stage") is not None else "")
+            + f", and every one measured inside the card's range "
             f"{x['range'][0]:g}-{x['range'][1]:g}{u}: faulted plants measured {fmt(x['values'])}"
             + (f"; plants not faulted for it measured {fmt(x['others'])}" if x["others"] else "")
             + f". Its words: {words}. Plants that keep to the card still look wrong to it, so the row may describe "
@@ -1223,6 +1227,14 @@ def _asker(complete):
     return ask
 
 
+def row_stage_text(r: dict, ctx: dict) -> str:
+    """The stage a plant is reviewed at one by one (a library grown through stages), as a line for its prompt."""
+    b = int(r["stage"])
+    return (f"This plant is shown at growth stage BBCH {b} ({stage_names().get(b, '?')}), {float(r.get('age', 0)):g} "
+            f"days after sowing; its measurements are at that stage. Judge it as a {ctx['common_one']} plant at that "
+            f"stage: an organ it does not have yet at that stage is not missing.\n")
+
+
 def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str, before: str | None = None,
                votes: int | None = None):
     """before: the previous review's side views (a path), shown as a second image to compare against. votes: answers
@@ -1231,18 +1243,26 @@ def _plant_job(ask, sd: Path, rs: dict, ctx: dict, libs: list[str], earlier: str
     votes = PLANT_VOTES if votes is None else votes
     prev = _open(Path(before)) if before else None
     std = anchor_sheet(sd)
+    views = {x["label"]: x.get("views") or x["label"] for x in rs["plants"]}
+
     def job(r):
         pool = libs or [x["label"] for x in rs["plants"]]
+        if r.get("stage") is not None:     # neighbours at the plant's own review stage, at one scale
+            same = [x["label"] for x in rs["plants"] if x.get("stage") == r["stage"] and x["label"] in pool]
+            pool = same if len(same) > 1 else pool
         others = [x for x in pool if x != r["label"]] or [r["label"]]
         k = pool.index(r["label"]) if r["label"] in pool else 0
-        nb = [others[k % len(others)], others[(k + 1) % len(others)]]
+        nb = [views[others[k % len(others)]], views[others[(k + 1) % len(others)]]]
         # graded fresh (25 Dec): the grade's prompt has no earlier faults and no earlier plants; graded with its
         # open-fault list, run 6's fix-4 plants got 0 of 12, fresh 8-11 of 12. The history is a separate question.
+        c = dict(ctx)
+        if r.get("stage") is not None:
+            c["stage_text"] = row_stage_text(r, ctx)
         text = PLANT.format(label=r["label"], measured=_measured(r, rs.get("units") or {}), earlier="",
                             forms=forms_text(r, ctx), compare="", compare_field="",
                             anchor=ANCHOR.format(**ctx) if std else "", anchor_field=ANCHOR_FIELD if std else "",
-                            faults_max=FAULTS_MAX, **ctx)
-        sheet = plant_sheet(sd, r["label"], nb)
+                            faults_max=FAULTS_MAX, **{k: v for k, v in c.items() if k != "label"})
+        sheet = plant_sheet(sd, views[r["label"]], nb, r["label"])
 
         def one():
             a = ask(text, sheet, None, std)
