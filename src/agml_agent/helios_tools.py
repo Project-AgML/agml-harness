@@ -357,6 +357,44 @@ def render_path(library_dir: str, plant: int, close: bool = False, view: str | N
     return None
 
 
+def stage_paths(library_dir: str, plant: int) -> dict[int, dict]:
+    """A staged library's pictures of one plant at each stage: {bbch: {"side": path, "close": path or None}}
+    (plants/plant_<i>_s<bbch>.png, close_<i>_s<bbch>.png); {} when the plant has none."""
+    side = render_path(library_dir, plant)
+    if side is None:
+        return {}
+    out = {}
+    for f in sorted(side.parent.glob(f"plant_{plant:03d}_s*.png")):
+        b = int(f.stem.rsplit("_s", 1)[1])
+        c = f.parent / f"close_{plant:03d}_s{b}.png"
+        out[b] = {"side": f, "close": c if c.exists() else None}
+    return dict(sorted(out.items()))
+
+
+def stages_sheet(library_dir: str, plant: int, out: Path | None = None) -> Path | None:
+    """One plant of a staged library at every stage, left to right (28 Dec): side views, each framed as the library
+    renders it (one scale for every stage, so the plant's growth shows), with the close-up below where there is one.
+    None when the plant has no stage pictures."""
+    from PIL import Image as PImage, ImageDraw
+    st = stage_paths(library_dir, plant)
+    if not st:
+        return None
+    W, H, LAB = 220, 400, 22
+    has_close = any(v["close"] for v in st.values())
+    sheet = PImage.new("RGB", (W * len(st), LAB + H + (W if has_close else 0)), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, (b, v) in enumerate(st.items()):
+        im = PImage.open(v["side"]).convert("RGB"); im.thumbnail((W, H))
+        sheet.paste(im, (k * W + (W - im.width) // 2, LAB))
+        d.text((k * W + 4, 4), f"plant {plant} BBCH {b}", fill=(20, 20, 20))
+        if v["close"]:
+            ci = PImage.open(v["close"]).convert("RGB"); ci.thumbnail((W, W))
+            sheet.paste(ci, (k * W + (W - ci.width) // 2, LAB + H))
+    out = out or next(iter(st.values()))["side"].parent / f"stages_{plant:03d}.png"
+    sheet.save(out)
+    return out
+
+
 def view_sheet(library_dir: str, ids: list[int] | None = None, close: bool = True, out: Path | None = None) -> Path | None:
     """One image of a library's (or a trial's) plants for the agent to look at: up to 6 side views in a row, labelled
     with plant id, group and measured height, and their close-ups below when they exist. Written next to the renders

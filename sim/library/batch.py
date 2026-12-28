@@ -268,6 +268,85 @@ def compare(card: dict, rec: dict, link: dict, ptype: str | None, turn: float | 
     return out
 
 
+# ---- growth stages (28 Dec): the same plant at every stage ------------------------------------------------------
+
+def run_stages(card: dict, text: str | None = None) -> dict[int, float]:
+    """{bbch: age in days} of the library's stages (LIBRARY_STAGES, or `text`), each at the middle of its days after
+    sowing on the card; {} for a library at one age. A stage the card gives no days for is an error."""
+    want = _cards().run_stages(text)
+    if not want:
+        return {}
+    ages = _cards().stage_ages(card, want)
+    if missing := [b for b in want if b not in ages]:
+        sys.exit(f"the library is grown at BBCH {want}, but the card's development.stages gives no days after sowing "
+                 f"for {missing}")
+    return ages
+
+
+def card_at(card: dict, stage: int) -> dict:
+    """The card as it is at one BBCH stage: each trait's rows at that stage (cards.stage_rows: a stage's own rows; at
+    ripening and after, the rows with no stage too). Everything that reads ranges from a card (compare, coverage,
+    sampling) reads a stage this way."""
+    out = dict(card)
+    names = list(dict.fromkeys(r.get("trait") for r in card.get("traits") or [] if isinstance(r, dict)))
+    out["traits"] = [r for t in names for r in _cards().stage_rows(card, t, stage)]
+    return out
+
+
+def mature_card(card: dict, ages: dict) -> dict:
+    """The card a staged library's plants are drawn from and their last stage is compared with (the last stage);
+    the card as it is for a library at one age."""
+    return card_at(card, max(ages)) if ages else card
+
+
+def absent_organs(card: dict, stage: int, st: dict | None) -> list[str]:
+    """Faults for organs a built plant has at a stage where the card says it has none yet (an ear at tillering)."""
+    at = _cards().organs_at(card).get(stage)
+    if at is None or not st or st.get("error"):
+        return []
+    have = set(card.get("organs") or {})
+    return [f"BBCH {stage}: the plant has a {o}, but the card has none at this stage (development.stages "
+            f"organs_present)" for o in sorted(st.get("organs") or {}) if o in have and o not in at]
+
+
+def design_ages(design: dict | None) -> dict[int, float]:
+    """{bbch: age} a batch (its design) or a library (its manifest's stages) was grown at; {} for one age."""
+    return {int(b): float(v) for b, v in ((design or {}).get("stages") or {}).items()}
+
+
+def at_stage(p: dict, stage: int) -> dict:
+    """A staged plant's record as it is at one stage (its measured, extra, structure there)."""
+    return {**p, **p["stages"][str(stage)]}
+
+
+def stage_coverage(card: dict, link: dict, plants: list[dict], ages: dict) -> dict:
+    """coverage() at each stage, against the card as it is at that stage: {bbch: {plant type: ...}}."""
+    return {b: coverage(card_at(card, b), link, [at_stage(p, b) for p in plants if str(b) in (p.get("stages") or {})])
+            for b in sorted(ages)}
+
+
+def compare_stages(card: dict, rec: dict, link: dict, ptype: str | None, turns: dict) -> dict:
+    """compare() at every stage of a plant grown through the stages (rec['stages']), each against the card as it is
+    at that stage (card_at), with organs absent where the card says so. The plant is kept when every stage is; the
+    reasons of each stage are prefixed with it."""
+    per, outside, faults, unset = {}, [], [], []
+    for b, st in rec["stages"].items():
+        c = card_at(card, int(b))
+        res = compare(c, {"forms": rec.get("forms"), **st}, link, ptype, turns.get(int(b)))
+        res["faults"] = res["faults"] + absent_organs(card, int(b), st.get("structure"))
+        res["kept"] = not res["outside"] and not res["faults"]
+        per[b] = res
+        outside += [{**o, "stage": int(b)} for o in res["outside"]]
+        faults += [q if q.startswith("BBCH") else f"BBCH {b}: {q}" for q in res["faults"]]
+        unset += [{**o, "stage": int(b)} for o in res.get("outside_unset") or []]
+    outside.sort(key=lambda o: -o["far"])
+    out = {"kept": not outside and not faults, "outside": outside, "faults": faults,
+           "stage_kept": {b: r["kept"] for b, r in per.items()}}
+    if unset:
+        out["outside_unset"] = sorted(unset, key=lambda o: -o["far"])
+    return out
+
+
 # ---- organ forms: does each form build a different plant? -------------------------------------------------------
 
 def fingerprint(built) -> str:
@@ -471,10 +550,15 @@ def assemble(lib: Path, now: bool = False) -> dict:
         for p in kept:
             f.write(json.dumps(p) + "\n")
     link = core.read_link((ROOT / current["foundation"]["path"]).parent)
-    card = load_card(ROOT / current["card"]["path"])
+    full = load_card(ROOT / current["card"]["path"])
+    ages = design_ages(use[-1][0]["design"])
+    card = mature_card(full, ages)
     cov = coverage(card, link, kept)
-    (lib / "coverage.yaml").write_text("# real range of each measured trait, and the part the kept plants reach\n"
-                                       + yaml.safe_dump(cov, sort_keys=False, width=120))
+    scov = stage_coverage(full, link, kept, ages) if ages else {}
+    (lib / "coverage.yaml").write_text("# real range of each measured trait, and the part the kept plants reach"
+                                       + (" (at the last stage; stages: at each stage)" if ages else "") + "\n"
+                                       + yaml.safe_dump({**cov, **({"stages": scov} if scov else {})},
+                                                        sort_keys=False, width=120))
     rd = renders_dir(lib)
     (rd / "plants").mkdir(parents=True, exist_ok=True)
     for old_png in (rd / "plants").glob("*.png"):
@@ -484,6 +568,10 @@ def assemble(lib: Path, now: bool = False) -> dict:
             src = rd / "batches" / p["batch"] / f"{kind}_{p['batch_plant']:03d}.png"
             if src.exists():
                 shutil.copyfile(src, rd / "plants" / f"{name}_{p['i']:03d}.png")
+            for b in ages:      # a staged plant: each stage's picture too (plant_<i>_s<bbch>.png)
+                src = rd / "batches" / p["batch"] / f"{kind}_{p['batch_plant']:03d}_s{b}.png"
+                if src.exists():
+                    shutil.copyfile(src, rd / "plants" / f"{name}_{p['i']:03d}_s{b}.png")
     first = use[0][0]
     man = {"library": lib.relative_to(ROOT).as_posix() if lib.is_relative_to(ROOT) else str(lib), "kind": "batches",
            "built_by": first.get("built_by"),
@@ -496,6 +584,8 @@ def assemble(lib: Path, now: bool = False) -> dict:
            "coverage": {t: {"kept": c["kept"], "mean_spanned": c["mean_spanned"]} for t, c in cov.items()},
            "renders": {"stored": False, "cache": rd.relative_to(ROOT).as_posix() if rd.is_relative_to(ROOT) else str(rd)},
            "not_drawn": not_drawn(link)}
+    if ages:
+        man["stages"] = ages
     (lib / "manifest.yaml").write_text(
         "# Crop library grown in batches by sim/library/batch.py; every kept plant rebuilds from its batch:\n"
         f"#   sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 {man['library']}\n"
@@ -521,6 +611,57 @@ def _software() -> dict:
 
 # ---- grow --------------------------------------------------------------------------------------------------------
 
+def grow_staged(a, fd, link: dict, card: dict, p: dict, j: int, seed: int, rd: Path, recs: list) -> None:
+    """One plant of a staged batch: grown through every stage (build.stage_records), compared at each (compare_stages),
+    rendered at each stage when kept (side_<j>_s<bbch>.png, top_, close_; the last stage also as side_<j>.png, what a
+    library at one age has), and its record appended to recs."""
+    import build as bld
+    ages = {int(b): v for b, v in run_stages(card, getattr(a, "stages", None)).items()}
+    turns, shots = {}, []
+
+    def seen(b, built, extra):
+        turns[b] = sharpest_turn(built, link)
+        if a.no_render:
+            return
+        frame = side_frame(fd, top_of(built))     # rendered now (the build is dropped after); kept if the plant is
+        side, top = rd / f"side_{j:03d}_s{b}.png", rd / f"top_{j:03d}_s{b}.png"
+        bld.render(built, side, height_m=frame)
+        render_top(built, top, frame)
+        shots.extend([side, top])
+        if (extra or {}).get("close_up"):
+            close = rd / f"close_{j:03d}_s{b}.png"
+            bld.render(built, close, look=extra["close_up"], distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45))
+            shots.append(close)
+
+    try:
+        rec = bld.stage_records(fd, link, p, j, seed * 1000 + j, a.type, ages, on_built=seen)
+    except Exception as e:  # a plant the code cannot build is a rejected plant, with the reason
+        rec = {"i": j, "seed": seed * 1000 + j, "group": a.type, "targets": p["targets"], "card_rows": p["card_rows"],
+               "measured": {}, "extra": {}}
+        res = {"kept": False, "outside": [], "faults": [f"build failed: {type(e).__name__}: {str(e)[:200]}"]}
+    else:
+        res = compare_stages(card, rec, link, a.type, turns)
+    rec = {"j": j, **{k: v for k, v in rec.items() if k != "i"}, "aimed": p["aimed"],
+           "sharpest_turn": max((t for t in turns.values() if t is not None), default=None), **res}
+    recs.append(rec)
+    if res["kept"]:
+        last = max(ages)
+        for kind in ("side", "top", "close"):
+            src = rd / f"{kind}_{j:03d}_s{last}.png"
+            if src.exists():
+                shutil.copyfile(src, rd / f"{kind}_{j:03d}.png")
+    else:   # rejected: the first few keep their side views (what was wrong), the rest no pictures
+        few = sum(not r["kept"] for r in recs) <= WORST_RENDERED
+        for f in shots:
+            if not (few and f.name.startswith("side_")):
+                f.unlink(missing_ok=True)
+    why = "kept" if res["kept"] else (
+        f"BBCH {res['outside'][0]['stage']} {res['outside'][0]['trait']} {res['outside'][0]['value']:.3g} outside "
+        f"{res['outside'][0]['range']}" if res["outside"] else res["faults"][0][:110])
+    form = f" ({', '.join(p['forms'].values())})" if p.get("forms") else ""
+    print(f"plant {j:3d} {a.type}{form}: {why}", flush=True)
+
+
 def cmd_grow(a) -> None:
     import build as bld
     link_dir, lib = a.link_dir.resolve(), a.library.resolve()
@@ -533,7 +674,9 @@ def cmd_grow(a) -> None:
     files = core.link_files(link_dir)
     files["builder"] = Path(__file__).resolve().relative_to(ROOT).as_posix()
     files["plant_builder"] = Path(bld.__file__).resolve().relative_to(ROOT).as_posix()
-    card = load_card(ROOT / files["card"])
+    full = load_card(ROOT / files["card"])
+    ages = run_stages(full, getattr(a, "stages", None))
+    card = mature_card(full, ages)     # drawn and (last stage) compared at maturity; each stage below at its own
     types = list(_cards().plant_types(card))
     if types and a.type not in types:
         sys.exit(f"plant type {a.type!r} is not one of the card's plant types {types}")
@@ -550,12 +693,14 @@ def cmd_grow(a) -> None:
     aim = {}
     if not a.wide and kept_now:
         aim = aim_from(coverage(card, link, kept_now), a.type, fd.SAMPLED, card)
-    age = a.age if a.age is not None else link["build_age_days"]
+    age = max(ages.values()) if ages else a.age if a.age is not None else link["build_age_days"]
     design = {"targets": "Latin hypercube, uniform; wide: each card row widened by margin on each side; aimed: "
                          "plant j aims trait j (in turn) at one of its gaps, the others inside their rows",
               "margin": MARGIN, "aim": aim, "sampled": dict(fd.SAMPLED), "age_days": age,
               "plant_seed": "seed * 1000 + j", "height_knob": fd.HEIGHT_KNOB, "correlated": True,
               "forms_shuffled": True}
+    if ages:
+        design["stages"] = {int(b): v for b, v in ages.items()}
     rd = renders_dir(lib) / "batches" / bid
     if not a.no_render:
         rd.mkdir(parents=True, exist_ok=True)
@@ -567,6 +712,9 @@ def cmd_grow(a) -> None:
     targets = sample_targets(card, fd.SAMPLED, a.type, a.n, seed, MARGIN, aim, skip, correlated=True,
                              forms_shuffled=True)
     for j, p in enumerate(targets):
+        if ages:
+            grow_staged(a, fd, link, full, p, j, seed, rd, recs)
+            continue
         try:
             rec, built = bld.plant_record(fd, link, p, j, seed * 1000 + j, a.type, age)
             turn = sharpest_turn(built, link)
@@ -592,7 +740,7 @@ def cmd_grow(a) -> None:
                            distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45))
     if not a.no_render:   # the rejected plants farthest out, from the side
         worst = sorted([r for r in recs if not r["kept"] and r["outside"]], key=lambda r: -r["outside"][0]["far"])
-        for r in worst[:WORST_RENDERED]:
+        for r in worst[:WORST_RENDERED] if not ages else []:   # a staged batch renders them as it grows
             p = targets[r["j"]]
             _, built = bld.plant_record(fd, link, p, r["j"], r["seed"], a.type, age)
             bld.render(built, rd / f"side_{r['j']:03d}.png", height_m=side_frame(fd, top_of(built)))
@@ -632,6 +780,12 @@ def top_of(built) -> float:
 def side_frame(fd, top: float) -> float:
     """The side view's frame height: the build file's RENDER_HEIGHT, or more so a taller plant is not cut off."""
     return max(float(getattr(fd, "RENDER_HEIGHT", 1.9)), 1.05 * top)
+
+
+def stage_frame(top: float) -> float:
+    """A stage picture's frame height: fitted to the plant at that stage (a seedling fills its picture; its height is
+    given beside it), unlike side_frame, which keeps every plant of the library at one scale."""
+    return max(0.05, 1.1 * top)
 
 
 def render_top(built, path: Path, height_m: float = 1.9, size=(480, 480)) -> None:
@@ -679,6 +833,7 @@ def summary(lib: Path, bid: str | None = None) -> dict:
     worst = sorted([p for p in plants if p["outside"]], key=lambda p: -p["outside"][0]["far"])[:WORST_RENDERED]
     man = yaml.safe_load((lib / "manifest.yaml").read_text()) if (lib / "manifest.yaml").exists() else {}
     cov = yaml.safe_load((lib / "coverage.yaml").read_text()) if (lib / "coverage.yaml").exists() else {}
+    cov = cov or {}
     return {"ok": True, "batch": head["id"], "plant_type": head["plant_type"], "aimed_at": head["design"]["aim"] or None,
             "kept": f"{head['kept']} of {head['n']}", "seconds": head.get("seconds"),
             "rejected_because": {k: {"plants": len(v), "e.g.": v[:5]} for k, v in
@@ -695,7 +850,9 @@ def summary(lib: Path, bid: str | None = None) -> dict:
             "coverage": {t: {"kept": c["kept"], "mean_spanned": c["mean_spanned"],
                              "traits": {k: {"range": v["range"], "spanned": v["spanned"], "parts": v["parts"],
                                             "gaps": v["gaps"]} for k, v in c["traits"].items()}}
-                         for t, c in cov.items()}}
+                         for t, c in cov.items() if t != "stages"},
+            **({"stage_coverage": {b: {t: c["mean_spanned"] for t, c in sc.items()}
+                                   for b, sc in cov["stages"].items()}} if cov.get("stages") else {})}
 
 
 # ---- check -------------------------------------------------------------------------------------------------------
@@ -775,7 +932,9 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
             err.append(f"batch {b['id']} does not match its recorded hash")
     if err:
         return err, warn
-    card = load_card(ROOT / man["inputs"]["card"]["path"])
+    full = load_card(ROOT / man["inputs"]["card"]["path"])
+    ages = design_ages(man)
+    card = mature_card(full, ages)
     link_dir = (ROOT / man["inputs"]["foundation"]["path"]).parent
     link = core.read_link(link_dir)
     plants = [json.loads(x) for x in (lib / "plants.jsonl").read_text().splitlines() if x.strip()]
@@ -790,7 +949,11 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         if bad or len(ps) != h["n"]:
             err.append(f"batch {b['id']}: targets of plants {bad[:10]} do not regenerate from its seed and design")
     for p in plants:
-        r = compare(card, p, link, p["group"], p.get("sharpest_turn"))
+        if ages and set(map(str, ages)) - set(p.get("stages") or {}):
+            err.append(f"plant {p['i']}: not grown at every stage of the library (BBCH {', '.join(map(str, ages))})")
+            continue
+        r = compare_stages(full, p, link, p["group"], {max(ages): p.get("sharpest_turn")}) if ages \
+            else compare(card, p, link, p["group"], p.get("sharpest_turn"))
         if not r["kept"]:
             err.append(f"plant {p['i']} is in the library but fails the compare: "
                        + "; ".join([f"{o['trait']} {o['value']:.3g} outside {o['range']}" for o in r["outside"]] + r["faults"])[:200])
@@ -827,6 +990,14 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         if low:
             warn.append(f"plant type {t}: kept plants span less than {LOW_COVERAGE:.0%} of the real range of "
                         + ", ".join(low))
+    for b, sc in (stage_coverage(full, link, plants, ages) if ages else {}).items():
+        if b == max(ages):
+            continue
+        for t, c in sc.items():
+            low = [f"{k} {v['spanned']:.0%}" for k, v in c["traits"].items() if v["spanned"] < LOW_COVERAGE]
+            if low:
+                warn.append(f"BBCH {b}, plant type {t}: kept plants span less than {LOW_COVERAGE:.0%} of the stage's "
+                            "real range of " + ", ".join(low))
     a_err, a_warn = check.architecture_check(card, plants, link)
     err += [e for e in a_err if "not checked" in e or "LINK" in e or "main stem" in e]
     warn += a_warn
@@ -838,11 +1009,12 @@ def check_library(lib: Path, rebuild: int = 0) -> tuple[list[str], list[str]]:
         warn.append(f"batches {', '.join(b['id'] for b in man['superseded'])} were grown from earlier inputs and are "
                     "not in the library")
     if rebuild and not err:
-        err += rebuild_errors(lib, plants, check.spread(len(plants), rebuild), heads, card, link)
+        err += rebuild_errors(lib, plants, check.spread(len(plants), rebuild), heads, card, link, full)
     return err, warn
 
 
-def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict, card: dict, link: dict) -> list[str]:
+def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict, card: dict, link: dict,
+                   full: dict | None = None) -> list[str]:
     import build as bld
     man = yaml.safe_load((lib / "manifest.yaml").read_text())
     fd = core.load_foundation((ROOT / man["inputs"]["foundation"]["path"]).parent)
@@ -853,10 +1025,17 @@ def rebuild_errors(lib: Path, plants: list[dict], which: list[int], heads: dict,
         q = sample_targets(card, h["design"]["sampled"], h["plant_type"], h["n"], h["seed"], h["design"]["margin"],
                            h["design"]["aim"], h["design"].get("forms_not_built"),
                            h["design"].get("correlated", False), h["design"].get("forms_shuffled", False))[p["batch_plant"]]
-        rec, built = bld.plant_record(fd, link, q, p["batch_plant"], p["seed"], h["plant_type"], h["design"]["age_days"])
+        if design_ages(h["design"]):     # staged: every stage rebuilds (the turn is the sharpest over the stages)
+            turns = []
+            rec = bld.stage_records(fd, link, q, p["batch_plant"], p["seed"], h["plant_type"], design_ages(h["design"]),
+                                    on_built=lambda b, bt, ex: turns.append(sharpest_turn(bt, link)))
+            turn = max((t for t in turns if t is not None), default=None)
+        else:
+            rec, built = bld.plant_record(fd, link, q, p["batch_plant"], p["seed"], h["plant_type"],
+                                          h["design"]["age_days"])
+            turn = sharpest_turn(built, link)
         stored = {k: v for k, v in ps[p["batch_plant"]].items() if k in rec and k != "i"}
         d = bld.differences(stored, {k: v for k, v in rec.items() if k in stored})
-        turn = sharpest_turn(built, link)
         if p.get("sharpest_turn") is not None and turn is not None and abs(turn - p["sharpest_turn"]) > 1e-6:
             d.append(f"sharpest_turn {p['sharpest_turn']} vs {turn}")
         if d:
@@ -1066,7 +1245,9 @@ def cmd_review_set(a) -> None:
     batches = man.get("kind") == "batches"
     link_dir = (ROOT / man["inputs"]["foundation"]["path"]).parent
     fd, link = core.load_foundation(link_dir), core.read_link(link_dir)
-    card = load_card(ROOT / man["inputs"]["card"]["path"])
+    full = load_card(ROOT / man["inputs"]["card"]["path"])
+    ages = design_ages(man)
+    card = mature_card(full, ages)
     changed = [v["path"] for v in man["inputs"].values() if core.sha256(ROOT / v["path"]) != v["sha256"]]
     if changed:
         sys.exit("inputs changed since these plants were grown: " + ", ".join(changed))
@@ -1139,8 +1320,62 @@ def cmd_review_set(a) -> None:
         rows.append(row)
         print(f"{label}: {e['kind']} plant {p['i']}" + (f" ({e['pushed']} pushed)" if e.get("pushed") else ""), flush=True)
     units = {t: next((r.get("unit") for r in core.trait_rows(card, t) if r.get("unit")), "") for r in rows for t in r["measured"]}
-    (out / "set.json").write_text(json.dumps({"library": man["library"], "units": units, "plants": rows}, indent=1))
+    strips = review_strips(fd, link, full, entries, ages, out, variant, a.strips) if ages else []
+    (out / "set.json").write_text(json.dumps({"library": man["library"], "units": units, "plants": rows,
+                                              **({"stages": ages, "strips": strips} if ages else {})}, indent=1))
     print(out / "set.json")
+
+
+STRIPS = int(os.environ.get("REVIEW_STRIPS", "4"))   # plants a staged review shows at every stage
+
+
+def strip_plants(entries: list[dict], k: int = STRIPS) -> list[dict]:
+    """The review set's plants shown at every stage: one library plant of each plant type, the hidden middle test
+    plant, then more library plants, k in all (pushed test plants never: they are out of range on purpose)."""
+    lib = [e for e in entries if e["kind"] == "library"]
+    out, types = [], []
+    for e in lib:
+        if e["plant"]["group"] not in types:
+            types.append(e["plant"]["group"]); out.append(e)
+    out += [e for e in entries if e["kind"] == "test_middle"]
+    out += [e for e in lib if e not in out]
+    return out[:k]
+
+
+def review_strips(fd, link: dict, card: dict, entries: list[dict], ages: dict, out: Path, variant, k: int = STRIPS
+                  ) -> list[dict]:
+    """A few plants of the review set grown through every stage (build.stage_records), each stage from the side
+    (S<n>_side_s<bbch>.png, framed on the plant at that stage, so a seedling fills its picture; its height is given)
+    and its close-up when it has one; each stage compared with the card as it is at that stage."""
+    import build as bld
+    strips = []
+    for n, e in enumerate(strip_plants(entries, k), 1):
+        p, label, shots, turns = e["plant"], f"S{n}", {}, {}
+
+        def seen(b, built, extra):
+            turns[b] = sharpest_turn(built, link)
+            top = top_of(built)
+            side = out / f"{label}_side_s{b}.png"
+            bld.render(built, side, height_m=stage_frame(top), size=REVIEW_SIDE)
+            shot = {"side": side.name, "height_m": round(top, 3)}
+            if (extra or {}).get("close_up"):
+                bld.render(built, out / f"{label}_close_s{b}.png", look=extra["close_up"],
+                           distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45), size=REVIEW_CLOSE)
+                shot["close"] = f"{label}_close_s{b}.png"
+            shots[b] = shot
+        rec = bld.stage_records(fd, link, {"group": p["group"], "targets": p["targets"], "forms": p.get("forms"),
+                                           "card_rows": p["card_rows"]}, p["i"], p["seed"], variant(p), ages,
+                                on_built=seen)
+        res = compare_stages(card, rec, link, p["group"], turns)
+        strips.append({"label": label, "kind": e["kind"], "plant": p["i"], "plant_type": p["group"],
+                       "forms": p.get("forms") or {}, "stage_kept": res["stage_kept"],
+                       "stages": {str(b): {"age": ages[b], **shots[b],
+                                           "measured": rec["stages"][str(b)]["measured"],
+                                           "outside": [o for o in res["outside"] if o["stage"] == b],
+                                           "faults": [q for q in res["faults"] if q.startswith(f"BBCH {b}:")]}
+                                  for b in sorted(ages)}})
+        print(f"{label}: plant {p['i']} at BBCH {', '.join(map(str, sorted(ages)))}", flush=True)
+    return strips
 
 
 def stale_inputs(lib: Path) -> list[str]:
@@ -1200,7 +1435,7 @@ def cmd_finish(a) -> None:
           f"{types or ['(no types)']} from the files as they are now", flush=True)
     for t in types or [None]:
         cmd_grow(argparse.Namespace(link_dir=link_dir, library=lib, type=t, n=a.n, seed=None, wide=False, age=None,
-                                    built_by="launcher: finish (the builder's last edit)", no_render=False))
+                                    stages=None, built_by="launcher: finish (the builder's last edit)", no_render=False))
 
 
 def main() -> None:
@@ -1214,6 +1449,8 @@ def main() -> None:
     g.add_argument("--seed", type=int, help="default: the batch number")
     g.add_argument("--wide", action="store_true", help="sample wide even when the type has kept plants (no aim)")
     g.add_argument("--age", type=float)
+    g.add_argument("--stages", default=None, help="BBCH stages to grow each plant through (e.g. 1-9; default "
+                                                  "LIBRARY_STAGES; none: one age)")
     g.add_argument("--built-by", default="builder agent")
     g.add_argument("--no-render", action="store_true")
     r = sub.add_parser("review-set")
@@ -1223,6 +1460,7 @@ def main() -> None:
     r.add_argument("--tests", type=int, default=3, help="hidden test plants: 1 from the middle + pushed copies")
     r.add_argument("--seed", type=int, default=1)
     r.add_argument("--plants", default=None, help="these plant ids, comma-separated, instead of a spread")
+    r.add_argument("--strips", type=int, default=STRIPS, help="a staged library: plants shown at every stage")
     c = sub.add_parser("coverage")
     c.add_argument("library", type=Path)
     s_ = sub.add_parser("assemble", help="rewrite the library from the batches grown from the input files as they are now")

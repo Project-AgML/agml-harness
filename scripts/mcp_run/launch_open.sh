@@ -53,7 +53,9 @@
 # OPEN_ARGS go to agent_loop as they are (--reasoning-back, --no-images for a text-only model, --max-tokens).
 # The reviewer (agml_agent.reviewer): a vision model that is not the builder. REVIEWER_API_KEY (and REVIEWER_BASE_URL,
 # REVIEWER_MODEL; default DeepSeek Flash; the older JUDGE_* names work too); REVIEW=0 skips it. The key stays in this
-# script: the agent's MCP server and its builds get an environment without keys. Its cost is not in BUDGET.
+# script: the agent's MCP server and its builds get an environment without keys. Its cost counts in BUDGET (28 Dec):
+# every reviewer call goes in logs/reviewer_cost.jsonl (priced at REVIEWER_PRICES, default PRICES), and each session's
+# budget holds back REVIEW_HOLD (default $0.6, about one round's review) so the review after it fits.
 # BALANCE_FLOOR (DeepSeek only): the account balance (api.deepseek.com/user/balance) must stay above it: each session's
 # budget is cut to what the balance allows, the reviewer is skipped when less than REVIEW_RESERVE ($0.2) is left, and a
 # crop is not started when the balance is less than one crop's cost (CROP_EST, default: the dearest crop done so far)
@@ -73,21 +75,31 @@ DEADLINE=$(python3 -c "import time; print(time.time() + $HOURS * 3600)")
 [ -n "$BUDGET" ] && [ -z "$PRICES" ] && { echo "BUDGET needs PRICES"; exit 1; }
 REVIEW=${REVIEW:-${JUDGE:-1}}; export REVIEWER_API_KEY=${REVIEWER_API_KEY:-${JUDGE_API_KEY:-}}
 export LIBRARY_STAGE=${STAGE:-}   # the growth stage the library shows (e.g. ripening): told to the builder (brief) and the reviewer
+# STAGES (28 Dec, e.g. 1-9): each library plant grown through these BBCH stages, the same plant at every stage; the
+# card check, the batches, the check and the reviewer (stage strips, blind stage test) all read LIBRARY_STAGES
+export LIBRARY_STAGES=${STAGES:-}
+[ -n "$LIBRARY_STAGE" ] && [ -n "$LIBRARY_STAGES" ] && { echo "STAGE (one stage) or STAGES (several), not both"; exit 1; }
 export REVIEW_ANCHOR=${REVIEW_ANCHOR:-1}   # Helios's own plant as the reviewer's standard (on unless set to 0; recorded below)
 [ "$REVIEW" = 1 ] && : "${REVIEWER_API_KEY:?REVIEWER_API_KEY (or REVIEW=0)}"
-spent() {   # USD spent so far in this run: the sum of the sessions' result events
+spent() {   # USD spent so far in this run: the sessions' result events, and the reviewer's calls (its cost ledger)
   python3 -c "
-import json, glob, sys
+import json, glob, os, sys
 t = 0.0
 for f in glob.glob(sys.argv[1] + '/traces/agent_*.jsonl'):
     for l in open(f):
         e = json.loads(l)
         if e.get('type') == 'result': t += (e.get('usage') or {}).get('cost_usd', 0)
+led = sys.argv[1] + '/logs/reviewer_cost.jsonl'
+if os.path.exists(led):
+    for l in open(led):
+        if l.strip(): t += json.loads(l).get('cost_usd') or 0
 print(round(t, 4))" "$RUN"
 }
 export HELIOS_SRC=$PWD/sim/helios-src
 RUN=runs/$RUN_ID
 RESUME=${RESUME:-0}; RECHECK=${RECHECK:-0}; ORGAN_VIEW=${ORGAN_VIEW:-1}; BALANCE_FLOOR=${BALANCE_FLOOR:-}; REVIEW_RESERVE=${REVIEW_RESERVE:-0.2}; CROP_EST=${CROP_EST:-}
+REVIEW_HOLD=${REVIEW_HOLD:-0.6}; [ "$REVIEW" = 1 ] || REVIEW_HOLD=0
+export REVIEWER_COST_LOG=$PWD/$RUN/logs/reviewer_cost.jsonl REVIEWER_PRICES=${REVIEWER_PRICES:-$PRICES}   # dir: below
 balance() {   # the DeepSeek account balance in USD (the key is read from the environment, never printed)
   OPEN_AGENT_KEY="${OPEN_AGENT_KEY:-}" python3 -c "
 import json, os, urllib.request
@@ -109,6 +121,7 @@ else
     --agent "$OPEN_MODEL via agml_agent.agent_loop ($OPEN_BASE_URL); MCP tools only" \
     --notes "open-model MCP-only run" || exit 1
 fi
+mkdir -p "$RUN/logs"   # the reviewer's cost ledger (REVIEWER_COST_LOG) is written here
 CFG=$RUN/traces/mcp_config.json
 # no keys in this file: agent_loop gives the reviewer server its REVIEWER_* variables from this script's environment
 [ "$RESUME" = 1 ] || cat > "$CFG" <<JSON
@@ -148,7 +161,7 @@ run_session() {   # phase, the session's own instruction, max turns, [milestones
   if [ -n "$PRICES" ]; then
     money=(--prices "$PRICES")
     if [ -n "$BUDGET" ]; then
-      local left; left=$(python3 -c "print(round($BUDGET - $(spent), 4))")
+      local left; left=$(python3 -c "print(round($BUDGET - $(spent) - $REVIEW_HOLD, 4))")   # the next review fits
       python3 -c "import sys; sys.exit(not $left > 0)" || { echo "== BUDGET spent (\$$(spent) of \$$BUDGET): $1 skipped"; return "$SKIPPED"; }
       local room; room=$(python3 -c "print(round($(above_floor) - $REVIEW_RESERVE, 4))")
       python3 -c "import sys; sys.exit(not $room > 0)" || { echo "== BALANCE at the floor (\$$BALANCE_FLOOR): $1 skipped"; return "$SKIPPED"; }
@@ -292,6 +305,7 @@ print(round(max(c.values(), default=2.5) + 0.2, 4))")}
   fi
   base=$(sed -e "s/{run_id}/$RUN_ID/g" -e "s/{crops}/$crop/g" scripts/mcp_run/brief/BRIEF.md)
   [ -n "$LIBRARY_STAGE" ] && base=$(printf '%s\n\nThe library shows the crop at this growth stage: %s. Grow every plant as a plant at that stage; the reviewer judges them at it.\n' "$base" "$LIBRARY_STAGE")
+  [ -n "$LIBRARY_STAGES" ] && base=$(printf '%s\n\n%s\n' "$base" "$(sed "s/{stages}/$LIBRARY_STAGES/g" scripts/mcp_run/brief/STAGES.md)")
   # the organ-coloured view switched off in this run's tool config (a comparison arm): its sentence leaves the brief
   if grep -q '"AGML_ORGAN_VIEW": "0"' "$CFG"; then
     base=$(printf '%s\n' "$base" | sed '/^To see which organ a named part is/,/draws each organ in its own colour\.$/d')

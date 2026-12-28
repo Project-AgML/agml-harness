@@ -51,6 +51,8 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--age", type=float)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--stages", default=None, help="also at these stages, bbch=age,...: anchor_side_s<bbch>.png "
+                                                   "(28 Dec: a staged library's standard, at the same ages)")
     a = ap.parse_args()
     import batch
     import build as bld
@@ -76,6 +78,20 @@ def main() -> None:
     batch.render_top(built, a.out / "anchor_top.png", frame, size=batch.REVIEW_TOP)
     info = {"model": model, "build_parameters": params, "age_days": age, "seed": a.seed, "height_m": round(top, 3),
             "made_by": "sim/library/helios_anchor.py: Helios's model, count parameters at their declared maximum"}
+    if a.stages:      # the same model at each stage's age, each framed on itself (a seedling fills its picture)
+        info["stages"] = {}
+        for item in a.stages.split(","):
+            b, _, d = item.partition("=")
+            c = Context()
+            c.seedRandomGenerator(int(a.seed))
+            p = PlantArchitecture(c)
+            p.loadPlantModelFromLibrary(model)
+            q = int(p.buildPlantInstanceFromLibrary(vec3(0.0, 0.0, 0.0), float(d), params or None))
+            t = batch.top_of((c, p, q))
+            bld.render((c, p, q), a.out / f"anchor_side_s{int(b)}.png", height_m=batch.stage_frame(t),
+                       size=batch.REVIEW_SIDE)
+            info["stages"][str(int(b))] = {"age": float(d), "height_m": round(t, 3), "side": f"anchor_side_s{int(b)}.png"}
+            del p, c
     (a.out / "anchor.json").write_text(json.dumps(info, indent=1))
     print(json.dumps(info))
 

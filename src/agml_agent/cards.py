@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -20,7 +21,8 @@ import yaml
 
 ROOT = Path("cards")
 SECTIONS = {"identity", "new_terms", "organs", "architecture", "development", "traits", "relations", "conditions",
-            "build_gaps", "single_source", "same_for_types", "wide_ranges", "form_sizes", "notes"}
+            "build_gaps", "single_source", "same_for_types", "wide_ranges", "form_sizes", "stage_sizes", "stage_looks",
+            "notes"}
 
 # The sizes and counts a plant of each growth form is built from (a harness rule, not botany): a card for a library
 # must give each one as a trait, or say in build_gaps why the knowledge base has no value for it. Without them the
@@ -795,7 +797,132 @@ def _plant_type_errs(card: dict) -> list[str]:
     return errs
 
 
-def validate_card(card: dict, vocab: Vocab, path: Path | None = None, build: bool = False) -> list[str]:
+# ---- growth stages (28 Dec): a run whose library shows each plant at several BBCH stages (LIBRARY_STAGES) ----------
+MATURE_FROM = 8     # a trait row with no stage gives the size at ripening and after (BBCH 8 and 9), as before stages
+NO_LOOK = {"plant", "root"}   # organs a stage look is not asked for (the whole plant; underground)
+
+
+def run_stages(text: str | None = None) -> list[int]:
+    """The BBCH stages of the run's library, from LIBRARY_STAGES ("1-9", "1,3,5-9"); [] when the run has none."""
+    text = os.environ.get("LIBRARY_STAGES", "") if text is None else text
+    out: set[int] = set()
+    for part in str(text).replace(" ", "").split(","):
+        if not part:
+            continue
+        a, _, b = part.partition("-")
+        lo, hi = int(a), int(b or a)
+        out.update(range(lo, hi + 1))
+    if any(not 0 <= x <= 9 for x in out):
+        raise ValueError(f"LIBRARY_STAGES must be BBCH 0-9, got {text!r}")
+    return sorted(out)
+
+
+def stage_ages(card: dict, stages: list[int]) -> dict[int, float]:
+    """{bbch: age in days} for the run's stages: the middle of each stage's days_after_sowing on the card."""
+    out = {}
+    for st in (card.get("development") or {}).get("stages") or []:
+        d = st.get("days_after_sowing") or {}
+        if st.get("bbch") in stages and isinstance(d.get("min"), (int, float)) and isinstance(d.get("max"), (int, float)):
+            out[int(st["bbch"])] = round((d["min"] + d["max"]) / 2, 1)
+    return dict(sorted(out.items()))
+
+
+def organs_at(card: dict, vocab: Vocab | None = None) -> dict[int, set]:
+    """{bbch: organs present} from development.stages[].organs_present. An organ the card's organs leave out (a
+    vocabulary organ such as flag_leaf) follows its nearest ancestor that the card has."""
+    have = set(card.get("organs") or {})
+    out = {}
+    for st in (card.get("development") or {}).get("stages") or []:
+        if isinstance(st, dict) and isinstance(st.get("organs_present"), list):
+            out[st.get("bbch")] = set(st["organs_present"]) | {"plant"}
+    if vocab is None:
+        return out
+
+    def present(organ: str, at: set) -> bool:
+        seen = set()
+        while organ and organ not in have and organ != "plant" and organ not in seen:
+            seen.add(organ)
+            organ = (vocab.organs.get(organ) or {}).get("part_of")
+        return organ in at or not organ
+    return {b: {o for o in set(vocab.organs) | at if present(o, at)} for b, at in out.items()}
+
+
+def stage_rows(card: dict, trait: str, stage: int) -> list[dict]:
+    """A trait's card rows at a BBCH stage: rows with that stage; at ripening and after (MATURE_FROM), rows with no
+    stage too (the sizes the card gave before stages)."""
+    rows = [r for r in card.get("traits") or [] if isinstance(r, dict) and r.get("trait") == trait]
+    own = [r for r in rows if r.get("stage") == stage]
+    return own or ([r for r in rows if r.get("stage") is None] if stage >= MATURE_FROM else [])
+
+
+def stage_problems(card: dict, vocab: Vocab, stages: list[int]) -> list[str]:
+    """A card for a library shown at several stages: every stage of the run in development.stages with its days
+    after sowing, the organs present and a source; each build size given at every stage where its organ is there
+    (or stage_sizes saying why not: which searches found nothing); no row at a stage before its organ exists; and
+    stage_looks: per stage, how each organ present looks (colour, state), with a source or why there is none."""
+    errs = []
+    dev = {st.get("bbch"): st for st in (card.get("development") or {}).get("stages") or [] if isinstance(st, dict)}
+    have = set(card.get("organs") or {}) | {"plant"}
+    for b in stages:
+        st, w = dev.get(b), f"development.stages (BBCH {b})"
+        if st is None:
+            errs.append(f"{w}: missing; the library shows the plants at BBCH {', '.join(map(str, stages))}: give "
+                        f"each stage its days after sowing, the organs present and a source")
+            continue
+        if not isinstance(st.get("days_after_sowing"), dict):
+            errs.append(f"{w}: days_after_sowing {{min, max}} missing (the plants are built at its middle)")
+        op = st.get("organs_present")
+        if not isinstance(op, list) or not op:
+            errs.append(f"{w}: organs_present missing: the card's organs a plant at this stage has (no ear before "
+                        f"heading)")
+        else:
+            errs += [f"{w}.organs_present: {o!r} is not an organ of this card" for o in op if o not in have]
+    ages = stage_ages(card, stages)
+    if list(ages.values()) != sorted(ages.values()):
+        errs.append(f"development.stages: days after sowing must grow with the stage, got {ages}")
+    at = organs_at(card, vocab)
+    form = (card.get("identity") or {}).get("form")
+    ss = card.get("stage_sizes") or {}
+    if not isinstance(ss, dict) or any(not isinstance(v, str) or len(v.split()) < 3 for v in ss.values()):
+        errs.append("stage_sizes: a mapping {trait: why the knowledge base gives it at no other stage (what was "
+                    "searched)}")
+        ss = {}
+    rows = [r for r in card.get("traits") or [] if isinstance(r, dict)]
+    for i, r in enumerate(rows):
+        t, b = r.get("trait"), r.get("stage")
+        organ = (vocab.traits.get(t) or {}).get("organ")
+        if b in at and organ and organ not in at[b]:
+            errs.append(f"traits[{i}] ({t}): a row at BBCH {b}, but the card has no {organ} at that stage "
+                        f"(development.stages organs_present)")
+    for t in BUILD_TRAITS.get(form, []):
+        if not any(r.get("trait") == t for r in rows):
+            continue        # missing altogether: build_problems says so
+        organ = (vocab.traits.get(t) or {}).get("organ")
+        lack = [b for b in stages if b < MATURE_FROM and b in at and organ in at[b] and not stage_rows(card, t, b)]
+        if lack and t not in ss:
+            errs.append(f"build size {t}: no row at BBCH {', '.join(map(str, lack))}, where the plant has its "
+                        f"{organ}; give rows with stage: <bbch> (a stage's own range, sourced), or say in "
+                        f"stage_sizes why the knowledge base has none")
+    looks = card.get("stage_looks") or {}
+    if not isinstance(looks, dict):
+        return errs + ["stage_looks: a mapping {bbch: {organ: {look, sources or why}}}"]
+    for b in stages:
+        need = sorted(o for o in (at.get(b) or set()) if o in have and o not in NO_LOOK)
+        got = looks.get(b) or looks.get(str(b)) or {}
+        for o in need:
+            e, w = got.get(o) if isinstance(got, dict) else None, f"stage_looks.{b}.{o}"
+            if not isinstance(e, dict) or not str(e.get("look", "")).strip():
+                errs.append(f"{w}: how the {o} looks at BBCH {b} (colour, state: green, yellowing, straw, dead) is "
+                            f"missing; give look with sources, or look with why no source gives it")
+            elif e.get("sources"):
+                errs += _sources(e["sources"], w)
+            elif len(str(e.get("why", "")).split()) < 3:
+                errs.append(f"{w}: give sources for the look, or why no source gives it (a sentence)")
+    return errs
+
+
+def validate_card(card: dict, vocab: Vocab, path: Path | None = None, build: bool = False,
+                  stages: list[int] | None = None) -> list[str]:
     if not isinstance(card, dict):
         return ["card must be a mapping"]
     errs = _plant_type_errs(card)
@@ -827,6 +954,9 @@ def validate_card(card: dict, vocab: Vocab, path: Path | None = None, build: boo
     errs += _architecture(card, present, groups, set(vocab.organs))
     if build:
         errs += build_problems(card, vocab)[0] + stem_part_problems(card, vocab)
+        stages = run_stages() if stages is None else stages
+        if stages:
+            errs += stage_problems(card, vocab, stages)
 
     dev = card.get("development") or {}
     for i, st in enumerate(dev.get("stages") or []):
@@ -945,6 +1075,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--vocab", type=Path, default=ROOT / "vocab")
     v.add_argument("--kb", type=Path, default=None, help="also check every quote against this kb.sqlite")
     v.add_argument("--build", action="store_true", help="also require the build sizes of the card's growth form")
+    v.add_argument("--stages", default=None, help="the library's BBCH stages (e.g. 1-9; default LIBRARY_STAGES)")
     a = ap.parse_args(argv)
     vocab = load_vocab(a.vocab)
     verrs = validate_vocab(vocab)
@@ -959,7 +1090,8 @@ def main(argv: list[str] | None = None) -> int:
     bad = int(bool(verrs))
     for f in card_files(a.paths):
         card = yaml.safe_load(f.read_text())
-        errs = validate_card(card, vocab, f, build=a.build) + (check_quotes(card, a.kb) if a.kb else [])
+        errs = validate_card(card, vocab, f, build=a.build, stages=None if a.stages is None else run_stages(a.stages)) \
+            + (check_quotes(card, a.kb) if a.kb else [])
         print(f"{'ok  ' if not errs else 'FAIL'} {f}")
         for e in errs:
             print(f"     - {e}")

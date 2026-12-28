@@ -342,7 +342,8 @@ def _result_parts(result) -> tuple[str, list]:
 
 
 REVIEWER_VARS = ("REVIEWER_API_KEY", "REVIEWER_BASE_URL", "REVIEWER_MODEL", "JUDGE_API_KEY", "JUDGE_BASE_URL",
-                 "JUDGE_MODEL", "PLANT_REVIEW_MAX", "REVIEW_ANCHOR", "REVIEW_PLANT_VOTES", "REVIEW_PLANTS", "LIBRARY_STAGE")
+                 "JUDGE_MODEL", "PLANT_REVIEW_MAX", "REVIEW_ANCHOR", "REVIEW_PLANT_VOTES", "REVIEW_PLANTS", "LIBRARY_STAGE",
+                 "LIBRARY_STAGES", "REVIEW_STRIPS", "REVIEWER_COST_LOG", "REVIEWER_PRICES")
 
 
 def server_params(conf: dict, role: str | None = None, only: list[str] | None = None,
@@ -364,6 +365,8 @@ def server_params(conf: dict, role: str | None = None, only: list[str] | None = 
             env["AGML_SESSION"] = session      # the launcher's session name (study: no building tools)
         if name == "reviewer":
             env.update({k: os.environ[k] for k in REVIEWER_VARS if os.environ.get(k)})
+        else:              # the reviewer's cost ledger: written by the reviewer only (the agent's code never sees it)
+            env.pop("REVIEWER_COST_LOG", None)
         out[name] = StdioServerParameters(command=srv["command"], args=srv["args"], env=env)
     if not out:
         raise SystemExit(f"no MCP server {only} in the config")

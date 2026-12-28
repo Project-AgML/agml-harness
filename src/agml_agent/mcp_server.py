@@ -397,7 +397,7 @@ ORGANS_DOC = """    organs: true: instead, side views of up to 4 plants with eve
 
 
 def library_view(library_dir: str, plants: list[int | str] | None = None, close: bool = True, organ: str | None = None,
-                 organs: bool = False, standard: bool = False):
+                 organs: bool = False, standard: bool = False, stages: bool = False):
     """One image of up to 6 plants of a library or a trial, side views (labelled: plant id, plant type, measured height)
     with their close-ups below: look at it after every trial and before calling a library final, and compare what you
     see with the card's architecture rows (where each organ sits, which way it points, what hangs). Default plants:
@@ -407,9 +407,16 @@ def library_view(library_dir: str, plants: list[int | str] | None = None, close:
     you see with that sentence, word by word.
     standard: true: instead, Helios's own plant of the crop (its model unchanged: the reviewer's standard) beside up
     to 5 of these plants, from the side and from above: see what your changes did to the plant Helios draws.
+    stages: true (a library grown through growth stages): instead, the first of these plants at every stage, left
+    to right, at one scale, with close-ups below: see how the plant grows.
 {organs}    With {which}, plants may also be `b24:3` (plant 3 of batch b24, kept or rejected, in the library or not)."""
     from mcp.server.mcpserver import Image
     from agml_agent import helios_tools as ht
+    if stages:
+        i = int((plants or [0])[0])
+        p = ht.stages_sheet(library_dir, i)
+        return Image(path=p) if p else {"ok": False, "error": f"plant {i} has no pictures of its stages (a library "
+                                                              "grown at one age, or not rendered)"}
     if standard:
         r = ht.standard_sheet(library_dir, [int(x) for x in plants] if plants else None)
         return Image(path=r["sheet"]) if r["ok"] else {"ok": False, "error": r["error"]}

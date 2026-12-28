@@ -246,6 +246,44 @@ def plant_record(fd, link: dict, p: dict, i: int, seed: int, variant: str, age: 
     return json.loads(json.dumps(rec)), built
 
 
+def stage_records(fd, link: dict, p: dict, i: int, seed: int, variant: str, ages: dict, on_built=None) -> dict:
+    """One plant grown through the library's stages (28 Dec: the same plant at every stage). ages {bbch: days}. The
+    plant is built, calibrated and measured at the last stage (plant_record: its targets are the mature plant's);
+    the earlier stages are the same settings and height knob at their own ages, so a stage differs from the last
+    only by what the build file does with the age. The record is plant_record's (the last stage) plus stages
+    {bbch: {age, measured, extra, structure}}. on_built(bbch, built, extra) is called for each stage's build (to
+    render it), the last stage first."""
+    last = max(ages)
+    rec, built = plant_record(fd, link, p, i, seed, variant, ages[last])
+    if on_built:
+        on_built(last, built, rec["extra"])
+    del built
+    k = rec["height_knob"][fd.HEIGHT_KNOB["parameter"]]
+    forms = p.get("forms")
+    stages = {}
+    for b in sorted(ages):
+        if b == last:
+            stages[str(b)] = {"age": ages[b], "measured": rec["measured"], "extra": rec["extra"],
+                              **({"structure": rec["structure"]} if "structure" in rec else {})}
+            continue
+        age = ages[b]
+        s = fd.prepare(fd.settings(p["targets"], variant, forms=forms) if forms else fd.settings(p["targets"], variant),
+                       age, seed, variant)
+        if hasattr(fd, "finish"):
+            s = fd.finish(s, k, age, seed, variant)
+        bt = fd.build(s, k, age, seed, variant)
+        traits, extra = fd.measure(*bt, s, variant)
+        st = {"age": age, "measured": traits, "extra": extra}
+        if link.get("_from") == "LINK":
+            st["structure"] = structure(bt, link)
+        stages[str(b)] = json.loads(json.dumps(st))
+        if on_built:
+            on_built(b, bt, stages[str(b)]["extra"])
+        del bt
+    rec["stages"] = stages
+    return rec
+
+
 def render(built, path: Path, look=None, distance: float = 0.45, height_m: float = 1.9, size=None) -> None:
     """Oblique side view, the same camera for every plant so their sizes compare; or a close-up at `look`.
     size: (width, height) in pixels (default 360x640 for a side view, 480x480 for a close-up)."""

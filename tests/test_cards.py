@@ -538,3 +538,83 @@ def test_a_form_resting_only_on_a_scale_quote_and_a_form_without_a_size():
     assert not any("gives this form a size" in e for e in errs(c))
     c["form_sizes"]["hooded"] = "x y z"
     assert any("form_sizes.hooded: not a form" in e for e in errs(c))
+
+
+# ---- growth stages (28 Dec) ---------------------------------------------------------------------------------------
+
+def _staged_card():
+    """A tillering grass card shown at BBCH 1, 5 and 8: no ear at stage 1, an ear from 5."""
+    src = [{"ref": "https://example.org/wheat", "quote": "Plants reach 0.1 m at the seedling stage.",
+            "accessed": "2026-12-28"}]
+    leafy = ["stem", "leaf", "leaf_lamina"]
+    dev = [{"bbch": 1, "days_after_sowing": {"min": 10, "max": 20}, "organs_present": leafy, "sources": src},
+           {"bbch": 5, "days_after_sowing": {"min": 60, "max": 70}, "organs_present": leafy + ["tiller", "inflorescence"],
+            "sources": src},
+           {"bbch": 8, "days_after_sowing": {"min": 100, "max": 110}, "organs_present": leafy + ["tiller", "inflorescence"],
+            "sources": src}]
+    row = lambda t, stage=None, lo=0.5, hi=1.0, unit="m": {"trait": t, "min": lo, "max": hi, "unit": unit,
+                                                           "sources": src, **({"stage": stage} if stage else {})}
+    looks = {b: {o: {"look": "green", "sources": src} for o in organs}
+             for b, organs in ((1, leafy), (5, leafy + ["tiller", "inflorescence"]), (8, leafy + ["tiller", "inflorescence"]))}
+    return {"identity": {"accepted_name": "Triticum aestivum", "family": "Poaceae", "form": "tillering_grass"},
+            "organs": {"stem": "plant", "tiller": "plant", "leaf": "stem", "leaf_lamina": "leaf",
+                       "inflorescence": "stem"},
+            "development": {"scale": "Zadoks", "stages": dev},
+            "traits": [row("plant_height"), row("plant_height", 1, 0.05, 0.15), row("plant_height", 5, 0.4, 0.8),
+                       row("tillers_per_plant", None, 2, 6, "count"), row("tillers_per_plant", 5, 2, 5, "count"),
+                       row("inflorescence_length", None, 0.05, 0.12), row("inflorescence_length", 5, 0.04, 0.1)],
+            "stage_looks": looks}
+
+
+def test_run_stages_from_the_setting():
+    assert cards.run_stages("1-9") == list(range(1, 10)) and cards.run_stages("1,3, 5-6") == [1, 3, 5, 6]
+    assert cards.run_stages("") == [] and cards.run_stages(None) == []
+    with pytest.raises(ValueError):
+        cards.run_stages("1-12")
+
+
+def test_a_staged_card_passes_and_gives_ages_and_rows():
+    card = _staged_card()
+    assert cards.stage_problems(card, VOCAB, [1, 5, 8]) == []
+    assert cards.stage_ages(card, [1, 5, 8]) == {1: 15.0, 5: 65.0, 8: 105.0}
+    assert [r["max"] for r in cards.stage_rows(card, "plant_height", 1)] == [0.15]
+    assert [r["max"] for r in cards.stage_rows(card, "plant_height", 8)] == [1.0]      # no stage: ripening on
+    assert cards.stage_rows(card, "plant_height", 3) == []
+    assert "inflorescence" not in cards.organs_at(card, VOCAB)[1] and "spikelet" in cards.organs_at(card, VOCAB)[5]
+    assert cards.stage_problems(card, VOCAB, []) == []
+
+
+@pytest.mark.parametrize("fn, expect", [
+    (lambda c: c["development"]["stages"].pop(1), "development.stages (BBCH 5): missing"),
+    (lambda c: c["development"]["stages"][0].pop("days_after_sowing"), "(BBCH 1): days_after_sowing"),
+    (lambda c: c["development"]["stages"][0].pop("organs_present"), "(BBCH 1): organs_present missing"),
+    (lambda c: c["development"]["stages"][0]["organs_present"].append("pod"), "'pod' is not an organ of this card"),
+    (lambda c: c["development"]["stages"][2]["days_after_sowing"].update(min=1, max=2), "must grow with the stage"),
+    (lambda c: c["traits"].pop(1), "build size plant_height: no row at BBCH 1"),
+    (lambda c: c["traits"].append({**c["traits"][5], "stage": 1}), "a row at BBCH 1, but the card has no inflorescence"),
+    (lambda c: c["stage_looks"][5].pop("inflorescence"), "stage_looks.5.inflorescence: how the inflorescence looks"),
+    (lambda c: c["stage_looks"][8]["leaf"].pop("sources"), "stage_looks.8.leaf: give sources for the look"),
+    (lambda c: c.update(stage_sizes={"plant_height": "none"}), "stage_sizes: a mapping"),
+])
+def test_stage_problems(fn, expect):
+    card = _staged_card()
+    fn(card)
+    assert any(expect in e for e in cards.stage_problems(card, VOCAB, [1, 5, 8])), cards.stage_problems(card, VOCAB, [1, 5, 8])
+
+
+def test_stage_sizes_and_looks_may_say_why_there_is_no_source():
+    card = _staged_card()
+    card["traits"].pop(1)
+    card["stage_sizes"] = {"plant_height": "no source gives seedling height; searched seedling height, Zadoks 1"}
+    card["stage_looks"][8]["leaf"] = {"look": "straw", "why": "no source describes leaf colour at ripening"}
+    assert cards.stage_problems(card, VOCAB, [1, 5, 8]) == []
+
+
+def test_validate_card_checks_stages_only_for_a_staged_build(monkeypatch):
+    card = _staged_card()
+    card["development"]["stages"].pop(1)
+    monkeypatch.delenv("LIBRARY_STAGES", raising=False)
+    assert not any("BBCH 5" in e for e in cards.validate_card(card, VOCAB, build=True))
+    monkeypatch.setenv("LIBRARY_STAGES", "1,5,8")
+    assert any("(BBCH 5): missing" in e for e in cards.validate_card(card, VOCAB, build=True))
+    assert not any("BBCH 5" in e for e in cards.validate_card(card, VOCAB, build=False))

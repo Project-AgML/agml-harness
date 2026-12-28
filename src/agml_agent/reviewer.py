@@ -208,9 +208,25 @@ def organ_ids(card: dict) -> list[str]:
     return out
 
 
+def stage_names() -> dict[int, str]:
+    """BBCH principal stage names (cards/vocab/stages.yaml, the fixed scale)."""
+    try:
+        st = yaml.safe_load((_root() / "cards/vocab/stages.yaml").read_text())["stages"]
+        return {int(k): v["name"] for k, v in st.items()}
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+        return {}
+
+
 def stage_text(crop: str | None) -> str:
     """LIBRARY_STAGE (the run's setting, e.g. ripening; 25 Dec): the growth stage the library shows, as a line for
-    the reviewer's prompts; "" when unset."""
+    the reviewer's prompts; "" when unset. A library grown through stages (LIBRARY_STAGES, 28 Dec) shows each plant
+    at its last stage here; the stage strips show the rest."""
+    from agml_agent import cards
+    staged = cards.run_stages()
+    if staged:
+        b = max(staged)
+        return (f"This plant is shown at its last growth stage, BBCH {b} ({stage_names().get(b, '?')}). Judge it as a "
+                f"{crop or 'crop'} plant at that stage.\n")
     stage = os.environ.get("LIBRARY_STAGE", "").strip()
     return (f"The library shows {crop or 'the crop'} at this growth stage: {stage}. Judge each plant as a plant at "
             f"that stage.\n") if stage else ""
@@ -531,6 +547,143 @@ def anchor_sheet(set_dir: Path):
     return sheet
 
 
+# ---- growth stages (28 Dec): a few plants shown at every stage ---------------------------------------------------
+
+STRIP = """You are an agronomist who knows {common} ({name}) in the field. The first image shows one simulated 3D
+{common_one} plant ({label}) at each growth stage the library shows, left to right: each picture is framed on the
+plant at that stage (so a seedling fills its picture; its height is written above it), with a close-up below where
+the plant has its main organ. {standard}
+The stages (BBCH principal stages, days after sowing):
+{stages}
+{form_line}For each stage, would someone who grows {common_one} take this for a {common_one} plant at that stage
+(size, number of leaves and shoots, which organs it has yet, colour as the plant ages)? Grade it "possible",
+"unusual", "doubtful" or "wrong" and say why. Then the sequence as a whole: does it grow like {common_one}, from
+seedling to ripening ("yes", "partly", "no")? Faults: at most {faults_max}, the ones that most stop the plant
+growing like {common_one}, most important first, each with the stage it is clearest at, filed under the organ
+(whole_plant for habit, proportions, height) and the aspect that is wrong.
+Answer with JSON only:
+{{"stages": {{"<bbch>": {{"grade": "possible | unusual | doubtful | wrong", "why": "..."}}, ...}},
+  "grows_like_crop": "yes | partly | no", "overall": "possible | unusual | doubtful | wrong", "why": "one or two sentences",
+  "faults": [{{"part": "...", "stage": <bbch>, "organ": "<one of: {organ_ids}>", "aspect": "<one of: {aspects}>",
+              "problem": "what is wrong, concretely", "trait": "none", "direction": "none"}}]{standard_field}}}"""
+
+STRIP_STANDARD = """The second image shows the simulator's standard {common_one} plant (its own model, nothing
+changed) at the same ages, framed the same way: an acceptable plant for this library. Grade a stage "doubtful" or
+"wrong" only where this plant looks clearly less like a real {common_one} plant at that stage than the standard does."""
+STRIP_STANDARD_FIELD = """,
+  "versus_standard": {{"verdict": "better | same | worse", "why": "one sentence"}}"""
+
+STAGE_TEST = """You are an agronomist who knows {common} ({name}) in the field. These pictures, labelled {letters}, show
+one simulated 3D {common_one} plant at different growth stages, in a random order. Each is framed on the plant (its
+height is written above it). For each picture, give its BBCH principal stage: one of {choices}
+({names}). Judge from what you see: size, leaves and shoots, which organs it has yet, colour.
+Answer with JSON only: {{"stages": {{"<letter>": <bbch>, ...}}, "why": "one sentence"}}"""
+STAGE_NEAR = 1             # a stage guess within this many principal stages counts as right
+STAGE_TEST_MIN = 2 / 3     # share of a strip's stages guessed within STAGE_NEAR for the stage test to pass
+STRIP_LAB = 34
+
+
+def _stage_lines(ages: dict) -> str:
+    names = stage_names()
+    return "\n".join(f"- BBCH {b}: {names.get(int(b), '?')}, {float(d):g} days" for b, d in sorted(ages.items(), key=lambda kv: int(kv[0])))
+
+
+def strip_sheet(set_dir: Path, strip: dict, prefix: str | None = None, info: dict | None = None):
+    """One plant at every stage, left to right: side view (framed on the plant at that stage) with its stage, age and
+    height above it, and its close-up below where it has one. prefix/info: the standard plant's pictures instead
+    (anchor_side_s<bbch>.png and anchor.json's stages)."""
+    from PIL import Image, ImageDraw
+    stages = (info or {}).get("stages") if prefix else strip["stages"]
+    keys = sorted(stages, key=int)
+    W, H, C = 300, 520, 300
+    close = not prefix and any(stages[b].get("close") for b in keys)
+    sheet = Image.new("RGB", (W * len(keys), STRIP_LAB + H + (C if close else 0)), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, b in enumerate(keys):
+        st = stages[b]
+        im = _tight(_open(set_dir / st["side"])); im.thumbnail((W - 8, H))
+        sheet.paste(im, (k * W + (W - im.width) // 2, STRIP_LAB + H - im.height))
+        d.text((k * W + 4, 3), f"{'standard' if prefix else strip['label']}  BBCH {b}, {float(st['age']):g} d",
+               fill=(20, 20, 20))
+        d.text((k * W + 4, 17), f"height {float(st['height_m']):.2f} m", fill=(20, 20, 20))
+        if close and st.get("close"):
+            c = _open(set_dir / st["close"]); c.thumbnail((W - 8, C - 8))
+            sheet.paste(c, (k * W + (W - c.width) // 2, STRIP_LAB + H + 4))
+    return sheet
+
+
+def stage_test_task(strip: dict, seed: int = 1) -> dict:
+    """The blind stage test of one strip: its stages in a random order, labelled a, b, c..."""
+    import random
+    keys = sorted(strip["stages"], key=int)
+    order = keys[:]
+    random.Random(f"{seed}-{strip['label']}").shuffle(order)
+    return {"strip": strip["label"], "letters": {chr(ord("a") + i): b for i, b in enumerate(order)}}
+
+
+def stage_test_sheet(set_dir: Path, strip: dict, task: dict):
+    """The strip's side views in the task's order, each labelled with its letter and height only."""
+    from PIL import Image, ImageDraw
+    W, H = 300, 520
+    sheet = Image.new("RGB", (W * len(task["letters"]), STRIP_LAB + H), "white")
+    d = ImageDraw.Draw(sheet)
+    for k, (letter, b) in enumerate(task["letters"].items()):
+        st = strip["stages"][b]
+        im = _tight(_open(set_dir / st["side"])); im.thumbnail((W - 8, H))
+        sheet.paste(im, (k * W + (W - im.width) // 2, STRIP_LAB + H - im.height))
+        d.text((k * W + 4, 3), f"{letter}", fill=(20, 20, 20))
+        d.text((k * W + 4, 17), f"height {float(st['height_m']):.2f} m", fill=(20, 20, 20))
+    return sheet
+
+
+def stage_test_prompt(ctx: dict, task: dict, stages: list) -> str:
+    names = stage_names()
+    return STAGE_TEST.format(letters=", ".join(task["letters"]), choices=", ".join(str(b) for b in stages),
+                             names="; ".join(f"{b} {names.get(int(b), '?')}" for b in stages), **ctx)
+
+
+def stage_test_score(task: dict, answer: dict) -> dict:
+    """How many of the strip's stages the reviewer placed within STAGE_NEAR of the true stage."""
+    got = (answer or {}).get("stages") or {}
+    rows = []
+    for letter, b in task["letters"].items():
+        try:
+            g = int(got.get(letter))
+        except (TypeError, ValueError):
+            g = None
+        rows.append({"stage": int(b), "guess": g, "near": g is not None and abs(g - int(b)) <= STAGE_NEAR})
+    near = sum(r["near"] for r in rows)
+    return {"strip": task["strip"], "near": f"{near} of {len(rows)} within {STAGE_NEAR} stage",
+            "ok": bool(rows) and near >= STAGE_TEST_MIN * len(rows), "guesses": rows,
+            **({"error": answer["error"]} if (answer or {}).get("error") else {})}
+
+
+def strip_prompt(ctx: dict, strip: dict, ages: dict, standard: bool) -> str:
+    forms = ", ".join(f"{o} {f}" for o, f in (strip.get("forms") or {}).items())
+    return STRIP.format(label=strip["label"], stages=_stage_lines(ages),
+                        form_line=f"It is built with these forms of its organs: {forms}.\n" if forms else "",
+                        standard=STRIP_STANDARD.format(**ctx) if standard else "",
+                        standard_field=STRIP_STANDARD_FIELD if standard else "", faults_max=FAULTS_MAX, **ctx)
+
+
+def stage_verdict(strips: list[dict], answers: list[dict], tests: list[dict]) -> dict:
+    """The stages part of a round: the share of strip stages graded doubtful or wrong (at most MAX_BAD), and the
+    stage test passed on more than half the strips."""
+    grades = [str(g.get("grade", "")).strip().lower() for a in answers
+              for g in ((a or {}).get("stages") or {}).values() if isinstance(g, dict)]
+    graded = [g for g in grades if g in GRADES]
+    bad = [g for g in graded if g not in OK]
+    passed = sum(t["ok"] for t in tests)
+    ok_strips = bool(graded) and len(bad) <= MAX_BAD * len(graded)
+    ok_test = bool(tests) and passed * 2 > len(tests)
+    return {"ok": ok_strips and ok_test,
+            "strip_stages": f"{len(graded) - len(bad)} of {len(graded)} stages possible or unusual",
+            "grows_like_crop": [str((a or {}).get("grows_like_crop", "")).lower() for a in answers],
+            "stage_test": f"passed on {passed} of {len(tests)} strips", "tests": tests,
+            "strips": [{"label": s["label"], "plant": s["plant"], "plant_type": s["plant_type"], "answer": a}
+                       for s, a in zip(strips, answers)]}
+
+
 def make_anchor(lib: Path, out: Path) -> dict | None:
     """Helios's own plant of the crop into the review set (helios_anchor.py, Helios environment, no API keys), from
     the build file the plants were grown from. None when the crop has no Helios model or the anchor failed."""
@@ -540,7 +693,10 @@ def make_anchor(lib: Path, out: Path) -> dict | None:
         link_dir = (_root() / man["inputs"]["foundation"]["path"]).parent
     except (OSError, KeyError, TypeError, yaml.YAMLError):
         return None
-    r = subprocess.run([str(ht.HELIOS_PY), str(ht.LIB / "helios_anchor.py"), str(link_dir), str(out)],
+    stages = man.get("stages") or {}     # a staged library: the standard at the same ages, and at the last stage
+    extra = ["--age", str(max(stages.values())),
+             "--stages", ",".join(f"{b}={v}" for b, v in sorted(stages.items()))] if stages else []
+    r = subprocess.run([str(ht.HELIOS_PY), str(ht.LIB / "helios_anchor.py"), str(link_dir), str(out), *extra],
                        capture_output=True, text=True, cwd=_root(), env=ht.clean_env(), timeout=1800)
     if r.returncode != 0:
         print("anchor failed: " + (r.stdout + r.stderr)[-500:], file=sys.stderr)
@@ -1170,12 +1326,21 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
     six = libs[:6]
     ftasks = [t for t in form_tasks(lib, card, seed) if len(t["plants"]) >= 2 or t["missing"]]
     cover = coverage_on(card, rows)
+    strips, ages = rs.get("strips") or [], rs.get("stages") or {}
+    std_strip = strip_sheet(sd, {}, "anchor", anchor) if (anchor or {}).get("stages") else None
+    stests = [stage_test_task(x, seed) for x in strips]
     jobs = ([("plant", r) for r in rows] + [("blind", None)] * votes + [("missing", None)]
-            + [("forms", t) for t in ftasks] + ([("coverage", None)] if cover else []))
+            + [("forms", t) for t in ftasks] + ([("coverage", None)] if cover else [])
+            + [("strip", x) for x in strips] + [("stage_test", (x, t)) for x, t in zip(strips, stests)])
     def run(job):
         kind, r = job
         if kind == "plant":
             return plant_job(r)
+        if kind == "strip":       # 28 Dec: one plant at every stage, against the standard at the same ages
+            return ask(strip_prompt(ctx, r, ages, std_strip is not None), strip_sheet(sd, r), std_strip)
+        if kind == "stage_test":
+            x, t = r
+            return ask(stage_test_prompt(ctx, t, sorted(int(b) for b in ages)), stage_test_sheet(sd, x, t))
         if kind == "blind":
             return ask(BLIND, group_sheet(sd, six))
         if kind == "coverage":    # 26 Dec: the library's types and forms side by side, judged as a whole
@@ -1204,12 +1369,22 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
         if not all(f["ok"] for f in out["forms"]):
             out["verdict"] = "FAIL"
     cov_rows, cov_answers = [], []
+    if strips:
+        k = len(answers) - 2 * len(strips)
+        s_answers, t_answers = answers[k:k + len(strips)], answers[k + len(strips):]
+        out["stages"] = stage_verdict(strips, s_answers, [stage_test_score(t, a) for t, a in zip(stests, t_answers)])
+        if not out["stages"]["ok"]:
+            out["verdict"] = "FAIL"
+        for x, a in zip(strips, s_answers):     # a strip's faults go on the checklist like a plant's
+            cov_rows.append({"label": x["label"], "kind": "strip", "plant_type": x["plant_type"]})
+            cov_answers.append(a)
     for f in out.get("forms") or []:       # a form unlike its description goes on the checklist
         if f.get("unlike"):
             cov_rows.append({"label": "forms", "kind": "coverage", "plant_type": f.get("plant_type")})
             cov_answers.append({"faults": form_true_faults(f)})
     if cover:
-        out["coverage"] = {**coverage_score(answers[-1], coverage_unshown(card, rows)), "sheet": str(sd / "coverage.png")}
+        out["coverage"] = {**coverage_score(answers[len(answers) - 2 * len(strips) - 1], coverage_unshown(card, rows)),
+                           "sheet": str(sd / "coverage.png")}
         if out["coverage"]["ok"] is False:
             out["verdict"] = "FAIL"
         # its faults go on the reviewer's checklist like a plant's (filed under the plant they are clearest on)
@@ -1230,7 +1405,8 @@ def review(library_dir: str, votes: int = VOTES, n: int = PLANTS, tests: int = T
                 "open_faults": open_faults(entries + [entry], ctx["name"]),
                 "anchor": anchor, "versus_standard": _versus_standard(plants, rows),
                 "blind": blind, "prompts": {"plant": PLANT, "blind": BLIND, "missing": MISSING, "anchor": ANCHOR, "forms": FORMS,
-                            "forms_true": FORMS_TRUE, "coverage": COVERAGE}})
+                            "forms_true": FORMS_TRUE, "coverage": COVERAGE,
+                            **({"strip": STRIP, "stage_test": STAGE_TEST} if strips else {})}})
     return out
 
 
@@ -1303,11 +1479,43 @@ def _openai_complete(msgs, max_tokens: int = 16384):
     m = r.choices[0].message
     usage = getattr(r, "usage", None)
     if usage is not None:
-        USAGE.append(usage.model_dump() if hasattr(usage, "model_dump") else dict(usage))
+        u = usage.model_dump() if hasattr(usage, "model_dump") else dict(usage)
+        USAGE.append(u)
+        record_cost(u)
     return m.content or "", getattr(m, "reasoning_content", None) or (m.model_extra or {}).get("reasoning_content")
 
 
 USAGE: list = []
+
+
+def usage_cost(u: dict, prices: str | None) -> float | None:
+    """USD for one call from its token usage and prices "cached,uncached,output" per million tokens (the launcher's
+    PRICES); DeepSeek reports cache hits and misses, other servers prompt tokens only (counted uncached)."""
+    if not prices:
+        return None
+    c, un, o = (float(x) for x in str(prices).split(","))
+    hit, miss = u.get("prompt_cache_hit_tokens"), u.get("prompt_cache_miss_tokens")
+    if hit is None and miss is None:
+        hit, miss = 0, u.get("prompt_tokens") or 0
+    return round(((hit or 0) * c + (miss or 0) * un + (u.get("completion_tokens") or 0) * o) / 1e6, 6)
+
+
+def record_cost(u: dict) -> None:
+    """One reviewer call in the run's cost ledger (REVIEWER_COST_LOG, set by the launcher), so the reviewer's spend
+    counts in the run's BUDGET (28 Dec; before, it was paid outside it: run 12's reviews cost about $3.9 on a $9
+    budget). Prices: REVIEWER_PRICES, else PRICES. Several threads write at once: one line per call, appended."""
+    path = os.environ.get("REVIEWER_COST_LOG")
+    if not path:
+        return
+    line = json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": _env("MODEL", "deepseek-flash"),
+                       "usage": {k: v for k, v in u.items() if isinstance(v, (int, float))},
+                       "cost_usd": usage_cost(u, os.environ.get("REVIEWER_PRICES") or os.environ.get("PRICES"))})
+    with _COST_LOCK, open(path, "a") as f:
+        f.write(line + "\n")
+
+
+import threading  # noqa: E402
+_COST_LOCK = threading.Lock()
 
 
 def short(out: dict) -> str:
@@ -1370,6 +1578,21 @@ def short(out: dict) -> str:
                      + "".join(f"; fault: {f.get('part')}: {f.get('problem')}" for f in cv.get("faults") or [])
                      + (f"; no plant, not graded: {', '.join(cv['not_shown'])}" if cv.get("not_shown") else "")
                      + (f"; no answer ({cv['error']})" if cv.get("error") else ""))
+    st = out.get("stages")
+    if st:                    # 28 Dec: plants shown at every stage, and the blind stage test
+        lines.append(f"  growth stages: {'PASS' if st['ok'] else 'FAIL'}: {st['strip_stages']}; grows like the crop: "
+                     f"{', '.join(g or 'no answer' for g in st['grows_like_crop'])}; blind stage test {st['stage_test']}")
+        for x in st["strips"]:
+            a = x["answer"] or {}
+            bad = {b: g for b, g in (a.get("stages") or {}).items()
+                   if isinstance(g, dict) and str(g.get("grade", "")).lower() not in OK}
+            lines.append(f"    strip {x['label']} (plant {x['plant']}, {x['plant_type']}): {a.get('why') or a.get('error')}"
+                         + "".join(f"; BBCH {b} {g.get('grade')}: {g.get('why')}" for b, g in bad.items())
+                         + "".join(f"; fault (BBCH {f.get('stage')}): {f.get('part')}: {f.get('problem')}"
+                                   for f in (a.get("faults") or [])[:FAULTS_MAX] if isinstance(f, dict)))
+        for t in st["tests"]:
+            lines.append(f"    stage test {t['strip']}: {t['near']}: "
+                         + ", ".join(f"BBCH {g['stage']} seen as {g['guess']}" for g in t["guesses"]))
     if out["missing"]:
         lines.append("  what is missing: " + "; ".join(f"{m.get('part')}: {m.get('what')} ({m.get('importance')})"
                                                       for m in out["missing"][:5]))

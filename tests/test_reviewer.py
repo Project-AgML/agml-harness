@@ -741,3 +741,140 @@ def test_coverage_leaves_out_forms_with_no_plant():
     s = reviewer.coverage_score(a, gone)
     assert list(s["forms"]) == ["inflorescence (awns): awned"] and s["not_shown"] == gone
     assert reviewer.coverage_unshown(FCARD, frows()) == [] and reviewer.coverage_unshown(FCARD, None) == []
+
+
+# ---- growth stages (28 Dec) ---------------------------------------------------------------------------------------
+
+def _staged_set(sd, ages=None, with_std=True):
+    ages = ages or {"1": 15.0, "5": 60.0, "9": 120.0}
+    r = rows()
+    for x in r:
+        for v in ("side", "top", "close"):
+            Image.new("RGB", (40, 60), (0, 120, 0)).save(sd / f"{x['label']}_{v}.png")
+    strips = []
+    for n in (1, 2):
+        st = {}
+        for b, d in ages.items():
+            Image.new("RGB", (40, 60), (0, 100 + int(b) * 10, 0)).save(sd / f"S{n}_side_s{b}.png")
+            st[b] = {"age": d, "side": f"S{n}_side_s{b}.png", "height_m": 0.1 * int(b), "measured": {}, "outside": [],
+                     "faults": []}
+        strips.append({"label": f"S{n}", "kind": "library", "plant": n, "plant_type": "cavendish", "forms": {},
+                       "stage_kept": {b: True for b in ages}, "stages": st})
+    (sd / "set.json").write_text(json.dumps({"library": "l", "units": {"leaf_lamina_length": "m"}, "plants": r,
+                                             "stages": ages, "strips": strips}))
+    if with_std:
+        for b in ages:
+            Image.new("RGB", (40, 60), (0, 90, 0)).save(sd / f"anchor_side_s{b}.png")
+        Image.new("RGB", (40, 60), (0, 90, 0)).save(sd / "anchor_side.png")
+        Image.new("RGB", (40, 60), (0, 90, 0)).save(sd / "anchor_top.png")
+        (sd / "anchor.json").write_text(json.dumps({"model": "wheat", "age_days": 120.0, "stages": {
+            b: {"age": d, "height_m": 0.05 * int(b), "side": f"anchor_side_s{b}.png"} for b, d in ages.items()}}))
+    return strips
+
+
+def test_stage_test_tasks_are_shuffled_and_scored_within_one_stage():
+    strip = {"label": "S1", "stages": {"1": {}, "3": {}, "5": {}, "7": {}, "9": {}}}
+    t = reviewer.stage_test_task(strip, seed=1)
+    assert sorted(t["letters"].values(), key=int) == ["1", "3", "5", "7", "9"] and t == reviewer.stage_test_task(strip, 1)
+    guess = {k: int(b) + (1 if k == "a" else 0) for k, b in t["letters"].items()}
+    assert reviewer.stage_test_score(t, {"stages": guess})["ok"]
+    wrong = {k: 9 - int(b) for k, b in t["letters"].items()}                    # reversed: only the middle is near
+    s = reviewer.stage_test_score(t, {"stages": wrong})
+    assert not s["ok"] and s["near"] == "1 of 5 within 1 stage"
+    assert not reviewer.stage_test_score(t, {"error": "timeout"})["ok"]
+
+
+def test_strip_sheets_show_each_stage_and_the_standard(tmp_path):
+    strips = _staged_set(tmp_path)
+    im = reviewer.strip_sheet(tmp_path, strips[0])
+    assert im.width == 3 * 300
+    std = reviewer.strip_sheet(tmp_path, {}, "anchor", json.loads((tmp_path / "anchor.json").read_text()))
+    assert std.width == 3 * 300
+    t = reviewer.stage_test_task(strips[0])
+    assert reviewer.stage_test_sheet(tmp_path, strips[0], t).width == 3 * 300
+
+
+def test_a_staged_round_grades_every_stage_and_runs_the_stage_test(monkeypatch, tmp_path):
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)
+    monkeypatch.setenv("LIBRARY_STAGES", "1,5,9")
+    sd = tmp_path / "set"; sd.mkdir()
+    strips = _staged_set(sd)
+    lib = tmp_path / "lib"; lib.mkdir()
+    monkeypatch.setattr(reviewer, "_card", lambda lib: CARD)
+    monkeypatch.setattr(reviewer, "form_tasks", lambda *a, **k: [])
+    seen = {"strip": [], "test": [], "plant": []}
+    monkeypatch.setattr(reviewer, "stage_test_task", lambda strip, seed=1: {   # in stage order, so the fake can answer
+        "strip": strip["label"], "letters": {chr(97 + i): b for i, b in enumerate(sorted(strip["stages"], key=int))}})
+
+    def complete(msgs, max_tokens=None):
+        text = msgs[0]["content"][0]["text"]
+        if "What crop plant is it" in text:
+            return json.dumps({"guesses": [{"name": "banana"}]}), None
+        if "What is missing" in text:
+            return json.dumps({"missing": []}), None
+        if "at each growth stage the library shows" in text:
+            seen["strip"].append((text, len(msgs[0]["content"])))
+            g = "wrong" if "(S2)" in text else "possible"
+            return json.dumps({"stages": {"1": {"grade": g, "why": "too tall for a seedling"}, "5": {"grade": "possible"},
+                                          "9": {"grade": "possible"}}, "grows_like_crop": "partly", "overall": "possible",
+                               "why": "w", "faults": [{"part": "seedling", "stage": 1, "organ": "whole_plant",
+                                                       "aspect": "length", "problem": "seedling as tall as the ripe plant"}]}), None
+        if "in a random order" in text:
+            seen["test"].append(text)
+            return json.dumps({"stages": {"a": 1, "b": 5, "c": 9}}), None
+        seen["plant"].append(text)
+        return json.dumps(ans("possible")if "plant P" not in text and "plant Q" not in text else ans("wrong")), None
+
+    log = tmp_path / "reviewer.jsonl"
+    out = reviewer.review(str(lib), votes=1, complete=complete, set_dir=str(sd), workers=2, log=log)
+    assert len(seen["strip"]) == 2 and len(seen["test"]) == 2
+    text, parts = seen["strip"][0]
+    assert "BBCH 1: Leaf development, 15 days" in text and "standard" in text and parts == 3   # text, strip, standard
+    assert all("BBCH 9" in p and "last growth stage" in p for p in seen["plant"])
+    st = out["stages"]
+    assert st["strip_stages"] == "5 of 6 stages possible or unusual" and st["stage_test"] == "passed on 2 of 2 strips"
+    assert st["ok"] and out["verdict"] == "PASS"                                   # 1 bad of 6 is within MAX_BAD
+    entry = json.loads(log.read_text().splitlines()[-1])
+    assert any(f["problem"] == "seedling as tall as the ripe plant" and f["plant"] in ("S1", "S2") for f in entry["faults"])
+    short = reviewer.short(out)
+    assert "growth stages: PASS" in short and "BBCH 1 wrong: too tall for a seedling" in short
+
+
+def test_a_staged_round_fails_when_the_stages_cannot_be_told(monkeypatch, tmp_path):
+    monkeypatch.setattr(reviewer, "PLANT_VOTES", 1)
+    sd = tmp_path / "set"; sd.mkdir()
+    _staged_set(sd, with_std=False)
+    lib = tmp_path / "lib"; lib.mkdir()
+    monkeypatch.setattr(reviewer, "_card", lambda lib: CARD)
+    monkeypatch.setattr(reviewer, "form_tasks", lambda *a, **k: [])
+    monkeypatch.setattr(reviewer, "anchor_on", lambda: False)
+
+    def complete(msgs, max_tokens=None):
+        text = msgs[0]["content"][0]["text"]
+        if "What crop plant is it" in text:
+            return json.dumps({"guesses": [{"name": "banana"}]}), None
+        if "at each growth stage the library shows" in text:
+            assert len(msgs[0]["content"]) == 2 and "standard" not in text.split("The stages")[0]
+            return json.dumps({"stages": {b: {"grade": "possible"} for b in ("1", "5", "9")}, "overall": "possible"}), None
+        if "in a random order" in text:
+            return json.dumps({"stages": {"a": 9, "b": 9, "c": 9}}), None          # every picture seen as ripe
+        return json.dumps(ans("wrong") if "plant P" in text or "plant Q" in text else ans("possible")), None
+
+    out = reviewer.review(str(lib), votes=1, complete=complete, set_dir=str(sd), workers=1, log=False)
+    assert not out["stages"]["ok"] and out["verdict"] == "FAIL" and out["stages"]["stage_test"] == "passed on 0 of 2 strips"
+
+
+def test_reviewer_calls_are_priced_into_the_runs_cost_ledger(monkeypatch, tmp_path):
+    u = {"prompt_cache_hit_tokens": 1_000_000, "prompt_cache_miss_tokens": 2_000_000, "completion_tokens": 500_000,
+         "prompt_tokens": 3_000_000, "completion_tokens_details": {"reasoning_tokens": 1}}
+    assert reviewer.usage_cost(u, "0.006,0.3,1.2") == round(0.006 + 0.6 + 0.6, 6)
+    assert reviewer.usage_cost({"prompt_tokens": 1_000_000, "completion_tokens": 0}, "0.006,0.3,1.2") == 0.3
+    assert reviewer.usage_cost(u, None) is None
+    led = tmp_path / "reviewer_cost.jsonl"
+    monkeypatch.delenv("REVIEWER_COST_LOG", raising=False)
+    reviewer.record_cost(u)                                                      # no ledger: nothing written
+    monkeypatch.setenv("REVIEWER_COST_LOG", str(led)); monkeypatch.setenv("PRICES", "0.006,0.3,1.2")
+    monkeypatch.delenv("REVIEWER_PRICES", raising=False)
+    reviewer.record_cost(u); reviewer.record_cost(u)
+    lines = [json.loads(x) for x in led.read_text().splitlines()]
+    assert len(lines) == 2 and lines[0]["cost_usd"] == 1.206 and "completion_tokens_details" not in lines[0]["usage"]
