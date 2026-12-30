@@ -8,7 +8,7 @@ import yaml
 
 ROOT = Path(__file__).parents[1]
 LIB = ROOT / "sim" / "library"
-WHEAT = ROOT / "cards" / "sim" / "triticum_aestivum"
+WHEAT = ROOT / "tests/fixtures/manual/sim/triticum_aestivum"
 
 
 def load(name, path):
@@ -115,7 +115,7 @@ def test_coverage():
 def test_reference_link_matches_card_and_vocab():
     root = ROOT / "cards"
     link = yaml.safe_load((WHEAT / "link.yaml").read_text())
-    card = yaml.safe_load((root / "crops" / "poaceae" / "triticum_aestivum.yaml").read_text())
+    card = yaml.safe_load((ROOT / "tests/fixtures/manual/crops/poaceae/triticum_aestivum.yaml").read_text())
     vocab = yaml.safe_load((root / "vocab" / "traits.yaml").read_text())["traits"]
     statuses = {"parameter", "build", "fixed", "scene", "none"}
     assert {v["status"] for v in link["traits"].values()} <= statuses
@@ -151,7 +151,7 @@ def test_spike_layout():
 
 
 def test_card_targets_reproducible():
-    card = yaml.safe_load((ROOT / "cards/crops/poaceae/triticum_aestivum.yaml").read_text())
+    card = yaml.safe_load((ROOT / "tests/fixtures/manual/crops/poaceae/triticum_aestivum.yaml").read_text())
     a = core.card_targets(card, 12, 1, fd.SAMPLED, fd.GROUPS)
     assert a == core.card_targets(card, 12, 1, fd.SAMPLED, fd.GROUPS)        # same seed, same plants
     assert a != core.card_targets(card, 12, 2, fd.SAMPLED, fd.GROUPS)
@@ -163,10 +163,10 @@ def test_card_targets_reproducible():
 
 def test_link_files_lists_the_wheat_inputs():
     f = core.link_files(WHEAT)
-    assert f["link"] == "cards/sim/triticum_aestivum/link.yaml"
-    assert f["foundation"] == "cards/sim/triticum_aestivum/foundation.py"
-    assert f["prototype:grass_spike"] == "cards/sim/prototypes/grass_spike.py"
-    assert f["card"] == "cards/crops/poaceae/triticum_aestivum.yaml"
+    assert f["link"] == "tests/fixtures/manual/sim/triticum_aestivum/link.yaml"
+    assert f["foundation"] == "tests/fixtures/manual/sim/triticum_aestivum/foundation.py"
+    assert f["prototype:grass_spike"] == "tests/fixtures/manual/sim/prototypes/grass_spike.py"
+    assert f["card"] == "tests/fixtures/manual/crops/poaceae/triticum_aestivum.yaml"
     assert all((ROOT / p).exists() for p in f.values())
 
 
@@ -188,7 +188,7 @@ def test_differences():
 def fake_library(tmp_path, variant="v2", n=6, tamper=None):
     """A library directory as build.py writes it, with measured = targets (no Helios needed)."""
     tmp_path.mkdir(parents=True, exist_ok=True)
-    card_path = ROOT / "cards/crops/poaceae/triticum_aestivum.yaml"
+    card_path = ROOT / "tests/fixtures/manual/crops/poaceae/triticum_aestivum.yaml"
     card = yaml.safe_load(card_path.read_text())
     plants = core.card_targets(card, n, 1, fd.SAMPLED, fd.GROUPS)
     lines = []
@@ -236,7 +236,7 @@ def test_check_catches_changed_targets_hash_and_missing_traits(tmp_path):
     assert check.check(lib)[0] == []                                      # v1: awns are fixed, nothing to measure
 
 
-SOY = ROOT / "cards" / "sim" / "glycine_max"
+SOY = ROOT / "tests/fixtures/manual/sim/glycine_max"
 soy = core.load_foundation(SOY)
 pod = load("legume_pod", ROOT / "cards" / "sim" / "prototypes" / "legume_pod.py")
 SOY_T = {"plant_height": 0.64, "stem_node_number": 15.4, "branches_per_plant": 7.6, "leaflet_length": 0.102,
@@ -275,7 +275,7 @@ def test_soybean_link_matches_card_and_vocab():
     assert check.link_status(link, "v1")["seeds_per_fruit"]["status"] == "fixed"
     assert check.link_status(link, "v2")["seeds_per_fruit"]["status"] == "parameter"
     f = core.link_files(SOY)
-    assert f["prototype:legume_pod"] == "cards/sim/prototypes/legume_pod.py"
+    assert f["prototype:legume_pod"] == "tests/fixtures/manual/sim/prototypes/legume_pod.py"
     plants = core.card_targets(card, 8, 1, soy.SAMPLED, soy.GROUPS)
     assert all(p["group"] == "field" for p in plants)
     assert all(r["min"] <= p["targets"][t] <= r["max"] for p in plants for t, r in p["card_rows"].items())
@@ -308,7 +308,7 @@ def test_card_relations_correlate_and_limit():
     assert all((lf[i] - 0.05) / 0.11 < (i + 1) / 200 + 0.02 for i in range(200))
 
 
-BAN = ROOT / "cards" / "sim" / "musa_acuminata"
+BAN = ROOT / "tests/fixtures/manual/sim/musa_acuminata"
 ban = core.load_foundation(BAN)
 import giant_herb as gh  # noqa: E402  (on sys.path once a foundation is loaded)
 
@@ -323,7 +323,7 @@ def test_banana_link_matches_card_and_vocab():
     vocab = yaml.safe_load((ROOT / "cards/vocab/traits.yaml").read_text())["traits"]
     assert {t["trait"] for t in card["traits"]} <= set(link["traits"]) <= set(vocab)
     assert set(ban.SAMPLED) <= set(link["traits"]) and set(link["variants"]) == set(ban.VARIANTS)
-    assert core.link_files(BAN)["prototype:giant_herb"] == "cards/sim/prototypes/giant_herb.py"
+    assert core.link_files(BAN)["prototype:giant_herb"] == "tests/fixtures/manual/sim/prototypes/giant_herb.py"
 
 
 def test_banana_settings_and_bunch():
@@ -356,7 +356,7 @@ def test_banana_blade_measures_on_mesh():
 
 
 def test_banana_card_limits_fingers_per_hand():
-    card = yaml.safe_load((ROOT / "cards/crops/musaceae/musa_acuminata.yaml").read_text())
+    card = yaml.safe_load((ROOT / "tests/fixtures/manual/crops/musaceae/musa_acuminata.yaml").read_text())
     ps = core.card_targets(card, 50, 1, ban.SAMPLED, ban.GROUPS)
     for p in ps:
         t = p["targets"]

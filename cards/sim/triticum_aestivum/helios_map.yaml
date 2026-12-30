@@ -1,0 +1,402 @@
+crop: Triticum aestivum
+card: cards/crops/poaceae/triticum_aestivum.yaml
+helios_model: wheat
+summary: >-
+  Helios's "wheat" library model (PlantLibrary.cpp:6580-6725) is a tillering grass of phytomers. One base stem
+  shoot, shoot type "mainstem" with max_nodes 8, bears one leaf blade per phytomer on a distichous culm
+  (phyllotactic angle 175-185 deg, no petiole: petiole.length 0). The model has no separate leaf sheath: each
+  internode runs from ligule to ligule, its length being the culm internode plus the sheath of the leaf it
+  carries less the sheath of the leaf below (Assets.cpp:4729-4743). Only the four upper internodes elongate, the
+  longest is internode_length_max (0.15 m) below the latest internode, and the lowest nodes are crowded into a
+  0.008 m crown. Blade lengths follow a rank ramp: lowest blade 40% of the longest, rising to 1.0 at node 5 and
+  0.88 at the flag leaf, scaled from leaf.prototype_scale (0.24 m, the longest blade). The terminal (8th) phytomer
+  carries the flag leaf (set 33 deg off the culm, Assets.cpp:4748) and, at the top of a peduncle of
+  peduncle.length 0.32 m (of which only peduncle.length - flag sheath is drawn above the ligule), the ear as one
+  fixed OBJ mesh, WheatSpike.obj, scaled by inflorescence.fruit_prototype_scale 0.1. That mesh is about 1.06 m
+  long along its axis before scaling (about 10.6 cm at 0.1, the ear body with thin awn-like tips: the source
+  file). Tillers are child shoots of the "tiller" type: WheatPhytomerCreationFunction keeps the vegetative bud in
+  the axils of main-stem nodes 0..tiller_count-1 and kills the rest; each tiller has max_nodes equal to the
+  main stem's less parent node + 1 leaves, no vegetative buds of its own, and ends in its own ear. Timing: a
+  phyllochron of 6 days and 8 nodes put the eight leaves out by about day 45; the terminal bud sets fruit 4 days
+  after it activates and the ear grows from 25% to full size over inflorescence_maturity_period 12 days; grain
+  fill then runs 39 days (setPlantPhenologicalThresholds(plantID, 0, -1, -1, 4, 39, 1000), PlantLibrary.cpp:6720).
+  No leaf senescence is modelled (max_leaf_lifespan 1000, leaves stay attached and green; plant max_age 365
+  days), so the stage colours (senescing, straw) will have to be set on the built primitives by the build.
+  What the model cannot vary: the ear in any way (its mesh has no spikelet count, density, outline, awn form or
+  glume colour), the flag leaf angle (hard-coded 33 deg) and the number of tillers above 4. Those parts the
+  build will do itself (own ear geometry in place of the mesh; flag blade re-aimed after growth) while Helios
+  keeps the culm, leaf blades, peduncle and tiller shoots.
+
+organs:
+  stem:
+    helios: drawn
+    how: >-
+      The culm: the internode tubes of the base stem shoot, one tube per phytomer (length_segments 1,
+      radial_subdivisions 6, base radius 0.001 m, colour RGB 0.27/0.31/0.16). The four upper internodes elongate,
+      each internode_length_max x (1 - 0.25 x ranks_from_top) = 1.0, 0.75, 0.5 and 0.25 of it, plus the leaf
+      sheath length folded in (Assets.cpp:4737-4743); lower internodes are a 0.008 m crown.
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6611
+  stem_node:
+    helios: not_drawn
+    how: >-
+      No node object exists. The nodes are the joints where one phytomer's internode ends and the next begins, at
+      the ligule of the leaf below; the model draws the internodes ligule to ligule because it has no separate
+      sheath geometry (Assets.cpp:4731). A node is only visible as the boundary of two culm segments and the
+      point where a leaf is inserted.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4731
+  tiller:
+    helios: drawn
+    how: >-
+      A child shoot of the shoot type "tiller": WheatPhytomerCreationFunction keeps the vegetative bud in the
+      axils of main-stem nodes 0..tiller_count-1 and kills the rest, so each tiller grows from a low main-stem
+      leaf axil as its own culm with its own internodes, distichous leaves and ear (max_nodes = main max_nodes -
+      (parent node + 1); no vegetative buds of its own). Tiller angles: insertion_angle_tip 15-30 deg, base_yaw
+      and base_roll -20..20 deg, gravitropic_curvature 200..400 (Assets.cpp:4707-4723, PlantLibrary.cpp:6682-6691).
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4711
+  peduncle:
+    helios: drawn
+    how: >-
+      The peduncle tube of the terminal phytomer: peduncle.length 0.32 m is its whole length, radius 0.002 m,
+      pitch 0, curvature 0, colour of the internodes; WheatPhytomerCreationFunction shortens it to
+      max(0.01, peduncle.length - sheath_length) so only the part above the flag leaf ligule is drawn
+      (Assets.cpp:4750-4753).
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6634
+  leaf:
+    helios: drawn
+    how: >-
+      One blade per phytomer (leaves_per_petiole 1, petiole.length 0: a grass leaf leaves the culm at the node).
+      The blade is generated from a LeafPrototype (texture SorghumLeaf.png with SorghumLeaf_classes.png as class
+      map, leaf_aspect_ratio 0.065, midrib_fold_fraction 0.3, longitudinal curvature -0.28..-0.16, lateral
+      curvature -0.3, flexibility 0.8..1.2 with flexibility_aging 11, subdivisions 20, 10 unique prototypes),
+      length prototype_scale x wheatBladeLengthFraction (0.4 at the lowest node rising to 1.0 at node 5), pitch
+      -40..-20 deg off the culm (PlantLibrary.cpp:6584-6602, 6623-6630; Assets.cpp:4674-4681, 4727).
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6629
+  leaf_sheath:
+    helios: not_drawn
+    how: >-
+      There is no sheath object: wheatSheathLength computes its length as the blade length x a ratio from the top
+      of the culm {0.78, 0.60, 0.56, 0.62, 0.55, 0.46, 0.36, 0.33} (flag leaf sheath 0.78 of its blade), and
+      that length is added to the internode of the leaf it carries less the sheath of the leaf below, so the
+      sheath is drawn as part of the culm tube (Assets.cpp:4692-4743). The card's leaf_sheath rows are met by
+      the culm between nodes.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4692
+  leaf_lamina:
+    helios: drawn
+    how: >-
+      The Helios leaf object is the blade alone: the leaf consists of one blade per phytomer on a zero-length
+      petiole, so the recorded leaf object's geometry is the lamina (PlantLibrary.cpp:6620-6623).
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6623
+  flag_leaf:
+    helios: drawn
+    how: >-
+      The blade of the terminal phytomer (node 7 of the main stem's 8, node 0 of a tiller's max_nodes - 1): scaled
+      to 0.88 of the longest blade by wheatBladeLengthFraction (Assets.cpp:4674-4681), then turned to 33 deg off
+      the culm by setGrassFlagLeafAngle (Assets.cpp:4748); its sheath is the longest, 0.78 of its blade, and its
+      internode below is internode_length_max.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4748
+  inflorescence:
+    helios: drawn
+    how: >-
+      The terminal phytomer's floral bud (flowers_per_peduncle 1, pitch 0, roll 0) sets fruit 4 days after it
+      activates and grows the ear from 25% to full size over inflorescence_maturity_period 12 days
+      (PlantArchitecture.cpp:12709-12737, 12758-12766); its tip is the part recorded as the ear.
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6640
+  spike_inflorescence:
+    helios: drawn
+    how: >-
+      One fixed OBJ mesh: WheatSpikePrototype loads assets/obj/WheatSpike.obj and scales it by
+      inflorescence.fruit_prototype_scale 0.1 (PlantLibrary.cpp:6643-6644). The file is a single object ("o
+      fruit") about 1.06 m long along +x before scaling, i.e. about 10.6 cm at 0.1: an ear body roughly 6.5 cm
+      long with thin awn-like tips reaching the end. It has no parameter for spikelet number, outline, density,
+      awn length or glume colour, and its length is fixed at that scale.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4661
+  first_order_inflorescence_axis:
+    helios: not_drawn
+    how: >-
+      The rachis is interior to the single ear mesh: no part, no parameter (Assets.cpp:4661-4665).
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4662
+  spikelet:
+    helios: not_drawn
+    how: >-
+      The spikelets are surface detail of the one ear mesh; nothing in the model counts, places or sizes them
+      (Assets.cpp:4661-4665).
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4662
+  glume:
+    helios: not_drawn
+    how: >-
+      The glumes are surface detail of the one ear mesh, with the single material of the mesh and no colour
+      parameter beyond recolouring the whole ear (Assets.cpp:4661-4665).
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4662
+  awn:
+    helios: not_drawn
+    how: >-
+      No awn part and no awn parameter: the ear mesh carries fixed awn-like tips and cannot be built awnless,
+      scurred or long-awned (Assets.cpp:4661-4665).
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4662
+  caryopsis_fruit:
+    helios: not_drawn
+    how: >-
+      No grain is built: the ear mesh is one object, so there is nothing to count or place inside the glumes
+      (Assets.cpp:4661-4665).
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4662
+
+parameters:
+  - {name: tiller_count, shoot: mainstem, default: 0, sets: "build parameter: number of tillers of a wheat plant (whole number 0-4), T1..Tn from the axils of the lowest main-stem leaves; read by wheatTillerCount (Assets.cpp:4700) and registered for the wheat model (PlantLibrary.cpp:535). More than 4 tillers are added as child shoots by the build (add_side_shoots)", source: "helios-core/plugins/plantarchitecture/src/PlantArchitectureInternal.h:769"}
+  - {name: internode_length_max, shoot: mainstem, default: 0.15, sets: "length of the longest culm internode (the one below the peduncle); the three below it are 0.75, 0.5 and 0.25 of it and the lower nodes are a 0.008 m crown", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6671"}
+  - {name: max_nodes, shoot: mainstem, default: 8, sets: "phytomers on the main stem; the last carries the flag leaf and the ear (a tiller's number is set from this less parent node + 1, Assets.cpp:4719-4723)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6678"}
+  - {name: phyllochron_min, shoot: mainstem, default: 6, sets: "days between successive leaves (leaf appearance)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6663"}
+  - {name: elongation_rate_max, shoot: mainstem, default: 0.04, sets: "internode elongation per day as a fraction of its target length (about 25 days to full length)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6665"}
+  - {name: leaf_expansion_rate_max, shoot: mainstem, default: 0.11, sets: "rate at which a blade expands to its target length", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6667"}
+  - {name: vegetative_bud_break_time, shoot: mainstem, default: 15, sets: "time before a tiller bud breaks (a tiller emerges about 2.5 phyllochrons after its subtending leaf)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6659"}
+  - {name: girth_area_factor, shoot: mainstem, default: 6, sets: "how fast the internode girth (culm diameter) grows", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6668"}
+  - {name: gravitropic_curvature, shoot: mainstem, default: "-500 to -200", sets: "upward curvature of the culm (the shoot stands erect)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6672"}
+  - {name: phytomer_parameters.leaf.prototype_scale, shoot: mainstem, default: 0.24, sets: "length of the longest blade (the one below the flag leaf); every blade is this x wheatBladeLengthFraction (0.4 at the lowest node, 1.0 at node 5, 0.88 at the flag leaf)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6629"}
+  - {name: phytomer_parameters.leaf.pitch, shoot: mainstem, default: "-40 to -20", sets: "angle of every blade off the culm as it is drawn (the flag leaf is then turned to 33 deg, Assets.cpp:4748)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6624"}
+  - {name: phytomer_parameters.leaf.prototype.leaf_aspect_ratio, shoot: mainstem, default: 0.065, sets: "blade width relative to blade length (0.065 gives a 1.4 cm wide blade on a 21 cm flag leaf)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6589"}
+  - {name: phytomer_parameters.leaf.prototype.midrib_fold_fraction, shoot: mainstem, default: 0.3, sets: "fold of the blade along its midrib (projected blade width)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6590"}
+  - {name: phytomer_parameters.leaf.prototype.longitudinal_curvature, shoot: mainstem, default: "-0.28 to -0.16", sets: "curvature of the blade along its length, with flexibility the arch it holds", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6591"}
+  - {name: phytomer_parameters.leaf.prototype.flexibility, shoot: mainstem, default: "0.8 to 1.2", sets: "compliance of the blade under its own weight; it ages upward (flexibility_aging 11, max 5) so older blades droop", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6600"}
+  - {name: phytomer_parameters.leaf.prototype.lateral_curvature, shoot: mainstem, default: -0.3, sets: "bend of the blade across its width", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6596"}
+  - {name: phytomer_parameters.internode.radius_initial, shoot: mainstem, default: 0.001, sets: "base radius of each internode tube (culm thickness)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6611"}
+  - {name: phytomer_parameters.internode.phyllotactic_angle, shoot: mainstem, default: "175 to 185", sets: "distichous arrangement of leaves and tillers on the culm", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6610"}
+  - {name: phytomer_parameters.internode.color, shoot: mainstem, default: "RGB 0.27, 0.31, 0.16", sets: "colour of the culm internodes and the peduncle", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6612"}
+  - {name: phytomer_parameters.petiole.length, shoot: mainstem, default: 0, sets: "no petiole: the blade sits on the culm at the node", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6621"}
+  - {name: phytomer_parameters.peduncle.length, shoot: mainstem, default: 0.32, sets: "whole length of the peduncle (the uppermost internode); the part drawn above the flag leaf ligule is max(0.01, this - sheath_length), Assets.cpp:4752-4753", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6634"}
+  - {name: phytomer_parameters.peduncle.radius, shoot: mainstem, default: 0.002, sets: "radius of the peduncle tube", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6635"}
+  - {name: phytomer_parameters.inflorescence.fruit_prototype_scale, shoot: mainstem, default: 0.1, sets: "uniform scale of the ear mesh (WheatSpike.obj is about 1.06 m long before scaling, so 0.1 gives a 10.6 cm ear)", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6643"}
+  - {name: phytomer_parameters.inflorescence.inflorescence_maturity_period, shoot: mainstem, default: 12, sets: "days for the ear to grow from 25% to full size after the fruit sets", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6647"}
+  - {name: time_to_fruit_set, shoot: mainstem, default: 4, sets: "days after the floral bud activates that the ear sets; the wheat builder passes 4 as the 4th argument of setPlantPhenologicalThresholds", source: "helios-core/plugins/plantarchitecture/src/PlantArchitecture.cpp:12298"}
+  - {name: time_to_fruit_maturity, shoot: mainstem, default: 39, sets: "days of grain fill from fruit set to maturity; the wheat builder passes 39 (PlantLibrary.cpp:6720)", source: "helios-core/plugins/plantarchitecture/src/PlantArchitecture.cpp:12298"}
+  - {name: time_to_dormancy, shoot: mainstem, default: 1000, sets: "no senescence or dormancy inside the model's year; leaves stay attached and green (PlantLibrary.cpp:6720)", source: "helios-core/plugins/plantarchitecture/src/PlantArchitecture.cpp:12298"}
+  - {name: setLeafNormal, shoot: mainstem, default: "33 deg off the culm (the species' own flag leaf pose)", sets: "re-aims one leaf blade's normal after growth (PlantArchitecture.setLeafNormal, docs/plugin_plantarchitecture.md:1914), which is how the flag leaf angle is varied: WheatPhytomerCreationFunction turns the flag blade to 33 deg at creation (Assets.cpp:4748) and no shoot parameter changes it", source: "docs/plugin_plantarchitecture.md:1914"}
+  - {name: insertion_angle_tip, shoot: tiller, default: "15 to 30", sets: "angle at which a tiller leaves its leaf axil", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6688"}
+  - {name: base_yaw, shoot: tiller, default: "-20 to 20", sets: "azimuth spread of a tiller around its subtending leaf", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6689"}
+  - {name: base_roll, shoot: tiller, default: "-20 to 20", sets: "roll of a tiller as it leaves its axil", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6690"}
+  - {name: gravitropic_curvature, shoot: tiller, default: "200 to 400", sets: "upward curvature that brings a tiller back toward vertical as it grows", source: "helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6691"}
+
+build_parameters:
+  tiller_count:
+    sets: >-
+      number of tillers of a wheat plant: T1..Tn from the axils of the lowest main-stem leaves (the vegetative bud
+      at node index >= tiller_count is killed, Assets.cpp:4707-4714). Whole number 0-4, default 0; the model's
+      own builder reads it through wheatTillerCount (Assets.cpp:4699-4701). The card's 3.55-13 tillers need more
+      than 4 on most plants, which the build adds with helios_shoots.add_side_shoots (structure, not this
+      parameter).
+    default: 0
+    range: "0-4"
+    source: "helios-core/plugins/plantarchitecture/src/PlantArchitectureInternal.h:769"
+
+organ_forms:
+  spike_inflorescence.awns.awnless:
+    by: own_organ
+    how: >-
+      Helios's ear is one fixed mesh carrying awn-like tips (WheatSpike.obj, Assets.cpp:4661-4665) with no awn
+      parameter, so it cannot be made awnless. The build replaces the ear mesh (the Helios ear sits at the tip of
+      the terminal phytomer's peduncle, scaled by fruit_prototype_scale 0.1, PlantLibrary.cpp:6643) with its own
+      ear geometry at the same place, size and colour: a rachis with two alternating rows of spikelets and their
+      glumes, ending in the glume shoulders with no awn rising above the ear. Tagged part = spike_inflorescence,
+      spikelet, glume.
+  spike_inflorescence.awns.scurred:
+    by: own_organ
+    how: >-
+      Own ear geometry in place of the Helios ear mesh (as for the awnless form): the glumes/lemmas of the
+      terminal spikelets are drawn out into short stiff points at the tip of the ear, much shorter than awns
+      (the card's form_sizes says no source gives their length, so the build uses a short named-constant length
+      and asks the reviewer).
+  spike_inflorescence.awns.awned:
+    by: own_organ
+    how: >-
+      Own ear geometry in place of the Helios ear mesh: thin bristle-like awn tubes run from the lemma tips
+      beyond the tip of the ear, ascending (about 19 deg off the ear axis), of the plant's awn_length
+      target (card row 0.0283-0.083 m). Tagged part = awn.
+  spike_inflorescence.shape.tapering:
+    by: own_organ
+    how: >-
+      Own ear geometry in place of the Helios ear mesh: the ear is widest at the base and narrows steadily to
+      the tip, the spikelets (and their glumes) scaled down along the rachis towards the top.
+  spike_inflorescence.shape.parallel_sided:
+    by: own_organ
+    how: >-
+      Own ear geometry: the spikelets keep the same width from near the base to near the tip, the two sides of
+      the ear running straight and parallel.
+  spike_inflorescence.shape.slightly_clavate:
+    by: own_organ
+    how: >-
+      Own ear geometry: the spikelet/glume width increases a little towards the tip, so the upper third of the
+      ear is a little broader than the base.
+  spike_inflorescence.shape.strongly_clavate:
+    by: own_organ
+    how: >-
+      Own ear geometry: the ear widens markedly towards its upper end, the top clearly broader than the base.
+  spike_inflorescence.shape.fusiform:
+    by: own_organ
+    how: >-
+      Own ear geometry: the ear is broadest in the middle and narrows again towards both base and tip.
+  spike_inflorescence.density.lax:
+    by: own_organ
+    how: >-
+      Own ear geometry: the spikelet spacing along the rachis is drawn long, so the spikelets sit far apart with
+      rachis visible between them; the spacing comes from the plant's spike_compactness target (spikelets per
+      metre), the lax class taking the lower part of the card's range (153-363 per m).
+  spike_inflorescence.density.medium:
+    by: own_organ
+    how: >-
+      Own ear geometry: the spikelets touch one another along the rachis without overlapping; spacing from the
+      spike_compactness target, the middle of the card's range.
+  spike_inflorescence.density.dense:
+    by: own_organ
+    how: >-
+      Own ear geometry: the spikelets are closely set and press against each other along the rachis; spacing
+      from the spike_compactness target, the upper part of the card's range.
+  spike_inflorescence.wax.glaucous:
+    by: colour
+    how: >-
+      The ear's glume and spikelet surfaces are coloured bluish-white to show the glaucous wax bloom (the card's
+      form_sizes: the form is a colour, not a dimension). Applied to the own ear geometry's primitives; the
+      Helios ear mesh itself can only be tinted as a whole (Context.setPrimitiveColor on its primitives).
+  spike_inflorescence.wax.non_glaucous:
+    by: colour
+    how: >-
+      The ear's glume and spikelet surfaces are left plain green, with no white wax bloom, on the own ear
+      geometry (a colour; no size).
+  spike_inflorescence.colour.white:
+    by: colour
+    how: >-
+      The glumes are coloured pale straw to white (the ear colour form, not a stage): colour of the own ear
+      geometry's glume primitives.
+  spike_inflorescence.colour.coloured:
+    by: colour
+    how: >-
+      The glumes are coloured pigmented (red-brown/dark): colour of the own ear geometry's glume primitives.
+  flag_leaf.angle.erect:
+    by: helios_parameter
+    parameter: setLeafNormal
+    how: >-
+      The species fixes the flag blade 33 deg off the culm in WheatPhytomerCreationFunction (setGrassFlagLeafAngle,
+      Assets.cpp:4748), so the angle is not a shoot parameter. After the plant has grown to its age, the build
+      re-aims the flag leaf blade with PlantArchitecture.setLeafNormal() (docs/plugin_plantarchitecture.md:1914)
+      so the angle between culm and midrib is the plant's flag_leaf_angle target at the erect end of the card's
+      range (about 20-30 deg).
+  flag_leaf.angle.semi_erect:
+    by: helios_parameter
+    parameter: setLeafNormal
+    how: >-
+      As for the erect form: re-aim the flag leaf blade after growth with setLeafNormal to the target angle in
+      the middle of the card's 19.8-107.7 deg range (about 50-70 deg off the culm).
+  flag_leaf.angle.droopy:
+    by: helios_parameter
+    parameter: setLeafNormal
+    how: >-
+      As for the erect form: re-aim the flag leaf blade after growth with setLeafNormal to the drooping end of
+      the card's range (about 90-108 deg, blade bending over past horizontal).
+  flag_leaf.wax.glaucous_blade:
+    by: colour
+    how: >-
+      The flag leaf is a Helios leaf object with a texture and class map (PlantLibrary.cpp:6585-6586). Override
+      the texture colour of the flag leaf's primitives (Context.overridePrimitiveTextureColor then setPrimitiveColor)
+      to a bluish-white bloom; the other blades are left alone. A colour, no size (card form_sizes).
+  flag_leaf.wax.non_glaucous_blade:
+    by: colour
+    how: >-
+      As for the glaucous blade: leave the flag leaf's primitives the plain green of the model (no white bloom).
+
+traits:
+  plant_height:
+    status: parameter
+    parameter: internode_length_max
+    how: >-
+      Stature is the sum of the elongated culm internodes (internode_length_max x 1.0, 0.75, 0.5, 0.25 counted
+      from the top, Assets.cpp:4737-4743) plus the peduncle above the flag ligule (peduncle.length - flag sheath,
+      Assets.cpp:4752-4753) plus the ear; the unchanged model stands about 0.83 m (CHANGELOG.md:507). The height
+      knob scales internode_length_max and peduncle.length together until the top of the ear reaches the card's
+      target (tall 1.09-1.50 m, semi_dwarf 0.57-1.18 m; both types share this model and differ in the knob).
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6671
+  tillers_per_plant:
+    status: parameter
+    parameter: tiller_count
+    how: >-
+      build parameter tiller_count gives the model's own tillers (0-4, default 0, one per low main-stem leaf
+      axil, each a child shoot of the "tiller" type ending in its own ear, Assets.cpp:4707-4723). The card's
+      3.55-13 tillers need more than 4 on some plants: those are added as child shoots of the same tiller shoot
+      type with helios_shoots.add_side_shoots (buds quieted). Counted on the built plant as the number of child
+      shoots.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4700
+  flag_leaf_length:
+    status: parameter
+    parameter: phytomer_parameters.leaf.prototype_scale
+    how: >-
+      Blade length is prototype_scale x wheatBladeLengthFraction; the flag leaf is 0.88 of the longest blade
+      (Assets.cpp:4674-4681), 21 cm on the default 0.24 m model. Set prototype_scale from the target flag leaf
+      length, or rescale the flag phytomer after growth with scaleLeafPrototypeScale
+      (docs/plugin_plantarchitecture.md:2282). Measured as the length of the flag blade from ligule to tip.
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6629
+  flag_leaf_width:
+    status: parameter
+    parameter: phytomer_parameters.leaf.prototype.leaf_aspect_ratio
+    how: >-
+      Width is leaf_aspect_ratio x blade length (0.065 gives 1.4 cm on a 21 cm blade); set leaf_aspect_ratio
+      from the target width and the blade length. Measured as the greatest width of the flag blade.
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6589
+  flag_leaf_area:
+    status: parameter
+    parameter: phytomer_parameters.leaf.prototype_scale
+    how: >-
+      Follows from blade length and aspect ratio (midrib_fold_fraction 0.3 narrows the projected blade).
+      Measured with PlantArchitecture.getLeafBladeArea() (docs/plugin_plantarchitecture.md:2338) as the one-sided
+      area of the flag leaf object and compared with the card's 0.75-0.77 x length x width convention.
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6629
+  flag_leaf_angle:
+    status: parameter
+    parameter: setLeafNormal
+    how: >-
+      The species turns the flag blade to 33 deg off the culm at creation (setGrassFlagLeafAngle, Assets.cpp:4748)
+      and the rotation is relative to the drawn pitch (Assets.cpp:2513-2519), so phytomer_parameters.leaf.pitch
+      does not set the flag leaf's angle. The build re-aims the flag blade after growth with
+      PlantArchitecture.setLeafNormal() (docs/plugin_plantarchitecture.md:1914) to the target angle between the
+      culm and the blade midrib; measured from the built blade axis.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4748
+  inflorescence_length:
+    status: parameter
+    parameter: phytomer_parameters.inflorescence.fruit_prototype_scale
+    how: >-
+      Helios's ear is one OBJ mesh (WheatSpike.obj, about 1.06 m long along its axis before scaling, including
+      thin awn-like tips) scaled by fruit_prototype_scale 0.1, about 10.6 cm. Since the mesh cannot change its
+      spikelet number, outline, density or awns, the build draws its own ear (own ear geometry at the peduncle
+      tip of the terminal phytomer, the Helios ear's place and colour) from this target length, awns excluded:
+      the rachis from the first spikelet to the terminal one.
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6643
+  spikelets_per_inflorescence:
+    status: not_in_helios
+    how: >-
+      The ear mesh has no spikelets to count. The build's own ear geometry places the target number of sessile
+      spikelets in two alternating rows along the rachis (distichous, as the card's spikelet row says) and counts
+      them back from the built spikelet parts (tagged part = spikelet).
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4661
+  spike_compactness:
+    status: not_in_helios
+    how: >-
+      Computed by the build from the own ear geometry: spikelets per spike / spike length (x 100 for per metre);
+      it sets the spacing of the spikelets along the rachis.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4661
+  grain_number:
+    status: not_in_helios
+    how: >-
+      The ear mesh has no grains. The build's own ear geometry places the target number of caryopsis grains
+      (2-4 per spikelet) inside the lemmas of the spikelets (tagged part = caryopsis_fruit) and counts them.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4661
+  awn_length:
+    status: not_in_helios
+    how: >-
+      The ear mesh's awn-like tips are fixed and have no length parameter. The build draws the awns on its own
+      ear geometry: thin tubes from the lemma tips, ascending, at the target length for the awned form (the card's
+      row is organ_form awned, 0.010-0.083 m), short stiff scurs for the scurred form, none for the awnless form.
+    source: helios-core/plugins/plantarchitecture/src/Assets.cpp:4661
+  peduncle_length:
+    status: parameter
+    parameter: phytomer_parameters.peduncle.length
+    how: >-
+      The peduncle is the terminal phytomer's tube: peduncle.length (0.32 m) is its whole length and only
+      max(0.01, peduncle.length - sheath_length) is drawn above the flag leaf ligule (Assets.cpp:4750-4753).
+      Set peduncle.length from the target (the exposed part is that less the 0.78-ratio flag sheath); measure the
+      exposed peduncle from the flag leaf ligule to the base of the ear.
+    source: helios-core/plugins/plantarchitecture/src/PlantLibrary.cpp:6634

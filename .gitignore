@@ -15,3 +15,7 @@ farm_outputs/
 sim/out/
 sim/.venv-helios/
 sim/helios-src/
+
+# leaf textures a build file makes on first use (regenerated)
+cards/sim/*/_leaftex*/
+cards/sim/*/_diag.txt

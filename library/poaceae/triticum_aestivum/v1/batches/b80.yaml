@@ -1,0 +1,116 @@
+id: b80
+plant_type: semi_dwarf
+n: 150
+seed: 80
+built_by: builder agent
+design:
+  targets: 'Latin hypercube, uniform; wide: each card row widened by margin on each side; aimed: plant j aims trait j (in
+    turn) at one of its gaps, the others inside their rows'
+  margin: 0.15
+  aim: {}
+  sampled:
+    plant_height: null
+    tillers_per_plant: null
+    flag_leaf_length: null
+    flag_leaf_width: null
+    flag_leaf_area: null
+    flag_leaf_angle: null
+    inflorescence_length: null
+    spikelets_per_inflorescence: null
+    spike_compactness: null
+    grain_number: null
+    peduncle_length: null
+    upper_internode_diameter: null
+  age_days: 148.4
+  plant_seed: seed * 1000 + j
+  height_knob:
+    parameter: internode_length_max
+    trials:
+    - 0.1
+    - 0.3
+    range:
+    - 0.03
+    - 0.75
+  correlated: true
+  forms_shuffled: true
+  stages:
+    1: 13.8
+    2: 32.5
+    3: 52.5
+    4: 67.5
+    5: 82.5
+    6: 90.0
+    7: 105.0
+    8: 127.5
+    9: 148.4
+inputs:
+  card:
+    path: runs/open-deepseek-flash-2026-12-28-wheat-stages13/cards/crops/poaceae/triticum_aestivum.yaml
+    sha256: f97bb84eb4bc67aa98bf9e0dd315eb0628c177a2582ecc5324a1b07d936112e4
+  foundation:
+    path: runs/open-deepseek-flash-2026-12-28-wheat-stages13/memory/sim/triticum_aestivum/foundation.py
+    sha256: d389616a7082537c4e628f47ccad183cfe4edfc67c35dd22af592053620888ea
+  library_core:
+    path: sim/library/library_core.py
+    sha256: 506239eae68e09ed6992fbc7b05dd0faba7808a35f0c72179ba121f533db604a
+  builder:
+    path: sim/library/batch.py
+    sha256: 8a3bd2e595688e096080b50112cc2e3759c59685682ef167c7bbaa472de53d0f
+  plant_builder:
+    path: sim/library/build.py
+    sha256: 6f091cf25d8219dd30264c6843c22283fc23689043e4bfa3772af9348e0d1d27
+software:
+  pyhelios: 0.1.44
+  python: 3.12.3
+  numpy: 2.5.5
+  platform: Linux-7.0.0-44-generic-x86_64-with-glibc2.39
+git:
+  commit: 72e1d997ebac70036af7dd1802671fb9ca723b95
+  dirty: true
+started: '2026-12-29 13:41:44'
+finished: '2026-12-29 14:02:49'
+seconds: 1265.3
+kept: 35
+plants_sha256: 333c2d001e15e59ce268298fa53141586a020a72000cad33bc55a91abef06968
+form_test:
+  spike_inflorescence.awns:
+    forms:
+      awnless: 6a4c06b425789c5b
+      scurred: ceb4df88eed4c0e4
+      awned: b99e4fddbb860563
+    same: []
+  spike_inflorescence.shape:
+    forms:
+      tapering: 6a4c06b425789c5b
+      parallel_sided: 2d0e8fc05bdb66c8
+      slightly_clavate: 1957d3bbc7f9f133
+      strongly_clavate: 4ba7e77cdac8765d
+      fusiform: f07cdf6084f6357e
+    same: []
+  spike_inflorescence.density:
+    forms:
+      lax: 6a4c06b425789c5b
+      medium: 7ab0f9554a64abf8
+      dense: f6d1cb44c3f0741b
+    same: []
+  spike_inflorescence.wax:
+    forms:
+      glaucous: 1de3a166f2871334
+      non_glaucous: 6a4c06b425789c5b
+    same: []
+  spike_inflorescence.colour:
+    forms:
+      white: cb0f81b9cc0cef0b
+      coloured: 6a4c06b425789c5b
+    same: []
+  flag_leaf.angle:
+    forms:
+      erect: 18fc3f42dbfa1117
+      semi_erect: 236631fa703dd2bf
+      droopy: 6a4c06b425789c5b
+    same: []
+  flag_leaf.wax:
+    forms:
+      glaucous_blade: 5be6d4706b3caa1a
+      non_glaucous_blade: 6a4c06b425789c5b
+    same: []

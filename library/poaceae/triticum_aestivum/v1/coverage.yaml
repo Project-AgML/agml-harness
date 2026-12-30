@@ -1,0 +1,1515 @@
+# real range of each measured trait, and the part the kept plants reach (at the last stage; stages: at each stage)
+semi_dwarf:
+  kept: 68
+  traits:
+    awn_length:
+      range:
+      - 0.0283
+      - 0.083
+      unit: m
+      spanned: 0.913
+      parts: 10 of 10
+      kept_min: 0.030378324559395743
+      kept_max: 0.08031069810025177
+      gaps: []
+    flag_leaf_angle:
+      range:
+      - 19.8
+      - 107.7
+      unit: deg
+      spanned: 0.942
+      parts: 10 of 10
+      kept_min: 22.24045557974808
+      kept_max: 105.00405649108741
+      gaps: []
+    flag_leaf_area:
+      range:
+      - 0.00101
+      - 0.00524
+      unit: m2
+      spanned: 0.975
+      parts: 10 of 10
+      kept_min: 0.001106832642108202
+      kept_max: 0.005230821203440428
+      gaps: []
+    flag_leaf_length:
+      range:
+      - 0.135
+      - 0.312
+      unit: m
+      spanned: 0.976
+      parts: 10 of 10
+      kept_min: 0.13752227355481444
+      kept_max: 0.3102097323039105
+      gaps: []
+    flag_leaf_width:
+      range:
+      - 0.01
+      - 0.0218
+      unit: m
+      spanned: 0.962
+      parts: 10 of 10
+      kept_min: 0.010264043750988163
+      kept_max: 0.021615919134491138
+      gaps: []
+    grain_number:
+      range:
+      - 28.0
+      - 49.0
+      unit: count
+      spanned: 1.0
+      parts: 10 of 10
+      kept_min: 28.0
+      kept_max: 49.0
+      gaps: []
+    inflorescence_length:
+      range:
+      - 0.0606
+      - 0.1423
+      unit: m
+      spanned: 1.0
+      parts: 10 of 10
+      kept_min: 0.0606
+      kept_max: 0.1423
+      gaps: []
+    peduncle_length:
+      range:
+      - 0.1318
+      - 0.2436
+      unit: m
+      spanned: 0.941
+      parts: 10 of 10
+      kept_min: 0.13531190790176392
+      kept_max: 0.2404741112136841
+      gaps: []
+    plant_height:
+      range:
+      - 0.57
+      - 1.18
+      unit: m
+      spanned: 0.948
+      parts: 10 of 10
+      kept_min: 0.5764983150533496
+      kept_max: 1.1545467085070975
+      gaps: []
+    spike_compactness:
+      range:
+      - 153.0
+      - 363.0
+      unit: count_per_m
+      spanned: 0.761
+      parts: 8 of 10
+      kept_min: 153.7900079700758
+      kept_max: 313.5313531353135
+      gaps:
+      - - 321.0
+        - 363.0
+    spikelets_per_inflorescence:
+      range:
+      - 11.54
+      - 25.15
+      unit: count
+      spanned: 0.955
+      parts: 10 of 10
+      kept_min: 12.0
+      kept_max: 25.0
+      gaps: []
+    tillers_per_plant:
+      range:
+      - 3.55
+      - 8.55
+      unit: count
+      spanned: 0.8
+      parts: 5 of 10
+      kept_min: 4.0
+      kept_max: 8.0
+      gaps:
+      - - 4.05
+        - 4.55
+      - - 5.05
+        - 5.55
+      - - 6.05
+        - 6.55
+      - - 7.05
+        - 7.55
+      - - 8.05
+        - 8.55
+    upper_internode_diameter:
+      range:
+      - 0.00126
+      - 0.00246
+      unit: m
+      spanned: 0.982
+      parts: 10 of 10
+      kept_min: 0.0012737744636374497
+      kept_max: 0.0024520637265282442
+      gaps: []
+  mean_spanned: 0.935
+  forms:
+    spike_inflorescence.awns:
+      awnless: 24
+      scurred: 15
+      awned: 29
+    spike_inflorescence.shape:
+      tapering: 17
+      parallel_sided: 16
+      slightly_clavate: 18
+      strongly_clavate: 10
+      fusiform: 7
+    spike_inflorescence.density:
+      lax: 27
+      medium: 24
+      dense: 17
+    spike_inflorescence.wax:
+      glaucous: 37
+      non_glaucous: 31
+    spike_inflorescence.colour:
+      white: 30
+      coloured: 38
+    flag_leaf.angle:
+      erect: 27
+      semi_erect: 17
+      droopy: 24
+    flag_leaf.wax:
+      glaucous_blade: 33
+      non_glaucous_blade: 35
+tall:
+  kept: 60
+  traits:
+    awn_length:
+      range:
+      - 0.0283
+      - 0.083
+      unit: m
+      spanned: 0.735
+      parts: 7 of 10
+      kept_min: 0.041964357976653696
+      kept_max: 0.08218285954070345
+      gaps:
+      - - 0.0283
+        - 0.03924
+      - - 0.05018
+        - 0.05565
+    flag_leaf_angle:
+      range:
+      - 19.8
+      - 107.7
+      unit: deg
+      spanned: 0.962
+      parts: 10 of 10
+      kept_min: 20.48392283149824
+      kept_max: 105.00895677138018
+      gaps: []
+    flag_leaf_area:
+      range:
+      - 0.00101
+      - 0.00524
+      unit: m2
+      spanned: 0.939
+      parts: 9 of 10
+      kept_min: 0.0010785481426864862
+      kept_max: 0.005048530176281929
+      gaps:
+      - - 0.004394
+        - 0.004817
+    flag_leaf_length:
+      range:
+      - 0.135
+      - 0.312
+      unit: m
+      spanned: 0.963
+      parts: 10 of 10
+      kept_min: 0.13602011415602416
+      kept_max: 0.30653014679670726
+      gaps: []
+    flag_leaf_width:
+      range:
+      - 0.01
+      - 0.0218
+      unit: m
+      spanned: 0.97
+      parts: 10 of 10
+      kept_min: 0.010243031053627977
+      kept_max: 0.021686425690179877
+      gaps: []
+    grain_number:
+      range:
+      - 28.0
+      - 49.0
+      unit: count
+      spanned: 1.0
+      parts: 10 of 10
+      kept_min: 28.0
+      kept_max: 49.0
+      gaps: []
+    inflorescence_length:
+      range:
+      - 0.0606
+      - 0.1423
+      unit: m
+      spanned: 1.0
+      parts: 10 of 10
+      kept_min: 0.0606
+      kept_max: 0.1423
+      gaps: []
+    peduncle_length:
+      range:
+      - 0.1318
+      - 0.2436
+      unit: m
+      spanned: 0.946
+      parts: 10 of 10
+      kept_min: 0.13750744499206544
+      kept_max: 0.24332130588531495
+      gaps: []
+    plant_height:
+      range:
+      - 1.09
+      - 1.5
+      unit: m
+      spanned: 0.915
+      parts: 10 of 10
+      kept_min: 1.1158370730866356
+      kept_max: 1.490810999460552
+      gaps: []
+    spike_compactness:
+      range:
+      - 153.0
+      - 363.0
+      unit: count_per_m
+      spanned: 0.92
+      parts: 10 of 10
+      kept_min: 153.3979783215425
+      kept_max: 346.53465346534654
+      gaps: []
+    spikelets_per_inflorescence:
+      range:
+      - 11.54
+      - 25.15
+      unit: count
+      spanned: 0.955
+      parts: 10 of 10
+      kept_min: 12.0
+      kept_max: 25.0
+      gaps: []
+    tillers_per_plant:
+      range:
+      - 3.55
+      - 8.55
+      unit: count
+      spanned: 0.8
+      parts: 5 of 10
+      kept_min: 4.0
+      kept_max: 8.0
+      gaps:
+      - - 4.05
+        - 4.55
+      - - 5.05
+        - 5.55
+      - - 6.05
+        - 6.55
+      - - 7.05
+        - 7.55
+      - - 8.05
+        - 8.55
+    upper_internode_diameter:
+      range:
+      - 0.00126
+      - 0.00246
+      unit: m
+      spanned: 0.985
+      parts: 10 of 10
+      kept_min: 0.001275084157604102
+      kept_max: 0.0024567489716826115
+      gaps: []
+  mean_spanned: 0.93
+  forms:
+    spike_inflorescence.awns:
+      awnless: 27
+      scurred: 23
+      awned: 10
+    spike_inflorescence.shape:
+      tapering: 9
+      parallel_sided: 10
+      slightly_clavate: 19
+      strongly_clavate: 10
+      fusiform: 12
+    spike_inflorescence.density:
+      lax: 22
+      medium: 23
+      dense: 15
+    spike_inflorescence.wax:
+      glaucous: 36
+      non_glaucous: 24
+    spike_inflorescence.colour:
+      white: 35
+      coloured: 25
+    flag_leaf.angle:
+      erect: 17
+      semi_erect: 18
+      droopy: 25
+    flag_leaf.wax:
+      glaucous_blade: 32
+      non_glaucous_blade: 28
+stages:
+  1:
+    semi_dwarf:
+      kept: 68
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28
+  2:
+    semi_dwarf:
+      kept: 68
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28
+  3:
+    semi_dwarf:
+      kept: 68
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28
+  4:
+    semi_dwarf:
+      kept: 68
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28
+  5:
+    semi_dwarf:
+      kept: 68
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28
+  6:
+    semi_dwarf:
+      kept: 68
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28
+  7:
+    semi_dwarf:
+      kept: 68
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits: {}
+      mean_spanned: 0.0
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28
+  8:
+    semi_dwarf:
+      kept: 68
+      traits:
+        awn_length:
+          range:
+          - 0.0283
+          - 0.083
+          unit: m
+          spanned: 0.913
+          parts: 10 of 10
+          kept_min: 0.030378324559395743
+          kept_max: 0.08031069810025177
+          gaps: []
+        flag_leaf_angle:
+          range:
+          - 19.8
+          - 107.7
+          unit: deg
+          spanned: 0.942
+          parts: 10 of 10
+          kept_min: 22.24045557974808
+          kept_max: 105.00405649108741
+          gaps: []
+        flag_leaf_area:
+          range:
+          - 0.00101
+          - 0.00524
+          unit: m2
+          spanned: 0.975
+          parts: 10 of 10
+          kept_min: 0.001106832642108202
+          kept_max: 0.005230821203440428
+          gaps: []
+        flag_leaf_length:
+          range:
+          - 0.135
+          - 0.312
+          unit: m
+          spanned: 0.976
+          parts: 10 of 10
+          kept_min: 0.13752227355481444
+          kept_max: 0.3102097323039105
+          gaps: []
+        flag_leaf_width:
+          range:
+          - 0.01
+          - 0.0218
+          unit: m
+          spanned: 0.962
+          parts: 10 of 10
+          kept_min: 0.010264043750988163
+          kept_max: 0.021615919134491138
+          gaps: []
+        grain_number:
+          range:
+          - 28.0
+          - 49.0
+          unit: count
+          spanned: 1.0
+          parts: 10 of 10
+          kept_min: 28.0
+          kept_max: 49.0
+          gaps: []
+        inflorescence_length:
+          range:
+          - 0.0606
+          - 0.1423
+          unit: m
+          spanned: 1.0
+          parts: 10 of 10
+          kept_min: 0.0606
+          kept_max: 0.1423
+          gaps: []
+        peduncle_length:
+          range:
+          - 0.1318
+          - 0.2436
+          unit: m
+          spanned: 0.941
+          parts: 10 of 10
+          kept_min: 0.13531190790176392
+          kept_max: 0.2404741112136841
+          gaps: []
+        plant_height:
+          range:
+          - 0.57
+          - 1.18
+          unit: m
+          spanned: 0.948
+          parts: 10 of 10
+          kept_min: 0.5764983150533496
+          kept_max: 1.1545467085070975
+          gaps: []
+        spike_compactness:
+          range:
+          - 153.0
+          - 363.0
+          unit: count_per_m
+          spanned: 0.761
+          parts: 8 of 10
+          kept_min: 153.7900079700758
+          kept_max: 313.5313531353135
+          gaps:
+          - - 321.0
+            - 363.0
+        spikelets_per_inflorescence:
+          range:
+          - 11.54
+          - 25.15
+          unit: count
+          spanned: 0.955
+          parts: 10 of 10
+          kept_min: 12.0
+          kept_max: 25.0
+          gaps: []
+        tillers_per_plant:
+          range:
+          - 3.55
+          - 8.55
+          unit: count
+          spanned: 0.8
+          parts: 5 of 10
+          kept_min: 4.0
+          kept_max: 8.0
+          gaps:
+          - - 4.05
+            - 4.55
+          - - 5.05
+            - 5.55
+          - - 6.05
+            - 6.55
+          - - 7.05
+            - 7.55
+          - - 8.05
+            - 8.55
+        upper_internode_diameter:
+          range:
+          - 0.00126
+          - 0.00246
+          unit: m
+          spanned: 0.982
+          parts: 10 of 10
+          kept_min: 0.0012737744636374497
+          kept_max: 0.0024520637265282442
+          gaps: []
+      mean_spanned: 0.935
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits:
+        awn_length:
+          range:
+          - 0.0283
+          - 0.083
+          unit: m
+          spanned: 0.735
+          parts: 7 of 10
+          kept_min: 0.041964357976653696
+          kept_max: 0.08218285954070345
+          gaps:
+          - - 0.0283
+            - 0.03924
+          - - 0.05018
+            - 0.05565
+        flag_leaf_angle:
+          range:
+          - 19.8
+          - 107.7
+          unit: deg
+          spanned: 0.962
+          parts: 10 of 10
+          kept_min: 20.48392283149824
+          kept_max: 105.00895677138018
+          gaps: []
+        flag_leaf_area:
+          range:
+          - 0.00101
+          - 0.00524
+          unit: m2
+          spanned: 0.939
+          parts: 9 of 10
+          kept_min: 0.0010785481426864862
+          kept_max: 0.005048530176281929
+          gaps:
+          - - 0.004394
+            - 0.004817
+        flag_leaf_length:
+          range:
+          - 0.135
+          - 0.312
+          unit: m
+          spanned: 0.963
+          parts: 10 of 10
+          kept_min: 0.13602011415602416
+          kept_max: 0.30653014679670726
+          gaps: []
+        flag_leaf_width:
+          range:
+          - 0.01
+          - 0.0218
+          unit: m
+          spanned: 0.97
+          parts: 10 of 10
+          kept_min: 0.010243031053627977
+          kept_max: 0.021686425690179877
+          gaps: []
+        grain_number:
+          range:
+          - 28.0
+          - 49.0
+          unit: count
+          spanned: 1.0
+          parts: 10 of 10
+          kept_min: 28.0
+          kept_max: 49.0
+          gaps: []
+        inflorescence_length:
+          range:
+          - 0.0606
+          - 0.1423
+          unit: m
+          spanned: 1.0
+          parts: 10 of 10
+          kept_min: 0.0606
+          kept_max: 0.1423
+          gaps: []
+        peduncle_length:
+          range:
+          - 0.1318
+          - 0.2436
+          unit: m
+          spanned: 0.946
+          parts: 10 of 10
+          kept_min: 0.13750744499206544
+          kept_max: 0.24332130588531495
+          gaps: []
+        plant_height:
+          range:
+          - 1.09
+          - 1.5
+          unit: m
+          spanned: 0.915
+          parts: 10 of 10
+          kept_min: 1.1158370730866356
+          kept_max: 1.490810999460552
+          gaps: []
+        spike_compactness:
+          range:
+          - 153.0
+          - 363.0
+          unit: count_per_m
+          spanned: 0.92
+          parts: 10 of 10
+          kept_min: 153.3979783215425
+          kept_max: 346.53465346534654
+          gaps: []
+        spikelets_per_inflorescence:
+          range:
+          - 11.54
+          - 25.15
+          unit: count
+          spanned: 0.955
+          parts: 10 of 10
+          kept_min: 12.0
+          kept_max: 25.0
+          gaps: []
+        tillers_per_plant:
+          range:
+          - 3.55
+          - 8.55
+          unit: count
+          spanned: 0.8
+          parts: 5 of 10
+          kept_min: 4.0
+          kept_max: 8.0
+          gaps:
+          - - 4.05
+            - 4.55
+          - - 5.05
+            - 5.55
+          - - 6.05
+            - 6.55
+          - - 7.05
+            - 7.55
+          - - 8.05
+            - 8.55
+        upper_internode_diameter:
+          range:
+          - 0.00126
+          - 0.00246
+          unit: m
+          spanned: 0.985
+          parts: 10 of 10
+          kept_min: 0.001275084157604102
+          kept_max: 0.0024567489716826115
+          gaps: []
+      mean_spanned: 0.93
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28
+  9:
+    semi_dwarf:
+      kept: 68
+      traits:
+        awn_length:
+          range:
+          - 0.0283
+          - 0.083
+          unit: m
+          spanned: 0.913
+          parts: 10 of 10
+          kept_min: 0.030378324559395743
+          kept_max: 0.08031069810025177
+          gaps: []
+        flag_leaf_angle:
+          range:
+          - 19.8
+          - 107.7
+          unit: deg
+          spanned: 0.942
+          parts: 10 of 10
+          kept_min: 22.24045557974808
+          kept_max: 105.00405649108741
+          gaps: []
+        flag_leaf_area:
+          range:
+          - 0.00101
+          - 0.00524
+          unit: m2
+          spanned: 0.975
+          parts: 10 of 10
+          kept_min: 0.001106832642108202
+          kept_max: 0.005230821203440428
+          gaps: []
+        flag_leaf_length:
+          range:
+          - 0.135
+          - 0.312
+          unit: m
+          spanned: 0.976
+          parts: 10 of 10
+          kept_min: 0.13752227355481444
+          kept_max: 0.3102097323039105
+          gaps: []
+        flag_leaf_width:
+          range:
+          - 0.01
+          - 0.0218
+          unit: m
+          spanned: 0.962
+          parts: 10 of 10
+          kept_min: 0.010264043750988163
+          kept_max: 0.021615919134491138
+          gaps: []
+        grain_number:
+          range:
+          - 28.0
+          - 49.0
+          unit: count
+          spanned: 1.0
+          parts: 10 of 10
+          kept_min: 28.0
+          kept_max: 49.0
+          gaps: []
+        inflorescence_length:
+          range:
+          - 0.0606
+          - 0.1423
+          unit: m
+          spanned: 1.0
+          parts: 10 of 10
+          kept_min: 0.0606
+          kept_max: 0.1423
+          gaps: []
+        peduncle_length:
+          range:
+          - 0.1318
+          - 0.2436
+          unit: m
+          spanned: 0.941
+          parts: 10 of 10
+          kept_min: 0.13531190790176392
+          kept_max: 0.2404741112136841
+          gaps: []
+        plant_height:
+          range:
+          - 0.57
+          - 1.18
+          unit: m
+          spanned: 0.948
+          parts: 10 of 10
+          kept_min: 0.5764983150533496
+          kept_max: 1.1545467085070975
+          gaps: []
+        spike_compactness:
+          range:
+          - 153.0
+          - 363.0
+          unit: count_per_m
+          spanned: 0.761
+          parts: 8 of 10
+          kept_min: 153.7900079700758
+          kept_max: 313.5313531353135
+          gaps:
+          - - 321.0
+            - 363.0
+        spikelets_per_inflorescence:
+          range:
+          - 11.54
+          - 25.15
+          unit: count
+          spanned: 0.955
+          parts: 10 of 10
+          kept_min: 12.0
+          kept_max: 25.0
+          gaps: []
+        tillers_per_plant:
+          range:
+          - 3.55
+          - 8.55
+          unit: count
+          spanned: 0.8
+          parts: 5 of 10
+          kept_min: 4.0
+          kept_max: 8.0
+          gaps:
+          - - 4.05
+            - 4.55
+          - - 5.05
+            - 5.55
+          - - 6.05
+            - 6.55
+          - - 7.05
+            - 7.55
+          - - 8.05
+            - 8.55
+        upper_internode_diameter:
+          range:
+          - 0.00126
+          - 0.00246
+          unit: m
+          spanned: 0.982
+          parts: 10 of 10
+          kept_min: 0.0012737744636374497
+          kept_max: 0.0024520637265282442
+          gaps: []
+      mean_spanned: 0.935
+      forms:
+        spike_inflorescence.awns:
+          awnless: 24
+          scurred: 15
+          awned: 29
+        spike_inflorescence.shape:
+          tapering: 17
+          parallel_sided: 16
+          slightly_clavate: 18
+          strongly_clavate: 10
+          fusiform: 7
+        spike_inflorescence.density:
+          lax: 27
+          medium: 24
+          dense: 17
+        spike_inflorescence.wax:
+          glaucous: 37
+          non_glaucous: 31
+        spike_inflorescence.colour:
+          white: 30
+          coloured: 38
+        flag_leaf.angle:
+          erect: 27
+          semi_erect: 17
+          droopy: 24
+        flag_leaf.wax:
+          glaucous_blade: 33
+          non_glaucous_blade: 35
+    tall:
+      kept: 60
+      traits:
+        awn_length:
+          range:
+          - 0.0283
+          - 0.083
+          unit: m
+          spanned: 0.735
+          parts: 7 of 10
+          kept_min: 0.041964357976653696
+          kept_max: 0.08218285954070345
+          gaps:
+          - - 0.0283
+            - 0.03924
+          - - 0.05018
+            - 0.05565
+        flag_leaf_angle:
+          range:
+          - 19.8
+          - 107.7
+          unit: deg
+          spanned: 0.962
+          parts: 10 of 10
+          kept_min: 20.48392283149824
+          kept_max: 105.00895677138018
+          gaps: []
+        flag_leaf_area:
+          range:
+          - 0.00101
+          - 0.00524
+          unit: m2
+          spanned: 0.939
+          parts: 9 of 10
+          kept_min: 0.0010785481426864862
+          kept_max: 0.005048530176281929
+          gaps:
+          - - 0.004394
+            - 0.004817
+        flag_leaf_length:
+          range:
+          - 0.135
+          - 0.312
+          unit: m
+          spanned: 0.963
+          parts: 10 of 10
+          kept_min: 0.13602011415602416
+          kept_max: 0.30653014679670726
+          gaps: []
+        flag_leaf_width:
+          range:
+          - 0.01
+          - 0.0218
+          unit: m
+          spanned: 0.97
+          parts: 10 of 10
+          kept_min: 0.010243031053627977
+          kept_max: 0.021686425690179877
+          gaps: []
+        grain_number:
+          range:
+          - 28.0
+          - 49.0
+          unit: count
+          spanned: 1.0
+          parts: 10 of 10
+          kept_min: 28.0
+          kept_max: 49.0
+          gaps: []
+        inflorescence_length:
+          range:
+          - 0.0606
+          - 0.1423
+          unit: m
+          spanned: 1.0
+          parts: 10 of 10
+          kept_min: 0.0606
+          kept_max: 0.1423
+          gaps: []
+        peduncle_length:
+          range:
+          - 0.1318
+          - 0.2436
+          unit: m
+          spanned: 0.946
+          parts: 10 of 10
+          kept_min: 0.13750744499206544
+          kept_max: 0.24332130588531495
+          gaps: []
+        plant_height:
+          range:
+          - 1.09
+          - 1.5
+          unit: m
+          spanned: 0.915
+          parts: 10 of 10
+          kept_min: 1.1158370730866356
+          kept_max: 1.490810999460552
+          gaps: []
+        spike_compactness:
+          range:
+          - 153.0
+          - 363.0
+          unit: count_per_m
+          spanned: 0.92
+          parts: 10 of 10
+          kept_min: 153.3979783215425
+          kept_max: 346.53465346534654
+          gaps: []
+        spikelets_per_inflorescence:
+          range:
+          - 11.54
+          - 25.15
+          unit: count
+          spanned: 0.955
+          parts: 10 of 10
+          kept_min: 12.0
+          kept_max: 25.0
+          gaps: []
+        tillers_per_plant:
+          range:
+          - 3.55
+          - 8.55
+          unit: count
+          spanned: 0.8
+          parts: 5 of 10
+          kept_min: 4.0
+          kept_max: 8.0
+          gaps:
+          - - 4.05
+            - 4.55
+          - - 5.05
+            - 5.55
+          - - 6.05
+            - 6.55
+          - - 7.05
+            - 7.55
+          - - 8.05
+            - 8.55
+        upper_internode_diameter:
+          range:
+          - 0.00126
+          - 0.00246
+          unit: m
+          spanned: 0.985
+          parts: 10 of 10
+          kept_min: 0.001275084157604102
+          kept_max: 0.0024567489716826115
+          gaps: []
+      mean_spanned: 0.93
+      forms:
+        spike_inflorescence.awns:
+          awnless: 27
+          scurred: 23
+          awned: 10
+        spike_inflorescence.shape:
+          tapering: 9
+          parallel_sided: 10
+          slightly_clavate: 19
+          strongly_clavate: 10
+          fusiform: 12
+        spike_inflorescence.density:
+          lax: 22
+          medium: 23
+          dense: 15
+        spike_inflorescence.wax:
+          glaucous: 36
+          non_glaucous: 24
+        spike_inflorescence.colour:
+          white: 35
+          coloured: 25
+        flag_leaf.angle:
+          erect: 17
+          semi_erect: 18
+          droopy: 25
+        flag_leaf.wax:
+          glaucous_blade: 32
+          non_glaucous_blade: 28

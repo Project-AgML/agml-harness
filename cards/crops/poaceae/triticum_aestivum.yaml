@@ -1,358 +1,1048 @@
-# Reference card (Claude, by hand, 2026-12-08), used only to score the botanist agent. Every source is in the local
-# KB (kb/kb.sqlite, build 2026-12-08); `validate --kb` checks that each quote is found at its url. Values converted to
-# the trait's unit (cm -> m) where needed; the quote keeps the paper's unit.
+new_terms:
+  traits:
+    spike_compactness:
+      organ: spike_inflorescence
+      category: count
+      units: [count_per_m]
+      measure: number of spikelets per spike divided by the spike length (awns excluded), counted per metre of ear
+      definition: spikelet density of a spike inflorescence; the spikelet number of an inflorescence per unit length of its rachis
+      sources:
+        - {ref: "https://doi.org/10.1186/s12870-022-03968-0", quote: "SCN was calculated by dividing the number of spikelets per spike by the SL.", accessed: '2026-12-28'}
+      added_by: reader
+      added: '2026-12-28'
+    upper_internode_diameter:
+      organ: peduncle
+      category: size
+      units: [m]
+      measure: outer diameter of a stem cross-section of the upper (uppermost) internode of the culm, the peduncle
+      definition: diameter of the upper internode of the culm, the uppermost internode (peduncle) that carries the ear; measured on stem cross-sections
+      sources:
+        - {ref: "https://doi.org/10.18699/vjgb-22-82", quote: "The plants’ height and upper internode diameter varied from 54 to 105 cm and from 1.26 to 2.46 mm, respectively, and depended on a vegetation season", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.18699/vjgb-22-82", quote: "To measure the upper internode diameter, stem crosssections were fixed in ethanol (96 %) and dyed in 1 % safranin solution (Safranin O, LLC ‘Dia-M’) to be photographed using a stereoscopic microscope Altami СМ0655 (LLC ‘Altami’) equipped with a camera Altami UCOS5100KPA.", accessed: '2026-12-28'}
+      added_by: reader
+      added: '2026-12-28'
+
 identity:
   accepted_name: Triticum aestivum
-  common_names: [bread wheat, soft wheat, common wheat]
-  synonyms: [Triticum sativum, Triticum vulgare]
+  common_names: [bread wheat, soft wheat]
+  synonyms: [Triticum aestivum, Triticum sativum, Triticum vulgare]
   family: Poaceae
-  eppo_code: TRZAX        # names table: EPPO TRZAX, GBIF 7795888, USDA PLANTS TRAE
-  gbif_id: "7795888"
+  eppo_code: TRZAX
+  gbif_id: null
   form: tillering_grass
-  groups:
-    landrace: traditional cultivars (here Chinese landraces); taller
-    modern_cultivar: modern bred cultivars, mostly semi-dwarf
-    winter: autumn-sown, needs a cold period; heading about 170-220 days after sowing
-    spring: spring-sown, no cold requirement; heading about 85-130 days after sowing
+  plant_types:
+    tall:
+      description: >-
+        Culm of full length: cultivars and landraces with the wild-type height alleles (Rht-B1a, Rht-D1a),
+        whose culm and internodes elongate fully so the plant stands about 1.1-1.5 m and lodges under heavy
+        nitrogen; the pre-Green Revolution germplasm (old landraces and historical varieties) that is still grown.
+      sources:
+        - {ref: "https://doi.org/10.3390/ijms231911402", quote: "The average height of accessions without gibberellin-insensitive reduced-height alleles was 112 ± 3 cm", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.3390/plants13192775", quote: "exhibiting two distinct peaks in each environment, representing the primary groups of more recent semi-dwarf varieties and the old germplasm (tall landraces and historical accessions)", accessed: '2026-12-28'}
+        - {ref: "https://en.wikipedia.org/wiki/Norin_10_wheat", quote: "Norin 10 grew to just two feet (60 - 100 cm) tall, instead of the usual four (150 cm)", accessed: '2026-12-28'}
+    semi_dwarf:
+      description: >-
+        Short-stemmed culm: modern cultivars carrying a gibberellin-insensitive reduced-height allele
+        (Rht-B1b, Rht-D1b or Rht-B1e) that shortens stem elongation, so the culm is short (about 60-100 cm
+        instead of the usual 150 cm), the plant lodges less and its ears are large relative to the straw;
+        the form in which most of the crop has been grown since the 1960s.
+      sources:
+        - {ref: "https://en.wikipedia.org/wiki/Norin_10_wheat", quote: "is a semi-dwarf wheat cultivar with very large ears", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.3389/fpls.2016.01617", quote: "Rht-B1 and Rht-D1 are two gibberellins (GAs) insensitive dwarfing genes, and have a profound impact on stem elongation and vegetative dry-matter accumulation", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.3390/ijms231911402", quote: "The accessions carrying Rht-D1b or Rht-B1e had a lower average plant height (91 ± 3 and 90 ± 5 cm, respectively) than those carrying Rht-B1b (98 ± 1 cm; here and further the means of BLUEs with the 95% confidence intervals are given)", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.3390/plants13192775", quote: "includes 131 semi-dwarf varieties, mainly released after the 1960s", accessed: '2026-12-28'}
+  organ_forms:
+    spike_inflorescence:
+      awns:
+        awnless:
+          description: Ear without awns at its tip; the glumes and lemmas end in a shoulder and a short beak only.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "both absent\ntoutes les deux absentes\nbeide fehlend\nambas ausentes\n(s) Gorda", accessed: '2026-12-28'}
+        scurred:
+          description: >-
+            Ear with scurs: the tips of the glumes and lemmas are drawn out into short, stiff points at the tip of the ear.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "scurs present\narêtes présentes\nSpelzenspitzen vorhanden\npresencia de aristas\n(w) Apache, (s) Granary", accessed: '2026-12-28'}
+        awned:
+          description: >-
+            Awned (bearded) ear: long, bristle-like awns extend from the lemmas beyond the tip of the ear.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "awns present\nbarbes présentes\nGrannen vorhanden\npresencia de barbas\n(w) Solehio, (s) Sensas", accessed: '2026-12-28'}
+      shape:
+        tapering:
+          description: Ear tapering (pyramidal) in profile, widest at the base and narrowing to the tip.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "tapering\npyramidal\npyramidenförmig\npiramidal\n(w) Solveig, (s) Tybalt", accessed: '2026-12-28'}
+        parallel_sided:
+          description: Ear parallel sided in profile, the same width from near the base to near the tip.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "parallel sided\nà bords parallèles\nparallel\nbordes paralelos\n(w) Solehio, (s) Granary", accessed: '2026-12-28'}
+        slightly_clavate:
+          description: Ear slightly clavate in profile, the sides widening a little towards the tip.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "slightly clavate\nlégèrement en massue\nleicht keulenförmig\nligeramente claviforme\n(w) Homeros", accessed: '2026-12-28'}
+        strongly_clavate:
+          description: Ear strongly clavate in profile, widening markedly towards the upper end.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "strongly clavate\nfortement en massue\nstark keulenförmig\nmuy claviforme\n(w) Vulcanus", accessed: '2026-12-28'}
+        fusiform:
+          description: Ear fusiform in profile, broadest in the middle and narrowing to base and tip.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "fusiform\nfusiforme\nspindelförmig\nfusiforme\n(w) Apache, (s) FD 1 24", accessed: '2026-12-28'}
+      density:
+        lax:
+          description: Lax ear, the spikelets set far apart along the rachis with rachis visible between them.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "lax\nlâche\nlocker\nlaxa\n(w) Kranich, (s) Lennox", accessed: '2026-12-28'}
+        medium:
+          description: Ear of medium density, the spikelets touching one another along the rachis.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "medium\nmoyen\nmittel\nmedia\n(w) Solehio, (s) Granary", accessed: '2026-12-28'}
+        dense:
+          description: Dense ear, the spikelets closely set and pressing against each other along the rachis.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "dense\ncompact\ndicht\ndensa\n(w) Cellule, (s) Virgile", accessed: '2026-12-28'}
+      wax:
+        glaucous:
+          description: Ear coated in white glaucous epicuticular wax, densely covered so that it looks bluish-white.
+          sources:
+            - {ref: "https://doi.org/10.1002/tpg2.70080", quote: "parent AGS2000 had highly glaucous spikes (mean score = 4.0) and flag leaves (mean score = 4.0)", accessed: '2026-12-28'}
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "strong\nforte\nstark\nfuerte\n(w) Edgar, (s) Specifik", accessed: '2026-12-28'}
+        non_glaucous:
+          description: Ear without glaucous wax (glossy), showing the plain green colour of its surface.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "Ear: glaucosity\nÉpi : glaucescence\nÄhre: Bereifung\nabsent or very weak\nnulle ou très faible\nfehlend oder sehr gering nula o muy débil\n(w) Soissons", accessed: '2026-12-28'}
+            - {ref: "https://doi.org/10.1002/tpg2.70080", quote: "a small number of non‐glaucous genotypes were given a 0 score in the GWAS panel", accessed: '2026-12-28'}
+      colour:
+        white:
+          description: White ear, the glumes pale straw to white with no red or black pigmentation.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "white\nblanc\nweiß\nblanca\n(w) Solehio, (s) Granary", accessed: '2026-12-28'}
+        coloured:
+          description: Coloured ear, the glumes pigmented red, brown or dark.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "colored\ncoloré\ngefärbt\ncoloreada\n(w) Sertori, (s) Bastian", accessed: '2026-12-28'}
+    flag_leaf:
+      angle:
+        erect:
+          description: Erect flag leaf, the blade standing close to the vertical beside the stem.
+          sources:
+            - {ref: "https://doi.org/10.1371/journal.pone.0283347", quote: "the genotypes with small flag leaves had erect flag leaves under both well-watered and drought-stressed conditions", accessed: '2026-12-28'}
+        semi_erect:
+          description: Semi-erect flag leaf, the blade sloping upward and outward between the erect and drooping attitude.
+          sources:
+            - {ref: "https://doi.org/10.1371/journal.pone.0283347", quote: "Under drought-stressed condition, 51 (26.3%), 97 (49.2%), and 48 (24.5%) genotypes had droopy, semi-erect and erect flag leaf angles, respectively", accessed: '2026-12-28'}
+        droopy:
+          description: Droopy flag leaf, the blade bending over and hanging out horizontally or downwards.
+          sources:
+            - {ref: "https://doi.org/10.1371/journal.pone.0283347", quote: "bread wheat genotypes with large flag leaves had droopy and weakly-rolled to no-rolled leaves than narrow-leaved genotypes", accessed: '2026-12-28'}
+      wax:
+        glaucous_blade:
+          description: Flag leaf blade coated in white glaucous wax on its abaxial side, all the way to the tip.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "very strong\ntrès forte\nsehr stark\nmuy fuerte\n(w) Waximum", accessed: '2026-12-28'}
+            - {ref: "https://doi.org/10.1371/journal.pone.0283347", quote: "52 (26.5%) were classified to be strong waxy", accessed: '2026-12-28'}
+            - {ref: "https://doi.org/10.1002/tpg2.70080", quote: "GA06493‐13LE6 had glaucous spikes (mean score = 3.9) and flag leaves (mean score = 3.9)", accessed: '2026-12-28'}
+        non_glaucous_blade:
+          description: Flag leaf blade without glaucous wax (glossy), showing the plain green colour of its surface.
+          sources:
+            - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "absent or very weak\nnulle ou très faible\nfehlend oder sehr gering nula o muy débil\n(w) Courtot", accessed: '2026-12-28'}
+            - {ref: "https://doi.org/10.1371/journal.pone.0283347", quote: "Twenty seven genotypes representing 13.8% of germplasm were not waxy", accessed: '2026-12-28'}
 
-organs:            # organ: parent
+organs:
   stem: plant
+  stem_node: stem
   tiller: plant
-  internode: stem
-  leaf: stem
-  leaf_lamina: leaf
-  leaf_sheath: leaf
-  flag_leaf: stem
   peduncle: stem
-  inflorescence: stem      # the spike (PO: "Triticeae spike")
-  spikelet: inflorescence
-  floret: spikelet
-  awn: floret              # on the lemma; absent in awnless types
-  fruit: floret            # the grain (caryopsis)
+  leaf: stem
+  leaf_sheath: leaf
+  leaf_lamina: leaf
+  flag_leaf: stem
+  inflorescence: stem
+  spike_inflorescence: stem
+  first_order_inflorescence_axis: spike_inflorescence
+  spikelet: first_order_inflorescence_axis
+  glume: spikelet
+  awn: spikelet
+  caryopsis_fruit: spikelet
+
+architecture:
+  - organ: stem
+    attached_to: plant
+    position: base
+    direction: erect
+    shape: >-
+      A jointed, usually hollow straw forming the culm, with one node above the base of each leaf sheath.
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "Its stem is jointed and usually hollow, forming a straw.", accessed: '2026-12-28'}
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "There can be many stems on one plant.", accessed: '2026-12-28'}
+  - organ: stem
+    attached_to: plant
+    ends_in: spike_inflorescence
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "At the top of the stem is the flower head, containing some 20 to 100 flowers.", accessed: '2026-12-28'}
+  - organ: stem_node
+    attached_to: stem
+    position: along
+    arrangement: alternate
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "It has long narrow leaves, their bases sheathing the stem, one above each joint.", accessed: '2026-12-28'}
+  - organ: tiller
+    attached_to: stem
+    position: axil
+    direction: erect
+    ends_in: spike_inflorescence
+    sources:
+      - {ref: "https://doi.org/10.3389/fpls.2023.1142779", quote: "Tillers are derived from axillary bud primordium, which formed at the axil of the leaf primordium", accessed: '2026-12-28'}
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "There can be many stems on one plant.", accessed: '2026-12-28'}
+  - organ: leaf
+    attached_to: stem
+    position: along
+    arrangement: alternate
+    shape: >-
+      Long narrow linear blades, each with its base sheathing the stem, set one above each joint.
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "It has long narrow leaves, their bases sheathing the stem, one above each joint.", accessed: '2026-12-28'}
+  - organ: leaf_sheath
+    attached_to: leaf
+    position: along
+    shape: >-
+      The base of the leaf sheath wrapping the stem from one joint to the next.
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "It has long narrow leaves, their bases sheathing the stem, one above each joint.", accessed: '2026-12-28'}
+  - organ: flag_leaf
+    attached_to: stem
+    position: along
+    shape: >-
+      The last leaf produced, a long narrow blade just below the ear, supplying most of the grain's carbohydrate.
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The last leaf produced by a wheat plant is known as the flag leaf.", accessed: '2026-12-28'}
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "In temperate countries the flag leaf, along with the second and third highest leaves on the plant, supply the majority of carbohydrate in the grain; their condition is critical for crop yield.", accessed: '2026-12-28'}
+  - organ: peduncle
+    attached_to: stem
+    position: top
+    direction: erect
+    ends_in: spike_inflorescence
+    sources:
+      - {ref: "https://doi.org/10.1186/s12870-025-07076-7", quote: "The PHCs comprised spike length (SL), spike extension length (SEL), and the lengths of five successive internodes from the top of the stem: uppermost internode (UI), second internode (LI2), third internode (LI3), fourth internode (LI4), and fifth internode (LI5).", accessed: '2026-12-28'}
+  - organ: spike_inflorescence
+    attached_to: stem
+    position: top
+    direction: erect
+    shape: >-
+      An unbranched spike: sessile spikelets in two alternating rows on opposite sides of the central rachis,
+      awns when present projecting from the lemma tips beyond the ear.
+    sources:
+      - {ref: "https://doi.org/10.1093/plphys/kiaf666", quote: "A typical wheat spike is characterized by a central rachis that directly supports multiple sessile spikelets, which are arranged in a distichous pattern, forming an unbranched spike architecture", accessed: '2026-12-28'}
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "At the top of the stem is the flower head, containing some 20 to 100 flowers.", accessed: '2026-12-28'}
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The grains ripen to a golden yellow; a head of grain is called an ear.", accessed: '2026-12-28'}
+  - organ: first_order_inflorescence_axis
+    attached_to: spike_inflorescence
+    position: base
+    direction: erect
+    sources:
+      - {ref: "https://doi.org/10.1093/plphys/kiaf666", quote: "Each rachis is a central axis whose alternating nodes bear single spikelets; the intervening internodes act as spacers whose lengths determine spikelet spacing.", accessed: '2026-12-28'}
+  - organ: spikelet
+    attached_to: first_order_inflorescence_axis
+    position: axil
+    arrangement: distichous
+    shape: >-
+      Sessile spikelet of two to six flowers set alternately on opposite sides of the rachis, in two rows.
+    sources:
+      - {ref: "https://doi.org/10.1093/plphys/kiaf666", quote: "Each rachis is a central axis whose alternating nodes bear single spikelets; the intervening internodes act as spacers whose lengths determine spikelet spacing.", accessed: '2026-12-28'}
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The flowers are grouped into spikelets, each with between two and six flowers.", accessed: '2026-12-28'}
+  - organ: glume
+    attached_to: spikelet
+    position: along
+    shape: >-
+      A pair of small leaflike glumes, one below and one above, housing each flower.
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The flower is housed in a pair of small leaflike glumes.", accessed: '2026-12-28'}
+  - organ: awn
+    organ_form: awned
+    attached_to: spikelet
+    position: tip
+    direction: ascending
+    shape: >-
+      Long slender bristle-like awns extending from the lemmas beyond the tip of the ear.
+    sources:
+      - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "Ad. 17: Ear: scurs or awns Observations should be made at the tip of the ear.", accessed: '2026-12-28'}
+      - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "awns present\nbarbes présentes\nGrannen vorhanden\npresencia de barbas\n(w) Solehio, (s) Sensas", accessed: '2026-12-28'}
+  - organ: awn
+    organ_form: scurred
+    attached_to: spikelet
+    position: tip
+    direction: erect
+    shape: >-
+      Short stiff scurs drawn out from the glumes and lemmas at the tip of the ear, much shorter than awns.
+    sources:
+      - {ref: "https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf", quote: "scurs present\narêtes présentes\nSpelzenspitzen vorhanden\npresencia de aristas\n(w) Apache, (s) Granary", accessed: '2026-12-28'}
+  - organ: caryopsis_fruit
+    attached_to: spikelet
+    position: axil
+    shape: >-
+      A golden grain, botanically a caryopsis fruit, held inside the lemma and palea of its floret.
+    sources:
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "Each fertilised carpel develops into a wheat grain or berry; botanically a caryopsis fruit, it is often called a seed.", accessed: '2026-12-28'}
+      - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The grains ripen to a golden yellow; a head of grain is called an ear.", accessed: '2026-12-28'}
 
 development:
-  scale: Zadoks            # Zadoks and Feekes are the cereal scales; BBCH codes follow Zadoks
+  scale: Zadoks
   stages:
-    - bbch: 5
-      local: Z50-59 heading
-      group: winter
-      days_after_sowing: {min: 168, max: 218}
+    - bbch: 1
+      local: >-
+        Leaf development: the seedling has emerged and unfolded its first leaves (Zadoks 10-14) on a short,
+        compressed stem axis (the crown) whose nodes sit at the base of the leaf sheaths; days are days to
+        emergence (sowing to 75% emergence) of field-grown bread wheat lines.
+      days_after_sowing: {min: 12.5, max: 15.1}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, stem, stem_node]
       sources:
-        - ref: doi:10.1186/s12870-021-03180-6
-          quote: "Days to heading | E1 | 260 | 214.8 | 2.904 | 204.0 | 218.0"
-          accessed: 2026-12-08
-        - ref: doi:10.1186/s12870-021-03180-6
-          quote: "E4 | 188 | 180.1 | 4.056 | 168.0 | 188.0"
-          accessed: 2026-12-08
-    - bbch: 5
-      local: Z50-59 heading
-      group: spring
-      days_after_sowing: {min: 84, max: 127}
-      context: 232 accessions, water-limited and well-watered (heading counted in days)
+        - {ref: "https://doi.org/10.1371/journal.pone.0356875", quote: "Early emergence occurred in wheat lines 20 BH 37, 20 BH 53 (12.5 days) and Wadan-17 (12.6 days). Late emergence was recorded for 20 BH 56 (15.1 days)", accessed: '2026-12-28'}
+        - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "Leaves emerge from the shoot apical meristem in a telescoping fashion until the transition to reproduction i.e. flowering.", accessed: '2026-12-28'}
+        - {ref: "https://en.wikipedia.org/wiki/Coleoptile", quote: "The coleoptile protects the first leaf as well as the growing stem in seedlings and eventually, allows the first leaf to emerge.", accessed: '2026-12-28'}
+    - bbch: 2
+      local: >-
+        Tillering (Zadoks 20-29, the crop staged as BBCH 21-25): side shoots appear at the nodes of the main
+        shoot; the days run on from the seedling to the start of stem elongation (BBCH 29-30).
+      days_after_sowing: {min: 20, max: 45}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, stem, stem_node, tiller]
       sources:
-        - ref: doi:10.3390/ijms231810575
-          quote: "DH, # | 106.09 | 84.00 | 127.00"
-          accessed: 2026-12-08
+        - {ref: "https://doi.org/10.3390/plants15182819", quote: "tillering (BBCH 21–25), end of tillering–beginning of stem elongation (BBCH 29–30)", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.3389/fpls.2023.1142779", quote: "Tillers are derived from axillary bud primordium, which formed at the axil of the leaf primordium", accessed: '2026-12-28'}
+    - bbch: 3
+      local: >-
+        Stem elongation (Zadoks 31-39, BBCH 31-39): the culm internodes lengthen and the flag leaf ligule
+        appears; the young ear is already formed inside the leaf sheaths (about 1 cm long at Zadoks 31, not
+        visible from outside), and with the flag leaf out the internode above its node - the peduncle - is
+        present as the top internode of the culm.
+      days_after_sowing: {min: 45, max: 60}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, flag_leaf, stem, stem_node, tiller, peduncle, spike_inflorescence]
+      sources:
+        - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "For example, it is currently recommended that the second application of nitrogen is made when the ear (not visible at this stage) is about 1 cm in size (Z31 on Zadoks scale).", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.1016/j.plaphe.2026.100279", quote: "Standard agronomic practices were applied, including nitrogen fertilization at BBCH 29 (end of tillering) and a single annual herbicide application.", accessed: '2026-12-28'}
+    - bbch: 4
+      local: >-
+        Booting (Zadoks 41-49, BBCH 41-49): the ear inside the flag leaf sheath grows up the sheath and
+        swells it, so the ear is present but still enclosed; the sources place the initiation of booting after
+        40 days after emergence.
+      days_after_sowing: {min: 60, max: 75}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, flag_leaf, stem, stem_node, peduncle, tiller, spike_inflorescence]
+      sources:
+        - {ref: "https://doi.org/10.1002/csc2.21115", quote: "Biomass samples were taken by cutting shoots at the ground level at 40 days after emergence, early booting (GS41), and anthesis (GS65) + 7 days", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.1002/csc2.21115", quote: "Dates of reaching initiation of booting (GS41), heading (GS55), anthesis (GS65), and physiological maturity (GS87) were recorded (Zadoks et al., ) as when 50% of the shoots in the plot reached the stage (Pask et al., ).", accessed: '2026-12-28'}
+        - {ref: "http://purl.obolibrary.org/obo/PO_0007014", quote: "An inflorescence detectable phase characterized by a swelling of the flag leaf sheath, caused by an increase in the size of the inflorescence as it grows up the leaf sheath.", accessed: '2026-12-28'}
+    - bbch: 5
+      local: >-
+        Inflorescence emergence, heading (Zadoks 51-59, BBCH 51-61 of the crop's own staging): the ear comes out
+        of the flag leaf sheath; the spring wheat Fielder heads 75 days after sowing and 13 Indian genotypes 78-85
+        days after sowing.
+      days_after_sowing: {min: 75, max: 90}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, flag_leaf, stem, stem_node, peduncle, tiller, spike_inflorescence, first_order_inflorescence_axis, spikelet, glume]
+      sources:
+        - {ref: "https://doi.org/10.3389/fpls.2023.1142779", quote: "In the heading stage (75 days after sowing), all tatfl1-5 mutant plants (10–14 tillers per plant) had decreased number of tillers compared with the Fielder (16.9 tillers per plant)", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.3390/plants15182819", quote: "heading–beginning of flowering (BBCH 51–61)", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.1038/s41598-026-51102-z", quote: "4 | TAW 1220 | 78 ± 0.50h | 69 ± 0.30h | 11.5 | 127 ± 0.25d | 109 ± 0.3de | 14.7 | 110.7 ± 1.9ab | 100.0 ± 0.2cdef | 9.0 | 10 ± 0.4c | 8 ± 0.3bcde | 20.0", accessed: '2026-12-28'}
     - bbch: 6
-      local: Z60-69 flowering
-      group: winter
-      days_after_sowing: {min: 195.7, max: 218.16}
+      local: >-
+        Flowering, anthesis (Zadoks 61-69, BBCH 61-69): anthers extrude from the florets; 12 spring wheat lines
+        reached anthesis 72-81 days after emergence and physiological maturity 110-121 days after emergence.
+      days_after_sowing: {min: 85, max: 95}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, flag_leaf, stem, stem_node, peduncle, tiller, spike_inflorescence, first_order_inflorescence_axis, spikelet, glume]
       sources:
-        - ref: doi:10.1186/s12870-024-05841-8
-          quote: "FD (days) | 206.41 ± 0.40 | 199.17 | 218.16 | 2.42 | 1.93 | | 201.19 ± 0.17 | 195.70 | 215.08"
-          accessed: 2026-12-08
+        - {ref: "https://doi.org/10.1002/csc2.21115", quote: "DTA (DAE) | 77 | 76 | 72 | 72 | 81 | 80", accessed: '2026-12-28'}
+        - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The flowers are wind-pollinated, with over 99% of pollination events being self-pollinations and the rest cross-pollinations.", accessed: '2026-12-28'}
+    - bbch: 7
+      local: >-
+        Development of the grain, milk to dough (Zadoks 71-83, the crop staged as BBCH 71-75 grain filling):
+        the caryopsis fills inside the glumes.
+      days_after_sowing: {min: 95, max: 115}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, flag_leaf, stem, stem_node, peduncle, tiller, spike_inflorescence, first_order_inflorescence_axis, spikelet, glume, caryopsis_fruit]
+      sources:
+        - {ref: "https://doi.org/10.3390/plants15182819", quote: "heading–beginning of flowering (BBCH 51–61), and grain filling (BBCH 71–75)", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.3389/fgene.2022.933560", quote: "including milk development, seedling growth, tillering, anthesis, inflorescence emergence, booting, germination ripening, dough development, and stem elongation", accessed: '2026-12-28'}
     - bbch: 8
-      local: Z80-92 ripening to harvest
-      group: winter
-      days_after_sowing: {min: 209, max: 258}
+      local: >-
+        Ripening (Zadoks 83-89, the crop staged as BBCH 85-87 wax ripeness): dough, wax ripeness and full
+        ripeness of the grain, the ear and straw losing their green colour.
+      days_after_sowing: {min: 115, max: 140}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, flag_leaf, stem, stem_node, peduncle, tiller, spike_inflorescence, first_order_inflorescence_axis, spikelet, glume, caryopsis_fruit]
       sources:
-        - ref: doi:10.1186/s12870-021-03180-6
-          quote: "Days to maturity | E1 | 135 | 253.0 | 1.789 | 249.0 | 258.0"
-          accessed: 2026-12-08
-        - ref: doi:10.1186/s12870-021-03180-6
-          quote: "E4 | 188 | 217 | 2.904 | 209 | 222"
-          accessed: 2026-12-08
-    - bbch: 8
-      local: sowing to harvest
-      days_after_sowing: {min: 110, max: 130}
+        - {ref: "https://doi.org/10.3390/plants15182819", quote: "The wax ripeness stage (BBCH 85–87) was omitted in the II season.", accessed: '2026-12-28'}
+        - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The grains ripen to a golden yellow; a head of grain is called an ear.", accessed: '2026-12-28'}
+    - bbch: 9
+      local: >-
+        Senescence and maturity (Zadoks 92, BBCH 92): the crop is dead ripe; the field lines reached
+        physiological maturity 145.8-151.1 days after sowing (110-121 days after emergence in 12 spring lines, 127-130
+        days after sowing in 13 Indian genotypes).
+      days_after_sowing: {min: 145.8, max: 151.1}
+      organs_present: [leaf, leaf_sheath, leaf_lamina, flag_leaf, stem, stem_node, peduncle, tiller, spike_inflorescence, first_order_inflorescence_axis, spikelet, glume, caryopsis_fruit]
       sources:
-        - ref: https://en.wikipedia.org/wiki/Wheat
-          quote: "Wheat normally needs between 110 and 130 days between sowing and harvest, depending upon climate, seed type, and soil conditions."
-          accessed: 2026-12-08
+        - {ref: "https://doi.org/10.1371/journal.pone.0356875", quote: "The early maturing lines were 20 BH 47 and 20 BH 23 (145.8 and 146.6 days, respectively), while the late maturity was observed in Akbar-19 (151.1 days)", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.1002/csc2.21115", quote: "DTPM (DAE) | 117 | 114 | 113 | 110 | 121 | 118", accessed: '2026-12-28'}
+        - {ref: "https://doi.org/10.1038/s41598-026-51102-z", quote: "1 | TAW 2021 | 81 ± 0.50efg | 71 ± 0.50fg | 12.3 | 127 ± 0.25d | 111 ± 0.5bcd | 12.5 | 112.8 ± 1.3a | 102.5 ± 1.4bc | 9.1", accessed: '2026-12-28'}
+
+stage_sizes:
+  plant_height: >-
+    No source gives the height of the crop at BBCH 1-5 or 7-8 (searched "height at tillering", "plant height at
+    booting", "height at heading"); the knowledge base measures plant height at anthesis (93.041 ± 12.822 cm, 166
+    cultivars, measured at anthesis) and at maturity (88.3-121.3 cm, 12 spring wheat lines) only. The plant is built
+    from its maturity height row and the model's own growth with age.
+  tillers_per_plant: >-
+    No source counts tillers per plant at the individual stages of BBCH 2-7; the only count is the final number of
+    tillers per field plant (3.55-8.55, see the trait row) and a heading-stage count on a spaced spring cultivar
+    (Fielder 16.9). The plant keeps the maturity count from its trait row.
+  flag_leaf_length: >-
+    No source gives the flag leaf length at BBCH 3-7 separately; all flag leaf measurements are made on the fully
+    expanded blade after flowering. The maturity row is used at every stage in which the flag leaf is present.
+  flag_leaf_width: >-
+    No source gives the flag leaf width at BBCH 3-7 separately; the blade is measured when fully expanded after
+    flowering, so the maturity row is used at every stage in which the flag leaf is present.
+  inflorescence_length: >-
+    No source gives a measured range for the ear length at BBCH 3-7: the knowledge base has one quoted value for
+    the enclosed young ear (Wikipedia: the ear, not visible at this stage, is about 1 cm in size at Zadoks 31),
+    a single value with no range, and ear length is measured at maturity on ripe ears (awns excluded). The
+    maturity row is therefore used once the ear has emerged; the enclosed ear of BBCH 3-4 is not judged on it.
+
+stage_looks:
+  1:
+    leaf:
+      look: first green leaves unfolding from the soil, one above the other
+      sources:
+        - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "Leaves emerge from the shoot apical meristem in a telescoping fashion until the transition to reproduction i.e. flowering.", accessed: '2026-12-28'}
+    leaf_sheath:
+      look: green sheath wrapping the young shoot
+      why: no source describes the seedling sheath separately; the seedling leaves are green (Wikipedia description)
+    leaf_lamina:
+      look: green seedling blades
+      sources:
+        - {ref: "https://en.wikipedia.org/wiki/Wheat", quote: "Leaves emerge from the shoot apical meristem in a telescoping fashion until the transition to reproduction i.e. flowering.", accessed: '2026-12-28'}
+    stem:
+      look: short compressed green stem axis (the crown) at the soil surface below the first leaves
+      sources:
+        - {ref: "https://en.wikipedia.org/wiki/Coleoptile", quote: "The coleoptile protects the first leaf as well as the growing stem in seedlings and eventually, allows the first leaf to emerge.", accessed: '2026-12-28'}
+    stem_node:
+      look: nodes crowded at the base of the young shoot, hidden inside the leaf sheaths
+      why: no source describes the nodes of the seedling separately; the leaves sheath the stem one above each joint
+  2:
+    leaf: {look: green, why: "no source gives the colour of the leaves at tillering separately; the crop is green through vegetative growth"}
+    leaf_sheath: {look: green, why: "no source gives the sheath colour at tillering separately"}
+    leaf_lamina: {look: green, why: "no source gives the blade colour at tillering separately"}
+    stem: {look: green, short and compressed near the base, why: "no source describes the colour of the young stem at tillering; it is green until grain filling"}
+    stem_node: {look: green, hidden inside the leaf sheaths, why: "no source describes the nodes at tillering"}
+    tiller: {look: green side shoots at the base of the main shoot, why: "tillers are green side shoots; no source gives their colour at tillering"}
+  3:
+    leaf: {look: green, why: "no source gives the colour of the lower leaves during stem elongation separately"}
+    leaf_sheath: {look: green, why: "no source gives the sheath colour during stem elongation"}
+    leaf_lamina: {look: green, why: "no source gives the blade colour during stem elongation"}
+    flag_leaf: {look: green, the last leaf to appear, its ligule just showing, why: "the flag leaf appears green like the other leaves; no source describes it separately at this stage"}
+    stem: {look: green, internodes lengthening, why: "no source describes the colour of the culm during stem elongation"}
+    stem_node: {look: green, why: "no source describes the nodes during stem elongation"}
+    tiller: {look: green, why: "no source describes tillers during stem elongation separately"}
+    peduncle: {look: green, short, the top internode above the flag leaf node, why: "no source describes the peduncle colour during stem elongation"}
+    spike_inflorescence: {look: green young ear enclosed inside the leaf sheaths, not visible from outside, sources: [{ref: "https://en.wikipedia.org/wiki/Wheat", quote: "the ear (not visible at this stage) is about 1 cm in size (Z31 on Zadoks scale)", accessed: '2026-12-28'}]}
+  4:
+    leaf: {look: green, why: "no source gives the colour of the lower leaves at booting separately"}
+    leaf_sheath: {look: green, swollen around the boot, why: "no source gives the sheath colour at booting"}
+    leaf_lamina: {look: green, why: "no source gives the blade colour at booting"}
+    flag_leaf: {look: green, fully out, why: "the flag leaf is green at booting; no source describes it separately"}
+    stem: {look: green, why: "no source describes the culm colour at booting"}
+    stem_node: {look: green, why: "no source describes the nodes at booting"}
+    peduncle: {look: green, lengthening above the flag leaf, why: "no source describes the peduncle colour at booting"}
+    tiller: {look: green, why: "no source describes tillers at booting separately"}
+    spike_inflorescence: {look: green ear swollen inside the flag leaf sheath, still enclosed, sources: [{ref: "http://purl.obolibrary.org/obo/PO_0007014", quote: "An inflorescence detectable phase characterized by a swelling of the flag leaf sheath, caused by an increase in the size of the inflorescence as it grows up the leaf sheath.", accessed: '2026-12-28'}]}
+  5:
+    leaf: {look: green, why: "no source gives the colour of the lower leaves at heading separately"}
+    leaf_sheath: {look: green, why: "no source gives the sheath colour at heading"}
+    leaf_lamina: {look: green, why: "no source gives the blade colour at heading"}
+    flag_leaf: {look: green, why: "no source gives the flag leaf colour at heading separately"}
+    stem: {look: green, why: "no source describes the culm colour at heading"}
+    stem_node: {look: green, why: "no source describes the nodes at heading"}
+    peduncle: {look: green, the ear now held at its top, why: "no source describes the peduncle colour at heading"}
+    tiller: {look: green, why: "no source describes tillers at heading separately"}
+    spike_inflorescence: {look: green, emerging from the flag leaf sheath, why: "the ear emerges green; no source gives its colour at heading separately"}
+    first_order_inflorescence_axis: {look: green, why: "no source gives the rachis colour at heading"}
+    spikelet: {look: green, why: "no source gives the spikelet colour at heading"}
+    glume: {look: green (white or coloured glumes are the ear colour form, not the stage), why: "no source gives the glume colour at heading; the ear colour forms are white and coloured"}
+  6:
+    leaf: {look: green, why: "no source gives the colour of the lower leaves at anthesis separately"}
+    leaf_sheath: {look: green, why: "no source gives the sheath colour at anthesis"}
+    leaf_lamina: {look: green, why: "no source gives the blade colour at anthesis"}
+    flag_leaf: {look: green, why: "no source gives the flag leaf colour at anthesis separately"}
+    stem: {look: green, why: "no source describes the culm colour at anthesis"}
+    stem_node: {look: green, why: "no source describes the nodes at anthesis"}
+    peduncle: {look: green, why: "no source describes the peduncle colour at anthesis"}
+    tiller: {look: green, why: "no source describes tillers at anthesis separately"}
+    spike_inflorescence: {look: green, anthers protruding from the glumes, why: "no source gives the ear colour at anthesis separately"}
+    first_order_inflorescence_axis: {look: green, why: "no source gives the rachis colour at anthesis"}
+    spikelet: {look: green, why: "no source gives the spikelet colour at anthesis"}
+    glume: {look: green, why: "no source gives the glume colour at anthesis"}
+  7:
+    leaf: {look: green, why: "no source gives the colour of the lower leaves during grain filling separately"}
+    leaf_sheath: {look: green, why: "no source gives the sheath colour during grain filling"}
+    leaf_lamina: {look: green, why: "no source gives the blade colour during grain filling"}
+    flag_leaf: {look: green, still photosynthesising through the grain-filling stage, sources: [{ref: "https://doi.org/10.1093/aob/mcad003", quote: "The stay-green trait, an indicator of maintaining green character, was determined as the percentage of decline in SPAD value at the grain-filling stage compared with the flowering stage.", accessed: '2026-12-28'}]}
+    stem: {look: green, why: "no source describes the culm colour during grain filling"}
+    stem_node: {look: green, why: "no source describes the nodes during grain filling"}
+    peduncle: {look: green, why: "no source describes the peduncle colour during grain filling"}
+    tiller: {look: green, why: "no source describes tillers during grain filling separately"}
+    spike_inflorescence: {look: green, why: "no source gives the ear colour during grain filling separately"}
+    first_order_inflorescence_axis: {look: green, why: "no source gives the rachis colour during grain filling"}
+    spikelet: {look: green, why: "no source gives the spikelet colour during grain filling"}
+    glume: {look: green, why: "no source gives the glume colour during grain filling"}
+    caryopsis_fruit: {look: milky then doughy, enlarging inside the glumes, sources: [{ref: "https://doi.org/10.3389/fgene.2022.933560", quote: "including milk development, seedling growth, tillering, anthesis, inflorescence emergence, booting, germination ripening, dough development, and stem elongation", accessed: '2026-12-28'}]}
+  8:
+    leaf: {look: yellowing from the base, then drying, why: "the crop yellows as it ripens (yellowing of leaves and stems at physiological maturity); no source gives the leaf colour at wax ripeness separately"}
+    leaf_sheath: {look: yellowing to straw, why: "no source gives the sheath colour at wax ripeness separately"}
+    leaf_lamina: {look: yellowing to straw, why: "no source gives the blade colour at wax ripeness separately"}
+    flag_leaf: {look: yellowing to straw, why: "no source gives the flag leaf colour at wax ripeness separately"}
+    stem: {look: green to yellowing, why: "no source gives the culm colour at wax ripeness separately"}
+    stem_node: {look: yellowing, why: "no source describes the nodes at wax ripeness"}
+    peduncle: {look: yellowing to straw, why: "maturity is scored as the loss of green colour from the spike to the peduncle, so the peduncle yellows with the ear"}
+    tiller: {look: yellowing to straw, why: "no source describes tillers at wax ripeness separately"}
+    spike_inflorescence: {look: golden yellow, ripening, sources: [{ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The grains ripen to a golden yellow; a head of grain is called an ear.", accessed: '2026-12-28'}]}
+    first_order_inflorescence_axis: {look: drying to straw, why: "no source gives the rachis colour at wax ripeness"}
+    spikelet: {look: golden yellow, why: "no source gives the spikelet colour at wax ripeness separately"}
+    glume: {look: golden yellow to straw, why: "no source gives the glume colour at wax ripeness separately"}
+    caryopsis_fruit: {look: dough then hard ripe, golden, sources: [{ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The grains ripen to a golden yellow; a head of grain is called an ear.", accessed: '2026-12-28'}]}
+  9:
+    leaf: {look: dead and straw-coloured, sources: [{ref: "https://doi.org/10.1371/journal.pone.0356875", quote: "Days to physiological maturity (PM) were recorded from sowing to the stage when the majority of plants exhibited yellowing of leaves and stems, signaling the end of nutrient translocation.", accessed: '2026-12-28'}]}
+    leaf_sheath: {look: dead and straw, why: "no source gives the sheath colour at maturity separately; the leaves yellow and die"}
+    leaf_lamina: {look: dead and straw, sources: [{ref: "https://doi.org/10.1371/journal.pone.0356875", quote: "Days to physiological maturity (PM) were recorded from sowing to the stage when the majority of plants exhibited yellowing of leaves and stems, signaling the end of nutrient translocation.", accessed: '2026-12-28'}]}
+    flag_leaf: {look: dead and straw, why: "no source gives the flag leaf colour at maturity separately; the leaves yellow and die"}
+    stem: {look: dry straw, sources: [{ref: "https://doi.org/10.1371/journal.pone.0356875", quote: "Days to physiological maturity (PM) were recorded from sowing to the stage when the majority of plants exhibited yellowing of leaves and stems, signaling the end of nutrient translocation.", accessed: '2026-12-28'}]}
+    stem_node: {look: dry straw, why: "no source describes the nodes at maturity separately"}
+    peduncle: {look: dry straw, why: "no source describes the peduncle at maturity separately"}
+    tiller: {look: dry straw, why: "no source describes tillers at maturity separately"}
+    spike_inflorescence: {look: dry straw, ripe and ready to harvest, why: "the ear dries to straw as the grain hardens; no source gives its colour at maturity separately"}
+    first_order_inflorescence_axis: {look: dry straw, why: "no source gives the rachis colour at maturity"}
+    spikelet: {look: dry straw, why: "no source gives the spikelet colour at maturity"}
+    glume: {look: dry straw, why: "no source gives the glume colour at maturity"}
+    caryopsis_fruit: {look: hard and dry, golden to brown, sources: [{ref: "https://en.wikipedia.org/wiki/Wheat", quote: "The grains ripen to a golden yellow; a head of grain is called an ear.", accessed: '2026-12-28'}]}
 
 traits:
   - trait: plant_height
-    group: landrace
-    min: 0.761
-    typical: 1.322
-    max: 1.598
+    min: 1.09
+    typical: 1.255
+    max: 1.50
     unit: m
-    stage: 8
-    context: 12 traits of Chinese landraces (CLs) vs modern cultivars (MCCs)
+    plant_type: tall
+    context: >-
+      Tall type, culm base to the top of the ear (awns excluded). Accessions of a winter bread wheat collection carrying no
+      gibberellin-insensitive reduced-height allele (wild-type Rht-B1a/Rht-D1a) averaged 112 cm (95% CI ± 3 cm, BLUEs over
+      three seasons); old tall landraces averaged 125.5 cm; the pre-Green-Revolution tall varieties stood about 150 cm.
     sources:
-      - ref: doi:10.1186/s12870-024-05841-8
-        quote: "PH (cm) | 132.20 ± 0.89 | 76.09 | 159.77"
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.3390/ijms231911402", quote: "The average height of accessions without gibberellin-insensitive reduced-height alleles was 112 ± 3 cm", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-025-07076-7", quote: "The average PH of landraces was 125.5 cm, which was significantly higher than that of modern cultivars (94.9 cm).", accessed: '2026-12-28'}
+      - {ref: "https://en.wikipedia.org/wiki/Norin_10_wheat", quote: "Norin 10 grew to just two feet (60 - 100 cm) tall, instead of the usual four (150 cm)", accessed: '2026-12-28'}
   - trait: plant_height
-    group: modern_cultivar
-    min: 0.581
-    typical: 0.873
-    max: 1.401
+    min: 0.57
+    typical: 0.949
+    max: 1.18
     unit: m
-    stage: 8
+    plant_type: semi_dwarf
+    context: >-
+      Semi-dwarf type (Rht-B1b, Rht-D1b or Rht-B1e), culm base to ear top, awns excluded. Modern cultivar panels run
+      from 22.3 to 35.1 inches (56.6-89.2 cm) in a 272-accession US winter wheat panel and from 93 to 118 cm in a rainfed
+      panel; accessions carrying Rht-D1b, Rht-B1e or Rht-B1b averaged 91, 90 and 98 cm; 166 cultivars averaged 93.041 cm;
+      modern cultivars averaged 94.9 cm against 125.5 cm for landraces.
     sources:
-      - ref: doi:10.1186/s12870-024-05841-8
-        quote: "| 87.32 ± 1.16 | 58.06 | 140.09"
-        accessed: 2026-12-08
-  - trait: plant_height
-    min: 0.475
-    typical: 1.07
-    max: 1.527
-    unit: m
-    stage: 8
-    context: 232 accessions, water-limited (min) and well-watered (max); height including spike
-    sources:
-      - ref: doi:10.3390/ijms231810575
-        quote: "PH, cm | 101.15 | 47.50 | 139.00 | 21.12 | 20.88 | 0.75 | 112.84 | 53.83 | 152.67"
-        accessed: 2026-12-08
-
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "PH (inches) | 26.9 | 22.3 | 35.1 | 1.9 | 7.84 | 0.79", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.3390/plants15182787", quote: "Plant height ranged from 93 cm (ENVOY) to 118 cm (BEZOSTAYA)", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1093/aob/mcad003", quote: "PH | 93.041 | 12.822 | 13.781 | 0.938", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.3390/ijms231911402", quote: "The accessions carrying Rht-D1b or Rht-B1e had a lower average plant height (91 ± 3 and 90 ± 5 cm, respectively) than those carrying Rht-B1b (98 ± 1 cm; here and further the means of BLUEs with the 95% confidence intervals are given)", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-025-07076-7", quote: "The average PH of landraces was 125.5 cm, which was significantly higher than that of modern cultivars (94.9 cm).", accessed: '2026-12-28'}
   - trait: tillers_per_plant
-    group: landrace
-    min: 11.24
-    typical: 14.09
-    max: 17.88
+    min: 3.55
+    max: 8.55
     unit: count
-    context: effective (spike-bearing) tillers; plants grown at low density in breeding trials
+    context: >-
+      Tillers counted on field plants. Forty diverse bread wheat genotypes in south Punjab gave genotype means of 3.55
+      (SYN-50) to 8.55 (Line A9) on plants counted in the field. A trial of thirteen Indian genotypes sown at 20 cm
+      between rows and 10 cm between plants (about 50 plants per square metre, a thinned stand) gave 10-13 effective
+      (ear-bearing) tillers under non-stress and 7-10 under terminal heat stress; spaced single plants give more
+      still (Fielder 16.9 tillers in a spaced field trial; Wikipedia notes winter crops may have up to 35 tillers).
+      Those are thin-stand and spaced contexts, not the range of crop plants, so the 10-13 of the thinned trial is
+      not the row's max; a plant carrying 10 or more culms from one crown looks like a tuft, not a crop plant.
     sources:
-      - ref: doi:10.1186/s12870-024-05841-8
-        quote: "ETN (number) | 14.09 ± 0.11 | 11.24 | 17.88"
-        accessed: 2026-12-08
-  - trait: tillers_per_plant
-    group: modern_cultivar
-    min: 8.1
-    typical: 12.0
-    max: 15.59
-    unit: count
-    context: effective (spike-bearing) tillers; plants grown at low density in breeding trials
-    sources:
-      - ref: doi:10.1186/s12870-024-05841-8
-        quote: "| 12.00 ± 0.06 | 8.10 | 15.59"
-        accessed: 2026-12-08
-  - trait: tillers_per_plant
-    min: 2
-    typical: 5
-    max: 7
-    unit: count
-    context: dense field stands (model of high-density canopies); spaced plants and winter crops tiller far more
-    sources:
-      - ref: doi:10.1016/j.plaphe.2026.100290
-        quote: "At high density, the model frequently generated phenotypes with a wide range of tiller numbers (2–7 tillers per plant), but the highest-yielding solutions consistently converged on about 5 tillers"
-        accessed: 2026-12-08
-      - ref: https://en.wikipedia.org/wiki/Wheat
-        quote: "winter crops may have up to 35 tillers (shoots) per plant (depending on cultivar)."
-        accessed: 2026-12-08
-
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "SYN-50 | 92.60 g | 13.18 m | 3.55 q", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "Line A9 | 103.722 a | 23.67 ab | 8.55 a", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "Number of tillers on 10 randomly selected plants were carefully counted and averaged.", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1038/s41598-026-51102-z", quote: "2 | TAW 2030 | 85 ± 0.02a | 73 ± 0.02ab | 14.1 | 128 ± 0.25abc | 110 ± 0.8cde | 14.0 | 110.7 ± 0.9ab | 96.7 ± 1.3g | 12.7 | 13 ± 1.5ab | 9 ± 0.3abcd | 30.7", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1038/s41598-026-51102-z", quote: "4 | TAW 1220 | 78 ± 0.50h | 69 ± 0.30h | 11.5 | 127 ± 0.25d | 109 ± 0.3de | 14.7 | 110.7 ± 1.9ab | 100.0 ± 0.2cdef | 9.0 | 10 ± 0.4c | 8 ± 0.3bcde | 20.0", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1038/s41598-026-51102-z", quote: "The distance between rows and plants are 20 cm and 10 cm, respectively.", accessed: '2026-12-28'}
   - trait: flag_leaf_length
-    min: 0.1187
-    typical: 0.217
-    max: 0.3545
+    min: 0.135
+    typical: 0.20
+    max: 0.312
     unit: m
-    context: 232 accessions, water-limited (min) and well-watered (max)
+    context: >-
+      Flag leaf blade from ligule to tip on main tillers after flowering. Min and max are the limits of the two parent
+      lines of a mapping population over six environments (CN18 15.02-28.92 cm; T1208 13.50-31.20 cm); a 272-accession
+      US winter wheat panel gave 15.9-28.9 cm (mean 20.0) and 166 cultivars 19.985 ± 4.534 cm.
     sources:
-      - ref: doi:10.3390/ijms231810575
-        quote: "LL, cm | 20.62 | 11.87 | 30.58 | 3.49 | 17.00 | 0.32 | 22.85 | 15.05 | 35.45"
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.1186/s12870-026-08859-2", quote: "The FLL, FLW, FLA, and FLR of CN18 ranged from 15.02 to 28.92 cm, 1.32 to 2.40 cm, 16.37 to 52.48 cm², and 11.49 to 13.09, respectively. On the other hand, the FLL, FLW, FLA, and FLR of T1208 ranged from 13.50 to 31.20 cm, 1.53 to 2.77 cm, 14.79 to 61.96 cm², and 8.77 to 12.80, respectively.", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "FLL (cm) | 20.0 | 15.9 | 28.9 | 1.7 | 6.14 | 0.82", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1093/aob/mcad003", quote: "FLL | 19.985 | 4.534 | 22.689 | 0.797", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-025-08014-3", quote: "Flag leaf length (FLL) was defined as the ligule-to-tip distance, and flag leaf width (FLW) as the maximum blade width.", accessed: '2026-12-28'}
   - trait: flag_leaf_width
-    min: 0.0087
-    typical: 0.0167
-    max: 0.0228
+    min: 0.010
+    typical: 0.017
+    max: 0.0218
     unit: m
-    context: 232 accessions, water-limited (min) and well-watered (max)
+    context: >-
+      Greatest width of the flag leaf blade. A 272-accession US winter wheat panel ran 1.0-1.6 cm (mean 1.3, SD 0.1);
+      166 cultivars averaged 1.700 ± 0.239 cm, whose mean + 2 SD (2.18 cm) is the row's max. The two parent lines of
+      the flag-leaf mapping population ran wider (CN18 1.32-2.40 cm, T1208 1.53-2.77 cm): those are single genotypes
+      and their upper values are extremes, kept in context and not the row's max (a 2.5 cm blade is wider than any
+      plant of the 272-accession panel).
     sources:
-      - ref: doi:10.3390/ijms231810575
-        quote: "LW, cm | 1.65 | 0.87 | 2.23 | 0.21 | 12.69 | 0.20 | 1.70 | 1.16 | 2.28"
-        accessed: 2026-12-08
-  - trait: flag_leaf_length_width_ratio
-    min: 5.69
-    max: 24.0
-    unit: ratio
-    context: flag leaf length / width; 272 US hard winter wheat accessions over three environments (11.6-24.0) and
-             a bread wheat RIL population over six environments (5.69-16.17)
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "FLW (cm) | 1.3 | 1.0 | 1.6 | 0.1 | 7.23 | 0.81", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-026-08859-2", quote: "The FLL, FLW, FLA, and FLR of CN18 ranged from 15.02 to 28.92 cm, 1.32 to 2.40 cm, 16.37 to 52.48 cm², and 11.49 to 13.09, respectively. On the other hand, the FLL, FLW, FLA, and FLR of T1208 ranged from 13.50 to 31.20 cm, 1.53 to 2.77 cm, 14.79 to 61.96 cm², and 8.77 to 12.80, respectively.", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1093/aob/mcad003", quote: "FLW | 1.700 | 0.239 | 14.047 | 0.852", accessed: '2026-12-28'}
+  - trait: flag_leaf_area
+    min: 0.00101
+    typical: 0.00191
+    max: 0.00524
+    unit: m2
+    derived: >-
+      the sources' own computed area (0.75-0.77 x length x width) over the blades the card's length and
+      width rows allow: min = 0.75 x 13.50 cm (shortest blade, T1208) x 1.00 cm (narrowest blade, 272-accession
+      panel) = 10.1 cm2; max = 0.77 x 31.20 cm (longest blade, T1208) x 2.18 cm (the width row's max, the
+      166-cultivar mean + 2 SD) = 52.4 cm2
+    context: >-
+      One-sided area of the flag leaf blade. It is not an independent dimension of the plant: the sources
+      compute it as 0.75-0.77 x length x width from the blade's own length and width, so on a plant it follows
+      those two rows (flag_leaf_length, flag_leaf_width), and its ends are the areas of the shortest/narrowest
+      and the longest/widest blades those rows allow. The panels measured 13.7-28.8 cm2 (272-accession US
+      winter wheat panel, mean 19.1), 22.234 ± 7.415 cm2 (166 cultivars), 16.37-52.48 cm2 (CN18) and
+      14.79-61.96 cm2 (T1208), the parents of the flag-leaf mapping population. The 272-accession panel found
+      no significant correlation among FLL, FLW and FLANG, so length and width are independent; the
+      40-genotype correlation of plant height with area (r = 0.63) is not carried as a relation on this card,
+      because area is the product of the two blades' dimensions, which are the rows correlated with height
+      (r = 0.40 for length, r = -0.16 for width).
     sources:
-      - ref: doi:10.1007/s00122-024-04701-1
-        quote: "FLR (ratio) | 15.9 | 11.6 | 24.0 | 1.8 | 9.17 | 0.83"
-        accessed: 2026-12-08
-      - ref: doi:10.1186/s12870-026-08859-2
-        quote: "2019QL | 12.36 | 10.65 | 11.15 | 5.69–15.13"
-        accessed: 2026-12-08
-      - ref: doi:10.1186/s12870-026-08859-2
-        quote: "2020QL | 11.49 | 9.03 | 11.02 | 6.01–16.17"
-        accessed: 2026-12-08
-  - trait: peduncle_length
-    min: 0.1533
-    typical: 0.36
-    max: 0.5683
-    unit: m
-    context: 232 accessions, water-limited (min) and well-watered (max)
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "FLA (cm2) | 19.1 | 13.7 | 28.8 | 2.3 | 10.73 | 0.80", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "FLW (cm) | 1.3 | 1.0 | 1.6 | 0.1 | 7.23 | 0.81", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "There was no significant correlation among three major FLM traits, including FLL, FLW, and FLANG (Fig. g). As expected, significant correlations were observed for FLA and FLR with FLL and FLW owing to the mathematical relationship between these traits (Fig. g).", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1093/aob/mcad003", quote: "FLA | 22.234 | 7.415 | 33.349 | 0.711", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1093/aob/mcad003", quote: "Flag leaf area (FLA, cm2) was calculated using the equation 0.77 × FLL × FLW ()", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-026-08859-2", quote: "The FLL, FLW, FLA, and FLR of CN18 ranged from 15.02 to 28.92 cm, 1.32 to 2.40 cm, 16.37 to 52.48 cm², and 11.49 to 13.09, respectively. On the other hand, the FLL, FLW, FLA, and FLR of T1208 ranged from 13.50 to 31.20 cm, 1.53 to 2.77 cm, 14.79 to 61.96 cm², and 8.77 to 12.80, respectively.", accessed: '2026-12-28'}
+  - trait: flag_leaf_angle
+    min: 19.8
+    typical: 55.7
+    max: 107.7
+    unit: deg
+    context: >-
+      Angle between the flag leaf midrib and the stem below the spike, measured after flowering (Feekes 10.5); the smaller
+      the angle the more upright the leaf. A 272-accession US winter wheat panel ran 19.8-107.7 degrees (mean 55.7); 12
+      CIMMYT spring wheat lines ran 3-26 degrees at booting and 28-103 degrees at anthesis + 7 days.
     sources:
-      - ref: doi:10.3390/ijms231810575
-        quote: "PedL, cm | 32.84 | 15.33 | 54.33 | 7.75 | 23.61 | 0.67 | 38.96 | 18.17 | 56.83"
-        accessed: 2026-12-08
-
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "FLANG (degree) | 55.7 | 19.8 | 107.7 | 19.0 | 14.88 | 0.94", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "The FLANG was measured as the angle between the stem and midrib of the blade.", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1002/csc2.21115", quote: "KUTZ | 9 | 26 | 18.22 | 6.03 | 8 | 8 | 103 | 96 | 8.59 | 5.82 | 7 | 6", accessed: '2026-12-28'}
   - trait: inflorescence_length
-    min: 0.0433
-    typical: 0.10
-    max: 0.1754
+    min: 0.0606
+    typical: 0.09595
+    max: 0.1423
     unit: m
-    context: spike length without awns; two panels (232 accessions; Chinese landraces and modern cultivars)
+    context: >-
+      Ear length from the base of the rachis (first rachis node) to the tip of the terminal spikelet, awns excluded,
+      measured on main tillers. Min and max are the limits of a bread wheat RIL population over four environments
+      (6.06-14.23 cm); 40 diverse genotypes gave 6.31-12.95 cm, a rainfed panel 7.6-11.6 cm, and 566 accessions
+      averaged 9.595 ± 1.497 cm. The three ear rows are tied (density = spikelets per ear / ear length): the top
+      of this row (0.1423 m) needs 22 or more spikelets at the minimum density of 153 per m (22/0.1423 = 155 per
+      m), which the spikelets_per_inflorescence row allows (max 25.15, from the Chinese core collection).
     sources:
-      - ref: doi:10.3390/ijms231810575
-        quote: "SL, cm | 10.88 | 4.33 | 16.75 | 1.75 | 16.09 | 0.25 | 9.86 | 5.17 | 15.17"
-        accessed: 2026-12-08
-      - ref: doi:10.1186/s12870-024-05841-8
-        quote: "SL (cm) | 10.54 ± 0.15 | 6.03 | 13.98 | 17.64 | 2.07 | | 9.77 ± 0.08 | 6.56 | 17.54"
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.1186/s12870-022-03968-0", quote: "E4 | 10.34 | 9.01 | 6.06 | 13.28 | 10.00 | 1.90 | 19.00", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-022-03968-0", quote: "E2 | 11.47 | 7.98 | 6.70 | 14.23 | 10.24 | 1.18 | 11.52", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-022-03968-0", quote: "SL was measured from the first rachis node to the top of the uppermost spikelet excluding the awns.", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "SYN-50 | 92.60 g | 13.18 m | 3.55 q | 23.25 m-s | 44.51 o | 6.31 q", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.3390/plants15182787", quote: "spike length from 7.6 cm (ENVOY) to 11.6 cm (HİLAR)", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-026-08258-7", quote: "spike length had a mean of 9.595 ± 1.497 cm", accessed: '2026-12-28'}
   - trait: spikelets_per_inflorescence
-    min: 17.37
-    typical: 20.2
+    min: 11.54
     max: 25.15
     unit: count
-    context: Chinese landraces (18.23-24.84) and modern cultivars (17.37-25.15)
+    context: >-
+      Spikelets on the main ear, counted from the basal spikelet (first rachis node) to the terminal spikelet.
+      Forty diverse bread wheat genotypes in south Punjab gave genotype means of 11.54 (SYN-31) to 20.73 (Line
+      9733) over three districts. A Chinese wheat mini core collection of 481 accessions (157 landraces, 324
+      modern cultivars) counted the spikelets with grain and gave 18.23-24.84 (mean 20.54 ± 0.08) in the
+      landraces and 17.37-25.15 (mean 19.93 ± 0.05) in the modern cultivars: the ear carries at least that many
+      spikelets. The row's max is the modern-cultivar maximum of that panel; with it the top of the
+      inflorescence_length row (0.1423 m) and the top of the spike_compactness row (363 per m) are jointly
+      reachable, each needing 22 or more spikelets (22/0.1423 = 155 per m; 22/0.0606 = 363 per m).
     sources:
-      - ref: doi:10.1186/s12870-024-05841-8
-        quote: "SN (number) | 20.54 ± 0.08 | 18.23 | 24.84 | 5.10 | 2.05 | | 19.93 ± 0.05 | 17.37 | 25.15"
-        accessed: 2026-12-08
-  - trait: florets_per_spikelet
-    min: 2
-    max: 6
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "SYN-31 | 95.02 g | 14.75 l | 3.75 o-q | 22.77 q-s | 47.33 lm | 6.95 oq | 11.54 p", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "Line 9733 | 104.53 a | 24.36 a | 7.95 ab | 27.44 a | 52.64 a | 12.72 ab | 20.73 a", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-024-05841-8", quote: "SN (number) | 20.54 ± 0.08 | 18.23 | 24.84 | 5.10 | 2.05 |  | 19.93 ± 0.05 | 17.37 | 25.15 | 4.67 | 2.03 | 39.96 | -0.61***", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-024-05841-8", quote: "spikelet number per spike was the number of spikelets with grain", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1093/plphys/kiaf666", quote: "Each rachis is a central axis whose alternating nodes bear single spikelets; the intervening internodes act as spacers whose lengths determine spikelet spacing. We therefore first counted the total node number (equivalent to SNS) and summed internode lengths to obtain rachis length (RL).", accessed: '2026-12-28'}
+  - trait: spike_compactness
+    min: 153
+    typical: 235
+    max: 363
+    unit: count_per_m
+    derived: "spikelets per cm x 100: the quoted sources give 1.53-3.63 spikelets per cm of spike length"
+    context: >-
+      Spikelet density, the number of spikelets per unit length of the ear (spikelets per metre, awns excluded): a bread
+      wheat RIL population over four environments ran 1.53-3.63 spikelets per cm, BLUP mean 2.35. UPOV grades the same
+      quantity in classes (lax, medium, dense). On one ear density = spikelets per ear / ear length: the top of this
+      row (363 per m) at the shortest ear of the row (0.0606 m) needs 22 spikelets (22/0.0606 = 363 per m), which
+      the spikelets_per_inflorescence row allows (max 25.15); an ear with 20 spikelets and a 0.0606 m ear reaches
+      only 330 per m.
+    sources:
+      - {ref: "https://doi.org/10.1186/s12870-022-03968-0", quote: "SCN | E1 | 2.21 | 2.78 | 1.53 | 3.47 | 2.34 | 0.32 | 13.68 | 0.89", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-022-03968-0", quote: "E4 | 2.23 | 2.52 | 1.63 | 3.63 | 2.38 | 0.31 | 13.03", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-022-03968-0", quote: "SCN was calculated by dividing the number of spikelets per spike by the SL.", accessed: '2026-12-28'}
+  - trait: grain_number
+    min: 28
+    typical: 42.25
+    max: 49
     unit: count
+    context: >-
+      Grains per main ear (grains set and filled): a rainfed bread wheat panel ran 28-49 grains per spike; 566
+      accessions averaged 42.25 ± 6.842; 40 diverse genotypes gave genotype means of 28.87-35.31 grains per spike.
     sources:
-      - ref: https://en.wikipedia.org/wiki/Wheat
-        quote: "The flowers are grouped into spikelets, each with between two and six flowers."
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.3390/plants15182787", quote: "14STEMRRSN the highest number of grains per spike (28–49 across the panel)", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-026-08258-7", quote: "Notably, number of grains per spike was, on average, 42.25 ± 6.842.", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "Line-B6 | 94.81 g | 14.63 lm | 3.57 q | 22.28 s | 46.07 mn | 6.33 q | 12.40 p | 28.87 q", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "Line A9 | 103.722 a | 23.67 ab | 8.55 a | 27.80 a | 52.20 ab | 12.66 a-c | 20.05 a | 35.31 a", accessed: '2026-12-28'}
   - trait: awn_length
-    min: 0.0
-    typical: 0.053
-    max: 0.098
+    organ_form: awned
+    min: 0.0283
+    max: 0.083
     unit: m
-    context: 287 (mostly winter) genotypes; 0 = awnless; awned types are more frequent in hot, drought-prone regions
+    context: >-
+      Length of the awns of the lemma at the tip of the ear, on the awned form (awnless plants carry none). A
+      566-accession bread wheat core collection averaged 4.655 ± 1.827 cm and 287 accessions averaged 5.718 ± 1.806
+      (E1), 5.286 ± 1.550 (E2) and 4.915 ± 1.675 cm (E3), each with a minimum of 0.000 because both panels include
+      awnless accessions. The row's min is the core collection's mean less 1 SD (4.655 - 1.827 = 2.83 cm): mean less
+      2 SD (1.0 cm) sits in the awnless tail of the panel and admitted awns that do not project beyond the ear,
+      while the awned form's awns are long bristles. The max is mean + 2 SD (8.3 cm); the longest awned accessions
+      reached 9.7-9.8 cm in a season, an extreme of one accession in one environment, kept out of the row.
     sources:
-      - ref: doi:10.1186/s12870-021-03180-6
-        quote: "Awn length (cm) | E1 | 258 | 5.718 | 1.806 | 0.000 | 9.700"
-        accessed: 2026-12-08
-      - ref: doi:10.1186/s12870-021-03180-6
-        quote: "E2 | 249 | 5.286 | 1.550 | 0.000 | 9.800"
-        accessed: 2026-12-08
-      - ref: https://en.wikipedia.org/wiki/Wheat
-        quote: "Depending on variety, wheat may be awned or not."
-        accessed: 2026-12-08
-
-  - trait: row_spacing
-    min: 0.10
-    typical: 0.20
-    max: 0.30
+      - {ref: "https://doi.org/10.1186/s12870-026-08258-7", quote: "and awn length averaged 4.655 ± 1.827 cm", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-021-03180-6", quote: "E1 | 258 | 5.718 | 1.806 | 0.000 | 9.700 | 5.900 | 0.316 | 0.375", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-021-03180-6", quote: "E2 | 249 | 5.286 | 1.550 | 0.000 | 9.800 | 5.500 | 0.293", accessed: '2026-12-28'}
+  - trait: peduncle_length
+    min: 0.1318
+    max: 0.2436
     unit: m
-    context: field trials (plots); 20 cm is the most common
+    context: >-
+      Length of the peduncle (the uppermost internode, from the flag leaf node to the base of the ear) on the main tiller
+      of 40 diverse bread wheat genotypes, genotype means over three districts (13.18 cm in SYN-50 to 24.36 cm in Line
+      9733). Only one source gives a measured range.
     sources:
-      - ref: doi:10.3389/fpls.2024.1501029
-        quote: "Each row was 2.0 m in length with 20 plants, and the row spacing was 10 cm."
-        accessed: 2026-12-08
-      - ref: doi:10.1007/s00122-024-04701-1
-        quote: "The experimental unit within each replicate was a four-row plot that was 1.25 m long with an inter-row spacing of 20 cm."
-        accessed: 2026-12-08
-      - ref: doi:10.1038/s41598-026-47633-0
-        quote: "Row length was 3 m with a row spacing of 30 cm and a plant spacing of 15 cm."
-        accessed: 2026-12-08
-  - trait: plant_density
-    min: 83
-    typical: 165
-    max: 333
-    unit: plants_m2
-    context: low and high density canopies; establishment of 153-176 plants per m2 in a field trial
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "SYN-50 | 92.60 g | 13.18 m | 3.55 q | 23.25 m-s | 44.51 o | 6.31 q", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "Line 9733 | 104.53 a | 24.36 a | 7.95 ab | 27.44 a | 52.64 a | 12.72 ab | 20.73 a", accessed: '2026-12-28'}
+  - trait: upper_internode_diameter
+    min: 0.00126
+    max: 0.00246
+    unit: m
+    context: >-
+      Diameter of the upper (uppermost) internode of the culm - the peduncle, the top internode of the straw
+      that carries the ear - measured on stem cross-sections of 97 spring bread wheat varieties and breeding
+      lines over three seasons in the West Siberian forest-steppe (1.26-2.46 mm, at least 10 plants per
+      variety, heritability 59%). This row describes the top internode only: the culm's lower (basal)
+      internodes are a different part of the straw (the source notes that the diameter of both upper and
+      lower internodes has been claimed to matter for lodging) and no source in the knowledge base measures
+      their diameter (see build_gaps.stem_diameter). One source only.
     sources:
-      - ref: doi:10.3389/fpls.2025.1490483
-        quote: "Two treatments were established: a low planting density canopy (T1, 83 plants/m²) and a high planting density canopy (T2, 333 plants m-2)"
-        accessed: 2026-12-08
-      - ref: doi:10.1002/csc2.21115
-        quote: "a nonsignificant difference (153–176 plants m−2) was observed between the two planting systems"
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.18699/vjgb-22-82", quote: "The plants’ height and upper internode diameter varied from 54 to 105 cm and from 1.26 to 2.46 mm, respectively, and depended on a vegetation season", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.18699/vjgb-22-82", quote: "Some authors claim both the length and diameter of both upper and lower internodes in wheat matters for the plant’s resistance to lodging", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.18699/vjgb-22-82", quote: "To measure the upper internode diameter, stem crosssections were fixed in ethanol (96 %) and dyed in 1 % safranin solution (Safranin O, LLC ‘Dia-M’) to be photographed using a stereoscopic microscope Altami СМ0655 (LLC ‘Altami’) equipped with a camera Altami UCOS5100KPA.", accessed: '2026-12-28'}
 
 relations:
-  # ratio: the flag leaf's length / width stays in its row above. correlation: plant height with flag leaf length
-  # and width in one bread wheat panel; the same paper finds no correlation between length and width, so that pair
-  # is left independent. Other pairs have no bread wheat source in the KB (a tetraploid population's table was
-  # left out).
-  - kind: ratio
-    trait: flag_leaf_length_width_ratio
-    of: [flag_leaf_length, flag_leaf_width]
-    context: definition from the source; the range (5.69-24) is the trait's own row, from two bread wheat papers
+  - kind: correlation
+    traits: [plant_height, peduncle_length]
+    r: 0.72
+    context: 40 diverse bread wheat genotypes, three districts (Table 4, PH against PDL)
     sources:
-      - ref: doi:10.1186/s12870-026-08859-2
-        quote: "The FLA and the FLR were calculated by the formulas FLA = (FLL × FLW) × 0.75 and FLR = FLL/FLW."
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "PH | 0.7629** | 0.5784** | 0.6347** | 0.5244** | 0.8308* | 0.7199**", accessed: '2026-12-28'}
+  - kind: correlation
+    traits: [plant_height, inflorescence_length]
+    r: 0.46
+    context: 40 diverse bread wheat genotypes, three districts (Table 4, PH against SPL)
+    sources:
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "SPL | 0.7839** | 0.3049* | 0.6259** | 0.7135** | 0.6291** | 0.8840* | 0.4576*8", accessed: '2026-12-28'}
+  - kind: correlation
+    traits: [plant_height, grain_number]
+    r: 0.52
+    context: 40 diverse bread wheat genotypes, three districts (Table 4, PH against NGPS)
+    sources:
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "PH | 0.7629** | 0.5784** | 0.6347** | 0.5244** | 0.8308* | 0.7199**", accessed: '2026-12-28'}
+  - kind: correlation
+    traits: [plant_height, tillers_per_plant]
+    r: 0.83
+    context: 40 diverse bread wheat genotypes, three districts (Table 4, PH against NTPP)
+    sources:
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "PH | 0.7629** | 0.5784** | 0.6347** | 0.5244** | 0.8308* | 0.7199**", accessed: '2026-12-28'}
+  - kind: correlation
+    traits: [peduncle_length, inflorescence_length]
+    r: 0.88
+    context: 40 diverse bread wheat genotypes, three districts (Table 4, PDL against SPL)
+    sources:
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "SPL | 0.7839** | 0.3049* | 0.6259** | 0.7135** | 0.6291** | 0.8840* | 0.4576*8", accessed: '2026-12-28'}
+  - kind: correlation
+    traits: [inflorescence_length, grain_number]
+    r: 0.71
+    context: 40 diverse bread wheat genotypes, three districts (Table 4, SPL against NGPS); a 566-accession core collection gave r = 0.351 for the same pair
+    sources:
+      - {ref: "https://doi.org/10.1371/journal.pone.0265344", quote: "SPL | 0.7839** | 0.3049* | 0.6259** | 0.7135** | 0.6291** | 0.8840* | 0.4576*8", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1186/s12870-026-08258-7", quote: "spike length showed a weak positive correlation with the number of grains per spike (r = 0.351)", accessed: '2026-12-28'}
   - kind: correlation
     traits: [plant_height, flag_leaf_length]
     r: 0.40
-    context: 272 US hard winter wheat accessions, three environments
+    context: 272 accessions of US hard winter wheat, combined across three environments
     sources:
-      - ref: doi:10.1007/s00122-024-04701-1
-        quote: "Plant height showed a significant positive correlation with FLL (r = 0.40, P ≤ 0.001), a nonsignificant correlation with FLANG (0.09), but a significant negative correlation with FLW (r = − 0.16, P ≤ 0.01)"
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "Plant height showed a significant positive correlation with FLL (r = 0.40, P ≤ 0.001), a nonsignificant correlation with FLANG (0.09), but a significant negative correlation with FLW (r = − 0.16, P ≤ 0.01).", accessed: '2026-12-28'}
   - kind: correlation
     traits: [plant_height, flag_leaf_width]
     r: -0.16
-    context: 272 US hard winter wheat accessions, three environments
+    context: 272 accessions of US hard winter wheat, combined across three environments
     sources:
-      - ref: doi:10.1007/s00122-024-04701-1
-        quote: "Plant height showed a significant positive correlation with FLL (r = 0.40, P ≤ 0.001), a nonsignificant correlation with FLANG (0.09), but a significant negative correlation with FLW (r = − 0.16, P ≤ 0.01)"
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.1007/s00122-024-04701-1", quote: "Plant height showed a significant positive correlation with FLL (r = 0.40, P ≤ 0.001), a nonsignificant correlation with FLANG (0.09), but a significant negative correlation with FLW (r = − 0.16, P ≤ 0.01).", accessed: '2026-12-28'}
+  - kind: correlation
+    traits: [plant_height, upper_internode_diameter]
+    r: 0.20
+    context: >-
+      97 spring bread wheat varieties and breeding lines over three seasons in West Siberia (Spearman rank
+      correlation of plant height against the diameter of the upper internode; the same panel gave lodging
+      resistance against upper internode diameter r = 0.35)
+    sources:
+      - {ref: "https://doi.org/10.18699/vjgb-22-82", quote: "The correlations between the height and the diameter were found to be weak (r = 0.20**).", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.18699/vjgb-22-82", quote: "spearman’s rank correlations that showed statistically significant negative correlations between the lodging and height (r = –0.48***) and positive – between the lodging and upper internode diameter (r = 0.35***)", accessed: '2026-12-28'}
+build_gaps:
+  stem_diameter: >-
+    No source in the knowledge base gives the diameter of the culm as a whole, or of its lower (basal)
+    internodes: the lodging reviews (fpls.2026.1925460, fpls.2026.1956108) state that basal internode
+    dimensions, stem diameter and culm wall thickness decide lodging without giving values, and the wheat
+    phenotyping papers did not measure them. Searched "basal internode diameter", "stem wall thickness",
+    "culm diameter", "stem diameter mm", "peduncle diameter", "internode diameter". The only measured diameter
+    is the UPPER internode (the peduncle, the top internode of the straw): 1.26-2.46 mm, see the
+    upper_internode_diameter row; it is not the diameter of the culm below. The builder sets the culm
+    diameter from its own choice and the reviewer judges how it looks.
+  spike_width: >-
+    No source in the knowledge base gives the width of the ear in mm or cm for the crop: the 3D spike scanning paper
+    measures cross-sectional area profiles but reports no values in the text, and the ear papers measure length,
+    spikelet number and density only. Searched "spike width", "ear width", "spikelet width". The builder takes the ear
+    width from ear length, spikelet number and spike_compactness.
+  adult_leaf_number: >-
+    The knowledge base gives only upper limits ("Winter wheat generally produces up to 15 leaves per shoot, and spring
+    wheat up to 9") and no measured range of leaves per shoot for the crop; searched "number of leaves per plant",
+    "leaves on main stem", "leaf number" with wheat.
+  leaf_length: >-
+    No source gives the length of the lower (non-flag) leaf blades of the crop: the leaf papers measure the flag leaf
+    only (FLL, FLW, FLA, FLANG) or leaf area index of the canopy. Searched "leaf blade length", "leaf length lower
+    leaves", "twentieth leaf".
+  leaf_width: >-
+    No source gives the width of the lower (non-flag) leaf blades of the crop; only the flag leaf width is measured
+    (see leaf_length).
+  grain_length: >-
+    Grain length is measured by the sources (kernel length, GL) but no measured range in mm for the crop was found in
+    the knowledge base text (the values sit in supplementary tables); searched "grain length", "kernel length".
+  grain_width: >-
+    Grain width is measured by the sources (kernel width, GW) but no measured range in mm for the crop was found in the
+    knowledge base text; searched "grain width", "kernel width".
+
+single_source:
+  tillers_per_plant: >-
+    The only measured range of tillers per plant on crop plants is the 40-genotype field panel (3.55-8.55, counted
+    on field plants in south Punjab); the other sources (13 Indian genotypes sown 20 x 10 cm: 10-13 effective
+    tillers; a spaced Fielder crop: 16.9; Wikipedia's "up to 35") are thin-stand or spaced contexts, so one source
+    gives the row's range.
+
+same_for_types:
+  inflorescence_length: >-
+    No source measures ear length separately for tall and semi-dwarf plants: the length difference between the types
+    sits in the internodes below the ear (025-07076-7: the spike extension and the top five internodes of modern
+    cultivars are 4.1-6.2 cm shorter than those of landraces, while their ears are 1.3 cm longer), and the panels that
+    give ear length (RILs, 40 genotypes, rainfed panel, 566 accessions) mix both types.
+  peduncle_length: >-
+    No source gives peduncle length per plant type (the 40-genotype panel that gives it mixes both heights); the
+    peduncle is one of the internodes the reduced-height alleles shorten (025-07076-7: spike extension length reduced
+    5.3 cm in modern cultivars), but no per-type value is reported.
+  flag_leaf_length: >-
+    The flag leaf panels that give it (272 US winter wheat accessions, 166 Chinese cultivars, a mapping population)
+    mix tall and semi-dwarf plants; no source reports flag leaf length per plant type.
+  flag_leaf_width: >-
+    No source reports flag leaf width per plant type; the panels that give it mix both types.
+  flag_leaf_area: >-
+    No source reports flag leaf area per plant type; the panels that give it mix both types.
+  flag_leaf_angle: >-
+    No source reports flag leaf angle per plant type; the panels that give it mix both types (the height difference
+    between the types is in the stem, not in the flag leaf attitude).
+  awn_length: >-
+    No source reports awn length per plant type; the core collection that gives it mixes tall and semi-dwarf
+    accessions.
+  tillers_per_plant: >-
+    The field panel that gives tillers per plant mixes both types; no source reports tillers per plant per plant type.
+  spikelets_per_inflorescence: >-
+    The field panel that gives spikelets per ear mixes both types; no source reports spikelet number per plant type.
+  grain_number: >-
+    The panels that give grains per spike (rainfed panel, 566 accessions, 40 genotypes) mix both types; no source
+    reports grains per ear per plant type.
+  spike_compactness: >-
+    The RIL population that gives spikelet density segregates for both heights; no source reports spikelet density per
+    plant type.
+  upper_internode_diameter: >-
+    The 97-variety panel that gives the upper internode diameter mixes heights (its plants ran 54-105 cm, and the
+    authors grouped 19 of them as semi-dwarfs and the rest as taller); no source reports stem diameter per plant type.
+
+form_sizes:
+  awnless: >-
+    No size: the form is the absence of the organ (UPOV "both absent", neither awns nor scurs), its awn length is nil.
+  scurred: >-
+    No length found for scurs: UPOV names the class (scurs present, the short stiff tips of the glumes and lemmas at
+    the tip of the ear) without a length, and the "awnletted (short awns)" class of the bread wheat subspecies panel
+    has no measurement either. Searched "scur length", "awnletted", "short awns" in the knowledge base.
+  tapering: >-
+    No width per class: searched ear width at base, middle and tip and the outline classes; the knowledge base gives
+    only overall ear length, spikelet number and spikelet density, so the outline is made from those and the form's
+    description.
+  parallel_sided: >-
+    No width per class (see tapering): the ear outline is drawn from ear length, spikelet number and the form's
+    description.
+  slightly_clavate: >-
+    No width per class (see tapering): the ear outline is drawn from ear length, spikelet number and the form's
+    description.
+  strongly_clavate: >-
+    No width per class (see tapering): the ear outline is drawn from ear length, spikelet number and the form's
+    description.
+  fusiform: >-
+    No width per class (see tapering): the ear outline is drawn from ear length, spikelet number and the form's
+    description.
+  lax: >-
+    No density value found for the class: the sources give the crop's spikelet density as a continuous range
+    (1.53-3.63 spikelets per cm, see spike_compactness) but no value for UPOV's lax, medium and dense classes.
+    Searched "spike density class", "lax ear", "spikelet density" in the knowledge base.
+  medium: >-
+    No density value found for the class (see lax); the class is drawn from the spike_compactness range and the
+    form's description.
+  dense: >-
+    No density value found for the class (see lax); the class is drawn from the spike_compactness range and the
+    form's description.
+  glaucous: >-
+    No size: the form is a wax bloom (a colour and coating of the ear and glume surface), described by a glaucousness
+    score (0-4), not a dimension.
+  non_glaucous: >-
+    No size: the form is the absence of the wax bloom (glossy surface), a colour.
+  white: >-
+    No size: the form is the colour of the glumes (pale straw to white).
+  coloured: >-
+    No size: the form is the colour of the glumes (pigmented red, brown or dark).
+  glaucous_blade: >-
+    No size: the form is a wax bloom (a colour and coating of the flag leaf blade), scored as a glaucousness rating.
+  non_glaucous_blade: >-
+    No size: the form is the absence of the wax bloom on the blade (glossy), a colour.
+  erect: >-
+    No degree band found for the class: the sources score flag leaf angle in classes (droopy, semi-erect, erect) but
+    give no degree values per class; the measured range of the crop is the flag_leaf_angle row (19.8-107.7 deg).
+    Searched "flag leaf angle erect", "leaf angle class", "FLANG" in the knowledge base.
+  semi_erect: >-
+    No degree band found for the class (see erect); the class is drawn between the droopy and erect forms of the
+    flag_leaf_angle range.
+  droopy: >-
+    No degree band found for the class (see erect); the class is the drooping end of the flag_leaf_angle range.
 
 conditions:
-  - id: nitrogen_deficiency
-    kind: nutrient
-    visible: slow growth; uniform yellowing, older leaves first; smaller leaves and shoots
-    effects:
-      - {trait: leaf_chlorophyll, change: decrease}
-      - {trait: flag_leaf_length, change: decrease}
-    sources:
-      - ref: https://ipm.ucanr.edu/home-and-landscape/nitrogen-deficiency/
-        quote: "Slow growth and uniform yellowing of older leaves are usually the first symptoms of nitrogen (N) deficiency. Nitrogen-deficient plants produce smaller than normal fruit, leaves, and shoots"
-        accessed: 2026-12-08
   - id: drought
     kind: water
-    visible: rolled flag leaves, smaller leaves, early leaf senescence, shorter plants
+    visible: >-
+      Flag leaves droop and roll, leaf wax increases, lower leaves yellow early.
     effects:
-      - {trait: flag_leaf_length, change: decrease}
-      - {trait: plant_height, change: decrease}
+      - {trait: flag_leaf_angle, change: increase, by: "drooping of the flag leaf blade (the drought-stressed and the over-watered treatments both increased the number of drooping genotypes)"}
     sources:
-      - ref: doi:10.3389/fpls.2022.1000877
-        quote: "Under drought stress, plants experience numerous morphological changes, such as reduced leaf size, leaf rolling, leaf senescence, and limited leaf extension"
-        accessed: 2026-12-08
-      - ref: doi:10.3390/ijms231810575
-        quote: "PH, cm | 101.15 | 47.50 | 139.00 | 21.12 | 20.88 | 0.75 | 112.84"
-        accessed: 2026-12-08
-  - id: leaf_rust
-    kind: disease
-    visible: reddish orange pustules scattered or clustered on the upper leaf surface; dark and shiny as the plant matures
-    effects: []
+      - {ref: "https://doi.org/10.1371/journal.pone.0283347", quote: "The result of this study revealed that flag leaf angle drooping occurs due to two main reasons: water stress and over watering.", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1371/journal.pone.0283347", quote: "Genotypes with narrow flag leaves, erect flag leaf angles, fully rolled flag leaves, heavily waxed leaves, and resistant to disease manifested tolerance to drought stress.", accessed: '2026-12-28'}
+  - id: late_sowing_cold
+    kind: temperature
+    visible: >-
+      Spring-sown or late-sown crops stay short, tiller less and form shorter ears with fewer spikelets.
+    effects:
+      - {trait: tillers_per_plant, change: decrease, by: "effective tiller number per plant decreased in late sowing"}
+      - {trait: plant_height, change: decrease, by: "30.4%-39.9% reduction in the Ji Mai series"}
+      - {trait: inflorescence_length, change: decrease, by: "significant reduction in spike length in most varieties"}
     sources:
-      - ref: https://ipm.ucanr.edu/agriculture/small-grains/leaf-rusts-of-wheat-and-barley-crown-rust-of-oats/
-        quote: "Pustules on wheat are reddish orange and scattered or clustered on upper leaf surfaces."
-        accessed: 2026-12-08
-      - ref: https://en.wikipedia.org/wiki/Wheat_leaf_rust
-        quote: "Small brown pustules develop on the leaf blades in a random scatter distribution."
-        accessed: 2026-12-08
-  - id: lodging
-    kind: mechanical
-    visible: stems bent over or lying flat after wind and rain; tall plants lodge more
-    effects: []
-    sources:
-      - ref: https://en.wikipedia.org/wiki/Wheat
-        quote: "reduce lodging, when a tall ear stalk falls over in the wind."
-        accessed: 2026-12-08
+      - {ref: "https://doi.org/10.1016/j.abiote.2026.100086", quote: "Late sowing generally resulted in a significant reduction in spike length in most varieties", accessed: '2026-12-28'}
+      - {ref: "https://doi.org/10.1016/j.abiote.2026.100086", quote: "late sowing resulted in decreased effective tiller number per plant (D) and plant height (E) across most varieties (e.g., a 30.4%–39.9% reduction in the Ji Mai series)", accessed: '2026-12-28'}
 
-notes: >
-  Gaps (nothing usable in the KB, 2026-12-08): phyllochron values (only definitions and a cited title), leaf angle
-  (one paper, flag leaf 68-72 degrees, reference direction not stated), leaf chlorophyll in µg/cm² (papers report
-  SPAD units only), final leaf number (Wikipedia gives only maxima: 15 winter, 9 spring), tiller angle, internode
-  length. Tiller numbers from breeding trials are for widely spaced plants; field stands carry fewer.
+notes: >-
+  What the knowledge base lacks and what was left out. (1) Wild plants, other subspecies and other species: values
+  from T. aestivum ssp. compactum, sphaerococcum, spelta or macha (hulled or compact ears, hemispherical grains) are
+  other subspecies and are not used; tetraploid (durum/dicoccum) values are not used; values from mutants (tabri1,
+  tatfl1, ot2) are not used except where they state the wild-type (Fielder) value. (2) Extremes not used as a range:
+  "winter crops may have up to 35 tillers" (Wikipedia) and "Winter wheat generally produces up to 15 leaves per shoot,
+  and spring wheat up to 9" are upper limits only, so tillers are given from the field panel (3.55-8.55) and leaf
+  number is a build gap. (3) Days after sowing: the knowledge base has no single study that gives days after sowing
+  for every BBCH stage of one wheat crop, so the stages combine studies and sowing seasons: emergence (12.5-15.1 d) and
+  maturity (145.8-151.1 d) from field bread wheat lines in northern Pakistan; heading at 75 d from spring wheat
+  Fielder; anthesis 72-81 days after emergence and maturity 110-121 days after emergence from 12 spring CIMMYT lines in
+  northwest Mexico; a rainfed winter wheat panel headed at 139-152 d and flowered at 145-160 d (later than the maturity
+  above, so it is not used for the stages); 13 Indian genotypes headed at 78-85 d and ripened at 127-130 d; between
+  the anchored stages the days are placed monotonically. A 287-accession winter wheat panel in Korea took a much
+  longer season (days to heading 168-218, days to maturity 209-258) and is not used for the stages, which describe
+  the ~150-day crop; the card therefore describes the spring/early-sown calendar of the sources used. (4) Traits
+  measured by the sources but not put on the card: thousand-grain weight (24.5-35.8 g; 566 accessions 41.3 ± 5.4 g),
+  grain yield, harvest index, canopy chlorophyll (SPAD), leaf rolling, glaucousness scores, grain colour, phenol test -
+  the first two have no vocabulary trait and the rest are conditions or scores; grain length and width are measured by
+  the sources but their values sit in supplementary tables not in the knowledge base text (see build_gaps).
+  (5) Relations: correlations were taken from the correlation table of the 40-genotype field panel (Table 4) and from
+  the sentences of the flag leaf morphology and core-collection studies; the same table also correlates chlorophyll
+  index, grain yield and thousand-grain weight, which are not traits of this card, and gives spikelet number against
+  spike length as a strong negative (r = -0.61) which is left out because it conflicts with the spike_compactness
+  ratio row. (6) Architecture facts the sources do not state are left out (leaf blade direction, the angle of the
+  spikelet against the rachis, the length of the auricles/ligule). (7) Traits without a second source
+  (spikelets_per_inflorescence, spike_compactness, peduncle_length) have only one measured population range each; the
+  other papers in the knowledge base report no values for them. (8) The single-source warning the card check first
+  gave for tillers_per_plant was closed by a second panel (13 Indian genotypes, 10-13 effective tillers under
+  non-stress, 7-10 under terminal heat). (9) Stem diameter (answered to the builder): the knowledge base gives one
+  measured diameter, the upper internode diameter of 97 spring bread wheat varieties (1.26-2.46 mm, stem
+  cross-sections, three seasons, West Siberia; vjgb-22-82) - the peduncle, the top internode of the straw. No
+  source measures the lower (basal) internodes or the culm wall thickness: searched "basal internode diameter",
+  "stem wall thickness", "culm diameter", "stem diameter mm", "peduncle diameter", "internode diameter", and the
+  lodging reviews (1925460, 1956108) state that basal internode dimensions, stem diameter and culm wall thickness
+  decide lodging without giving values. The measured trait is carried as the new-term row upper_internode_diameter
+  (organ peduncle), not as stem_diameter: the vocabulary's stem_diameter is the greatest diameter of the stem
+  across its axis, which no source gives, and peduncle_top_diameter is the diameter at the tip of the peduncle,
+  where the source does not say the cross-sections were taken. stem_diameter is a build_gaps entry: the culm's
+  diameter is the builder's choice. (10) Stage organ lists
+  (answered to the builder): a wheat seedling has a short compressed stem axis below its leaves, so stem and
+  stem_node are present from BBCH 1; the young ear is formed inside the leaf sheaths from stem elongation
+  (Wikipedia: the ear, not visible at this stage, is about 1 cm in size at Zadoks 31) and is the organ that swells
+  the flag leaf sheath at booting (PO:0007014), so spike_inflorescence is listed from BBCH 3; the peduncle (the
+  internode above the flag leaf node) is listed from BBCH 3, when the card already has the flag leaf. The ear's
+  parts (rachis, spikelets, glumes, awns) are listed from BBCH 5, when the ear emerges and the card's part-level
+  sources describe it. (11) Flag leaf area (answered to the builder): the sources compute area as 0.75-0.77 x
+  length x width, and the 272-accession panel found no significant correlation among FLL, FLW and FLANG, so area
+  is not an independent dimension: the row's ends are now the areas the card's own length and width rows allow
+  (0.75 x 13.50 cm x 1.00 cm = 10.1 cm2 to 0.77 x 31.20 cm x 2.77 cm = 66.5 cm2), replacing the narrower panel
+  values (13.7-37.06 cm2) that rejected blades built at their drawn length and width; the plant_height ~
+  flag_leaf_area correlation (r = 0.63, 40-genotype table) is removed because the area of a built blade follows
+  its length and width, the rows correlated with height (r = 0.40 and -0.16). (12) Ear rows (answered to the
+  builder): the three ear rows are tied by density = spikelets per ear / ear length. With the spikelet row's
+  old max (20.73, i.e. 20 spikelets) the top of inflorescence_length (0.1423 m) and of spike_compactness
+  (363 per m) could not be reached (each needs 22 spikelets). A new source widens the spikelet row: the Chinese
+  wheat mini core collection (481 accessions; 10.1186/s12870-024-05841-8, Table 1) counts spikelets with grain
+  as 17.37-25.15 in 324 modern cultivars (19.93 ± 0.05) and 18.23-24.84 in 157 landraces (20.54 ± 0.08); the
+  row's max is now 25.15, so both gaps close (22/0.1423 = 155 per m, 22/0.0606 = 363 per m). The same Table 1
+  also gives measured ranges for grain length (5.60-7.80 mm; modern cultivars 5.71-7.51, 6.71 ± 0.02 mm) and
+  grain width (2.64-3.80 mm; modern cultivars 3.04-3.80, 3.45 ± 0.02 mm) - the two build_gaps the builder
+  filled with constants; they were not added this session because the questions did not touch those rows. (13) Awn
+  length (answered to the reviewer, item 33): the row's min was the 566-accession core collection's mean less 2 SD
+  (4.655 - 2 x 1.827 = 1.0 cm) and sat in the awnless tail of that panel (both awn panels record a minimum of 0.000
+  because they include awnless accessions), so plants of the awned form could carry 1 cm awns and read as beardless;
+  the min is now the mean less 1 SD (2.83 cm), the max stays mean + 2 SD (8.3 cm), 9.7-9.8 cm in context only. (14)
+  Tillers per plant (answered to the reviewer, item 40): the row's max 13 came from thirteen Indian genotypes sown
+  20 x 10 cm (about 50 plants per m2, a thinned stand), while the field panel gives 3.55-8.55 on field plants; the
+  row's max is now 8.55, the thin-stand and spaced trials (10-13, 16.9, Wikipedia's 35) are context only, and
+  tillers_per_plant has a single_source entry (its only field range is the 40-genotype panel). (15) Flag leaf width
+  (answered to the reviewer, question 32): the row's max was 2.77 cm, the top of one parent line of the mapping
+  population (T1208, 1.53-2.77 cm over six environments, a single genotype), while the 272-accession US winter
+  wheat panel gives 1.0-1.6 cm and 166 cultivars 1.700 ± 0.239 cm; plants drawn from the old row carried
+  2.4-2.5 cm blades. The max is now the 166-cultivar mean + 2 SD (2.18 cm), the mapping parents' widths stay in
+  context as single-genotype extremes, and the derived flag_leaf_area row followed (max 0.77 x 31.20 x 2.18 =
+  52.4 cm2). The same case can be made for flag_leaf_length's max of 31.20 cm (T1208) against the 272-accession
+  panel's 28.9 cm and the 166-cultivar mean + 2 SD of 29.05 cm; it was left unchanged because no question touched
+  that row.

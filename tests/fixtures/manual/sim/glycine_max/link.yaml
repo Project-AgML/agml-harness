@@ -10,7 +10,7 @@
 #   none       no counterpart in the model
 foundation: helios:soybean
 helios: {core: v1.3.100, pyhelios: 0.1.44}
-card: cards/crops/fabaceae/glycine_max.yaml
+card: tests/fixtures/manual/crops/fabaceae/glycine_max.yaml
 code: foundation.py
 prototypes: [legume_pod]
 variants:

@@ -1,30 +1,37 @@
 # Crop libraries
 
-Crop libraries are versioned like the crop cards, because the project needs every result to be reproducible.
-A library is generated, so what gets recorded is the recipe and the per-plant data. Meshes and images are not stored.
+Final crop libraries, one folder per version. Agent runs keep their own libraries in `runs/<id>/library/`, which is
+not in git. An approved one is copied here as a new version.
+
+| library | plants | stages | built by |
+|---|---|---|---|
+| [`poaceae/triticum_aestivum/v1`](poaceae/triticum_aestivum/v1/) (bread wheat) | 128 (68 semi-dwarf, 60 tall) | BBCH 1–9 | agent run 13, DeepSeek V4 Flash, Dec 2026 |
+
+## A version
 
 ```
-library/<set>/<family>/<species>/<version>/
-  manifest.yaml   inputs with sha256 (card, simulation link, foundation code, prototypes, shared code, builder),
-                  software versions, git commit, sampling design and seed, growth stage, plants' hash
-  plants.jsonl    per plant: seed, group, trait targets, card rows, Helios settings, height calibration,
-                  measured traits (keyed by card trait id), extra measurements
+library/<family>/<species>/v<N>/
+  manifest.yaml    inputs with sha256 (card, build file, library code), batches used, plants' hash
+  plants.jsonl     one plant per line: seed, plant type, organ forms, trait targets and their card rows,
+                   Helios settings, measured traits, and the same at every growth stage
+  coverage.yaml    how much of each card range the plants cover, per plant type
+  batches/         the batches the plants were kept from: the design, and every plant grown in them
 ```
 
-- `reference/`: built by hand (Claude, 2026-12-08). It is used to score the Helios agent, the same way the reference
-  cards score the botanist.
-- Versions are append-only. If a card, link or foundation code changes, build a new version; never rewrite an old one.
-- Inputs:
-  - cards: `cards/<set>/crops/`
-  - simulation links and foundation code: `cards/<set>/sim/<species>/`
-  - shared organ code: `cards/<set>/sim/prototypes/`
-  - the builder and shared code: `sim/library/`
-- Renders are cached in `sim/out/library/` (not in git). They can differ by GPU and driver, so they are not part of
-  the record.
+Meshes and pictures are not stored. Every plant rebuilds from its record with Helios (`pyhelios3d`, version recorded
+in each batch).
 
+- **Inputs** are in git at the paths the manifest records:
+  - the card: `cards/crops/`;
+  - the builder's build file, plant types and Helios map: `cards/sim/<species>/`;
+  - the library code: `sim/library/`.
+- **Versions are never rewritten.** A changed card, build file or plant set becomes a new version. Versions saved
+  from the viewer are kept in `runs/custom-<name>/` until they are approved.
+
+```bash
+uv run python sim/library/check.py library/poaceae/triticum_aestivum/v1                          # hashes, ranges, forms
+sim/.venv-helios/bin/python sim/library/check.py --rebuild 3 library/poaceae/triticum_aestivum/v1  # rebuild and compare
 ```
-uv run python sim/library/check.py library/                        # hashes, re-sampled targets, settable traits measured
-sim/.venv-helios/bin/python sim/library/build.py rebuild <library>  # rebuild from the manifest and compare
-sim/.venv-helios/bin/python sim/library/build.py build <link dir> <library> --variant v2 --timelapse
-uv run python sim/library/report.py <out dir> <library> [<library> ...]
-```
+
+v1's check ends in FAIL on two weak correlations among the tall plants (see the main README), and then skips
+`--rebuild`.

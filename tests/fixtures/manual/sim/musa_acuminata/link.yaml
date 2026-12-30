@@ -11,7 +11,7 @@
 #   none       no counterpart in the model
 foundation: python:giant_herb
 helios: {core: v1.3.100, pyhelios: 0.1.44}     # the Context and visualizer only
-card: cards/crops/musaceae/musa_acuminata.yaml
+card: tests/fixtures/manual/crops/musaceae/musa_acuminata.yaml
 code: foundation.py
 prototypes: [giant_herb]
 variants:

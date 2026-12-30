@@ -10,7 +10,7 @@
 #   none       no counterpart in the model
 foundation: helios:wheat
 helios: {core: v1.3.100, pyhelios: 0.1.44}
-card: cards/crops/poaceae/triticum_aestivum.yaml
+card: tests/fixtures/manual/crops/poaceae/triticum_aestivum.yaml
 code: foundation.py         # this crop's Python on top of PyHelios (next to this file)
 prototypes: [grass_spike]   # shared organ code, in ../prototypes/<name>.py
 variants:                   # the libraries this link can build; each library records which one it used

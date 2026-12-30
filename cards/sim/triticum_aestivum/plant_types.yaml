@@ -1,0 +1,480 @@
+crop: Triticum aestivum
+
+# Wheat is grown as two structurally different plants, told apart by the length of the culm (the straw):
+# the old tall wheats whose culm and internodes elongate fully, and the semi-dwarf wheats of the Green
+# Revolution whose stem elongation is reduced by a gibberellin-insensitive Rht allele. Everything else
+# that varies (awns, ear outline, ear density, ear colour, glaucousness, flag leaf attitude) is a form of
+# one organ and is entered under organ_forms. Phenology (winter/spring), the seedling growth habit and the
+# pith of the straw are considered below.
+
+types:
+  tall:
+    description: >-
+      Culm of full length: cultivars and landraces with the wild-type height alleles (Rht-B1a, Rht-D1a),
+      whose culm and internodes elongate fully so the plant stands about 1.1-1.5 m and lodges under heavy
+      nitrogen; the pre-Green Revolution germplasm (old landraces and historical varieties) that is still grown.
+    sources:
+      - ref: https://doi.org/10.3390/ijms231911402
+        quote: "The average height of accessions without gibberellin-insensitive reduced-height alleles was 112 ± 3 cm"
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.3390/plants13192775
+        quote: "exhibiting two distinct peaks in each environment, representing the primary groups of more recent semi-dwarf varieties and the old germplasm (tall landraces and historical accessions)"
+        accessed: '2026-12-28'
+      - ref: https://en.wikipedia.org/wiki/Norin_10_wheat
+        quote: "Norin 10 grew to just two feet (60 - 100 cm) tall, instead of the usual four (150 cm)"
+        accessed: '2026-12-28'
+  semi_dwarf:
+    description: >-
+      Short-stemmed culm: modern cultivars carrying a gibberellin-insensitive reduced-height allele
+      (Rht-B1b, Rht-D1b or Rht-B1e) that shortens stem elongation, so the culm is short (about 60-100 cm
+      instead of the usual 150 cm), the plant lodges less and its ears are large relative to the straw;
+      the form in which most of the crop has been grown since the 1960s.
+    sources:
+      - ref: https://en.wikipedia.org/wiki/Norin_10_wheat
+        quote: "is a semi-dwarf wheat cultivar with very large ears"
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.3389/fpls.2016.01617
+        quote: "Rht-B1 and Rht-D1 are two gibberellins (GAs) insensitive dwarfing genes, and have a profound impact on stem elongation and vegetative dry-matter accumulation"
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.3390/ijms231911402
+        quote: "The accessions carrying Rht-D1b or Rht-B1e had a lower average plant height (91 ± 3 and 90 ± 5 cm, respectively) than those carrying Rht-B1b (98 ± 1 cm; here and further the means of BLUEs with the 95% confidence intervals are given)"
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.3390/plants13192775
+        quote: "includes 131 semi-dwarf varieties, mainly released after the 1960s"
+        accessed: '2026-12-28'
+
+organ_forms:
+  spike_inflorescence:
+    awns:
+      awnless:
+        description: >-
+          Ear without awns at its tip: the glumes and lemmas end in a shoulder and a short beak only, no
+          awn-like tip rises above the ear.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "both absent\ntoutes les deux absentes\nbeide fehlend\nambas ausentes\n(s) Gorda"
+            accessed: '2026-12-28'
+      scurred:
+        description: >-
+          Ear with scurs: the tips of the glumes/lemmas are drawn out into short, stiff points at the tip
+          of the ear, much shorter than awns.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "scurs present\narêtes présentes\nSpelzenspitzen vorhanden\npresencia de aristas\n(w) Apache, (s) Granary"
+            accessed: '2026-12-28'
+      awned:
+        description: >-
+          Awned (bearded) ear: long, bristle-like awns extend from the lemmas beyond the tip of the ear.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "awns present\nbarbes présentes\nGrannen vorhanden\npresencia de barbas\n(w) Solehio, (s) Sensas"
+            accessed: '2026-12-28'
+    shape:
+      tapering:
+        description: >-
+          Ear tapering (pyramidal) in profile: widest at the base and steadily narrowing to the tip, the
+          two sides converging upward.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "tapering\npyramidal\npyramidenförmig\npiramidal\n(w) Solveig, (s) Tybalt"
+            accessed: '2026-12-28'
+      parallel_sided:
+        description: >-
+          Ear parallel sided in profile: the same width from near the base to near the tip, its two sides
+          running straight and parallel.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "parallel sided\nà bords parallèles\nparallel\nbordes paralelos\n(w) Solehio, (s) Granary"
+            accessed: '2026-12-28'
+      slightly_clavate:
+        description: >-
+          Ear slightly clavate (club-shaped) in profile: the sides widen a little towards the tip, so the
+          upper third of the ear is a little broader than the base.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "slightly clavate\nlégèrement en massue\nleicht keulenförmig\nligeramente claviforme\n(w) Homeros"
+            accessed: '2026-12-28'
+      strongly_clavate:
+        description: >-
+          Ear strongly clavate (club-shaped) in profile: the ear widens markedly towards its upper end, the
+          top being clearly broader than the base.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "strongly clavate\nfortement en massue\nstark keulenförmig\nmuy claviforme\n(w) Vulcanus"
+            accessed: '2026-12-28'
+      fusiform:
+        description: >-
+          Ear fusiform (spindle-shaped) in profile: broadest in the middle, narrowing again towards both the
+          base and the tip.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "fusiform\nfusiforme\nspindelförmig\nfusiforme\n(w) Apache, (s) FD 1 24"
+            accessed: '2026-12-28'
+    density:
+      lax:
+        description: >-
+          Lax ear: the spikelets are set far apart along the rachis, so the ear looks open with visible
+          rachis between them.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "lax\nlâche\nlocker\nlaxa\n(w) Kranich, (s) Lennox"
+            accessed: '2026-12-28'
+      medium:
+        description: >-
+          Ear of medium density: the spikelets touch one another along the rachis without overlapping.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "medium\nmoyen\nmittel\nmedia\n(w) Solehio, (s) Granary"
+            accessed: '2026-12-28'
+      dense:
+        description: >-
+          Dense ear: the spikelets are closely set and press against each other along the rachis, giving a
+          compact ear.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "dense\ncompact\ndicht\ndensa\n(w) Cellule, (s) Virgile"
+            accessed: '2026-12-28'
+    wax:
+      glaucous:
+        description: >-
+          Ear coated in white glaucous epicuticular wax, densely covered so that the ear looks bluish-white
+          rather than green.
+        sources:
+          - ref: https://doi.org/10.1002/tpg2.70080
+            quote: "parent AGS2000 had highly glaucous spikes (mean score = 4.0) and flag leaves (mean score = 4.0)"
+            accessed: '2026-12-28'
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "strong\nforte\nstark\nfuerte\n(w) Edgar, (s) Specifik"
+            accessed: '2026-12-28'
+      non_glaucous:
+        description: >-
+          Ear without glaucous wax (glossy): no white wax bloom on the ear, which shows the plain green
+          colour of its surface.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "Ear: glaucosity\nÉpi : glaucescence\nÄhre: Bereifung\nabsent or very weak\nnulle ou très faible\nfehlend oder sehr gering nula o muy débil\n(w) Soissons"
+            accessed: '2026-12-28'
+          - ref: https://doi.org/10.1002/tpg2.70080
+            quote: "a small number of non‐glaucous genotypes were given a 0 score in the GWAS panel"
+            accessed: '2026-12-28'
+    colour:
+      white:
+        description: >-
+          White ear: the glumes are pale straw to white, the ear carrying no red or black pigmentation.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "white\nblanc\nweiß\nblanca\n(w) Solehio, (s) Granary"
+            accessed: '2026-12-28'
+      coloured:
+        description: >-
+          Coloured ear: the glumes are pigmented (red, brown or dark), so the ear is coloured rather than
+          white.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "colored\ncoloré\ngefärbt\ncoloreada\n(w) Sertori, (s) Bastian"
+            accessed: '2026-12-28'
+  flag_leaf:
+    angle:
+      erect:
+        description: >-
+          Erect flag leaf: the blade stands close to the vertical, held up beside the stem, so the leaf
+          points upward rather than out.
+        sources:
+          - ref: https://doi.org/10.1371/journal.pone.0283347
+            quote: "the genotypes with small flag leaves had erect flag leaves under both well-watered and drought-stressed conditions"
+            accessed: '2026-12-28'
+      semi_erect:
+        description: >-
+          Semi-erect flag leaf: the blade leaves the stem at an intermediate angle, sloping upward and
+          outward between the erect and the drooping attitude.
+        sources:
+          - ref: https://doi.org/10.1371/journal.pone.0283347
+            quote: "Under drought-stressed condition, 51 (26.3%), 97 (49.2%), and 48 (24.5%) genotypes had droopy, semi-erect and erect flag leaf angles, respectively"
+            accessed: '2026-12-28'
+      droopy:
+        description: >-
+          Droopy flag leaf: the blade bends over and hangs out horizontally or downwards from the stem.
+        sources:
+          - ref: https://doi.org/10.1371/journal.pone.0283347
+            quote: "bread wheat genotypes with large flag leaves had droopy and weakly-rolled to no-rolled leaves than narrow-leaved genotypes"
+            accessed: '2026-12-28'
+    wax:
+      glaucous_blade:
+        description: >-
+          Flag leaf blade coated in white glaucous wax on its abaxial side, all the way to the tip, so the
+          blade looks bluish-white rather than plain green.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "very strong\ntrès forte\nsehr stark\nmuy fuerte\n(w) Waximum"
+            accessed: '2026-12-28'
+          - ref: https://doi.org/10.1371/journal.pone.0283347
+            quote: "52 (26.5%) were classified to be strong waxy"
+            accessed: '2026-12-28'
+          - ref: https://doi.org/10.1002/tpg2.70080
+            quote: "GA06493‐13LE6 had glaucous spikes (mean score = 3.9) and flag leaves (mean score = 3.9)"
+            accessed: '2026-12-28'
+      non_glaucous_blade:
+        description: >-
+          Flag leaf blade without glaucous wax (glossy): no white wax bloom on the blade, which shows the
+          plain green colour of its surface.
+        sources:
+          - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+            quote: "absent or very weak\nnulle ou très faible\nfehlend oder sehr gering nula o muy débil\n(w) Courtot"
+            accessed: '2026-12-28'
+          - ref: https://doi.org/10.1371/journal.pone.0283347
+            quote: "Twenty seven genotypes representing 13.8% of germplasm were not waxy"
+            accessed: '2026-12-28'
+
+considered:
+  seasonal_type:
+    why: >-
+      Winter, alternative and spring wheat (UPOV Seasonal type) differ in their need of vernalization: it sets
+      when the plant heads and how many tillers and spikelets it makes, but not how it is built. It is a
+      phenological split, tied to sowing season, taken as context and not as a plant type.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Ad. 27: Seasonal type The seasonal type (need of vernalization) should be assessed on plots sown in springtime."
+        accessed: '2026-12-28'
+  growth_habit:
+    why: >-
+      Plant growth habit (erect through intermediate to prostrate) is the attitude of the leaves and tillers
+      of the seedling/tillering plant: the crop's winter cultivars are mostly intermediate to semi-prostrate at
+      that stage, and the tillers stand erect once the culms elongate. It is an attitude of the young plant
+      that grades continuously over cultivars, not a structure of the grown plant, so it is not a plant type.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "The growth habit should be assessed visually from the attitude of the leaves and tillers."
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.3389/fpls.2026.1745479
+        quote: "The seedling PA of the 550 winter wheat cultivars and advanced lines was predominantly characterized as intermediate to semi-prostrate."
+        accessed: '2026-12-28'
+  shoot_branching:
+    why: >-
+      Branching in the crop is basal tillering: the side shoots are tillers that arise from axillary bud
+      primordia of the main shoot, each tiller growing its own culm and ear, and the culm ends in the spike.
+      Every cultivar of the crop is built this way, so the branching is the growth form (a tillering grass) and
+      not a split between plant types; the number of tillers is a count taken as a trait.
+    sources:
+      - ref: https://doi.org/10.3389/fpls.2023.1142779
+        quote: "Tillers are derived from axillary bud primordium, which formed at the axil of the leaf primordium"
+        accessed: '2026-12-28'
+  severe_dwarf_classes:
+    why: >-
+      Strongly dwarfing alleles (Rht-B1c, Rht-D1c/Rht10) and stacked dwarf combinations exist in genetic
+      material, but no source shows them as a class the crop is grown in: the accessions fall into the two
+      height groups (old tall germplasm and modern semi-dwarf varieties), and the collection held no double
+      dwarfs. So the crop's structural height split is tall against semi-dwarf only.
+    sources:
+      - ref: https://doi.org/10.3390/ijms231911402
+        quote: "In addition, there were no double dwarfs combining Rht-D1b with Rht-B1b or Rht-B1e in the collection studied."
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.3390/genes17050567
+        quote: "Rht10 (Rht-D1c) further amplifies this effect via tandem duplication of the Rht-D1b region"
+        accessed: '2026-12-28'
+  other_subspecies:
+    why: >-
+      Club wheat, Indian dwarf wheat and spelt (T. aestivum ssp. compactum, sphaerococcum, spelta) have short
+      dense ears, hemispherical grains or hulled grain, but they are other subspecies of hexaploid wheat, not
+      the bread wheat crop (T. aestivum ssp. aestivum) this card describes.
+    sources:
+      - ref: https://doi.org/10.3389/fpls.2025.1536991
+        quote: "Compactum, also known as club wheat, is characterized by short ears, uniformly dense, and oblong or oval, which can be awned or awnless."
+        accessed: '2026-12-28'
+  seed_characters:
+    why: >-
+      Characters of the dry seed (seed colour and coloration with phenol): the grain is enclosed by the lemma
+      and palea on the standing plant and both are graded on threshed seed or in a phenol test, so neither is
+      a form visible on the plant.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Ad. 1: Seed: color The seed color should be observed on dry seeds or by using NaOH solution (seeds soaked for 10 minutes at 60°C or 60 minutes at room temperature in a 5M NaOH solution)."
+        accessed: '2026-12-28'
+  coleoptile_anthocyanin:
+    why: >-
+      Anthocyanin coloration of the coleoptile is scored in the laboratory on germinating seeds (coleoptiles
+      about 1 cm long, stage 09-11): a colour of the seedling's protective sheath, not a structure of the
+      grown plant.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Time of recording: Coleoptiles fully developed (about 1 week) at stage 09-11"
+        accessed: '2026-12-28'
+  auricle_anthocyanin:
+    why: >-
+      Anthocyanin coloration of the flag leaf auricles is the colour of the two small claw-like appendages at
+      the leaf collar, scored between stages 49 and 60: a detail of the collar, too small to be a form of the
+      plant.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Ad. 6: Flag leaf: anthocyanin coloration of auricles The appropriate scoring time between stages 49 and 60 should be determined depending on the location."
+        accessed: '2026-12-28'
+  ear_emergence_time:
+    why: >-
+      Time of ear emergence (very early to very late) is heading date, a timing of development, not a
+      structure of the plant.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Ad. 7: Time of ear emergence Time of ear emergence is reached when the first spikelet is visible on 50% of ears."
+        accessed: '2026-12-28'
+  sheath_and_neck_glaucosity:
+    why: >-
+      The glaucosity of the flag leaf sheath and of the peduncle neck is scored in the same 5-state scale as
+      the blade and the ear; the library builds the wax of the two tissues the crop's glaucousness mapping
+      scores separately (the spike and the flag leaf blade), and the sheath and neck carry the wax form of
+      the stem and leaf rather than a separate aspect of the plant.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Culm: glaucosity of neck\nTige : glaucescence du col de l’épi"
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.1002/tpg2.70080
+        quote: "The visual classification criteria were different for the spike and flag leaf phenotypes, as the trait manifests differently in the two tissues."
+        accessed: '2026-12-28'
+  lower_glume_details:
+    why: >-
+      Hairiness of the lower glume (external and internal surface), shoulder width, shoulder shape, beak
+      length and beak shape are characters of one glume scored on spikelets in the mid-third of the ear:
+      microscopic details of the glume, not separable as forms of the whole plant.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Characteristics of lower glume should be observed on spikelets in the midthird of ear."
+        accessed: '2026-12-28'
+  rachis_hairiness:
+    why: >-
+      The area of hairiness on the convex surface of the apical rachis segment is scored post-harvest on the
+      ear's top segment: a microscopic detail of the rachis.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Apical rachis segment: area of hairiness on convex surface"
+        accessed: '2026-12-28'
+  plant_height_classes:
+    why: >-
+      Plant length (the height of the culm including stem, ear, awns and scurs) is what separates the two
+      plant types of the crop, tall and semi-dwarf; the height split is entered under types, not as a form
+      of one organ.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Ad. 13: Plant: length The length of plant includes stem, ear, awns and scurs."
+        accessed: '2026-12-28'
+  straw_pith:
+    why: >-
+      The pith of the straw (thin, medium, thick or filled) is internal anatomy read on a cross-section half
+      way between the base of the ear and the uppermost node; it is not visible on the outside of the stem.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Ad. 14: Straw: pith in cross section Pith in cross section should be observed half way between base of ear and uppermost node."
+        accessed: '2026-12-28'
+  ear_length:
+    why: >-
+      Ear length is a continuous length measured from the base to the tip of the ear excluding awns and
+      scurs: a size, given as a trait in the card, not a discrete form.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Ad. 16: Ear: length Length of ear should be observed excluding awns and scurs."
+        accessed: '2026-12-28'
+  awn_length:
+    why: >-
+      The length of the scurs or awns is a continuous length (very short to very long, or cm) on the plants
+      that have them: it is given as the awn length trait on awned ears in the card, the presence classes
+      being the spike_inflorescence.awns aspect.
+    sources:
+      - ref: https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf
+        quote: "Ad. 18: Ear: length of scurs or awns Cannot be observed on varieties with no scurs nor awns."
+        accessed: '2026-12-28'
+  wax_degrees:
+    why: >-
+      Wax is scored in degrees by every source: five states in UPOV (absent or very weak to very strong), a
+      0-4 rating in the glaucousness mapping study, four classes in the drought study (not waxy, intermediate,
+      strong wax, mixture). The library grows the two ends the crop is described with (glaucous and
+      non-glaucous); the intermediate scores are degrees of wax on the same structure, not separate forms.
+    sources:
+      - ref: https://doi.org/10.1002/tpg2.70080
+        quote: "Glaucousness phenotypes were scored visually using a 0–4 scale, where a 0 rating denotes a “glossy” or waxless/non‐glaucous phenotype, and a 4 rating is a highly glaucous phenotype."
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.1371/journal.pone.0283347
+        quote: "Genotypes that fell into the four categories of leaf waxiness were found."
+        accessed: '2026-12-28'
+  flag_leaf_size:
+    why: >-
+      Flag leaf size (small = 3 to very large = 9) is a size class of the blade: a magnitude below the
+      continuous flag leaf length and width, given as traits in the card, not a form of the organ.
+    sources:
+      - ref: https://doi.org/10.1371/journal.pone.0283347
+        quote: "The size of the flag leaf of each genotype was observed, scored and classified into small = 3, intermediate = 5, large = 7 and very large = 9"
+        accessed: '2026-12-28'
+  flag_leaf_rolling:
+    why: >-
+      Flag leaf rolling (no rolling to fully-rolled) is the blade's response to water deficit: the counts of
+      rolled genotypes shifted between the drought-stressed and the well-watered treatment, so it is a stress
+      response recorded under the card's conditions, not a structural form of the plant.
+    sources:
+      - ref: https://doi.org/10.1371/journal.pone.0283347
+        quote: "The flag leaf rolling habit of each genotype was visually observed, scored and classified using the scale of [], where: 1 = no rolling or outward leaf rolling, 2 = weakly-rolled, 3 = semi-rolled or twisted type leaf rolling and 4 = fully-rolled or inward leaf rolling."
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.1371/journal.pone.0283347
+        quote: "Out of the 196 wheat genotypes, 50 (25.5%) manifested no flag leaf rolling, 55 (28.1%) were scored weak rolling, 49 (25.0%) exhibited semi-rolling, while 42 (21.4%) had full rolling flag leaves under drought-stressed conditions"
+        accessed: '2026-12-28'
+  disease_severity:
+    why: >-
+      Disease severity (highly resistant to highly susceptible) is a score of damage by a disease, a
+      condition of the crop (entered under the card's conditions), not a structure of the plant.
+    sources:
+      - ref: https://doi.org/10.1371/journal.pone.0283347
+        quote: "2.4.1.5 Disease severity score. Disease severity was scored using the scale described by [], where: 0 = highly resistant (HR), 1 = resistant (R), 3 = moderately resistance (MR), 5 = moderately susceptible (MS), 7 = susceptible (S) and 9 = highly susceptible (HS)."
+        accessed: '2026-12-28'
+  physiological_traits:
+    why: >-
+      Canopy temperature depression, flag leaf chlorophyll content (SPAD), relative water content, excised
+      leaf water retention, relative water loss and leaf membrane stability index are physiological
+      measurements of the leaf under water stress, not structures of the plant.
+    sources:
+      - ref: https://doi.org/10.1371/journal.pone.0283347
+        quote: "Data were collected on five morphological traits (flag leaf size, flag leaf angle, flag leaf rolling, leaf waxiness and resistance to diseases) and 14 physiological traits."
+        accessed: '2026-12-28'
+      - ref: https://doi.org/10.1371/journal.pone.0283347
+        quote: "Relative water content (RWC), Excised leaf water retention (ELWR), Relative water loss (RWL), Leaf membrane stability index (LMSI), as well as Canopy temperature depression (CTD) at heading (CTDH), anthesis (CTDA), milking (CTDM), dough stage (CTDD) and ripening (CTDR) were estimated."
+        accessed: '2026-12-28'
+
+characteristics:
+  https://www.upov.int/documents/d/upov/tg-documents-en-tg003.pdf:
+    - {name: "Seed: color", considered: seed_characters}
+    - {name: "Seed: coloration with phenol", considered: seed_characters}
+    - {name: "Coleoptile: anthocyanin coloration", considered: coleoptile_anthocyanin}
+    - {name: "Plant: growth habit", considered: growth_habit}
+    - {name: "Plant: frequency of plants with recurved flag leaves", form: flag_leaf.angle}
+    - {name: "Flag leaf: anthocyanin coloration of auricles", considered: auricle_anthocyanin}
+    - {name: "Time of ear emergence", considered: ear_emergence_time}
+    - {name: "Flag leaf: glaucosity of Dernière feuille : sheath glaucescence de la gaine", considered: sheath_and_neck_glaucosity}
+    - {name: "Flag leaf: glaucosity of Dernière feuille : blade glaucescence du limbe", form: flag_leaf.wax}
+    - {name: "Ear: glaucosity", form: spike_inflorescence.wax}
+    - {name: "Culm: glaucosity of neck", considered: sheath_and_neck_glaucosity}
+    - {name: "Lower glume: hairiness on external surface", considered: lower_glume_details}
+    - {name: "Plant: length", considered: plant_height_classes}
+    - {name: "Straw: pith in cross section", considered: straw_pith}
+    - {name: "Ear: density", form: spike_inflorescence.density}
+    - {name: "Ear: length", considered: ear_length}
+    - {name: "Ear: scurs or awns", form: spike_inflorescence.awns}
+    - {name: "Ear: length of scurs or awns", considered: awn_length}
+    - {name: "Ear: color", form: spike_inflorescence.colour}
+    - {name: "Ear: shape in profile", form: spike_inflorescence.shape}
+    - {name: "Apical rachis segment: area of hairiness on convex surface", considered: rachis_hairiness}
+    - {name: "Lower glume: shoulder width", considered: lower_glume_details}
+    - {name: "Lower glume: shoulder shape", considered: lower_glume_details}
+    - {name: "Lower glume: length of beak", considered: lower_glume_details}
+    - {name: "Lower glume: shape of beak", considered: lower_glume_details}
+    - {name: "Lower glume: area of hairiness on internal surface", considered: lower_glume_details}
+    - {name: "Seasonal type", considered: seasonal_type}
+  https://doi.org/10.1002/tpg2.70080:
+    - {name: "spike glaucousness", form: spike_inflorescence.wax}
+    - {name: "flag leaf glaucousness", form: flag_leaf.wax}
+    - {name: "Leaf glaucousness", form: flag_leaf.wax}
+  https://doi.org/10.1371/journal.pone.0283347:
+    - {name: "Flag leaf size", considered: flag_leaf_size}
+    - {name: "Flag leaf angle", form: flag_leaf.angle}
+    - {name: "Flag leaf rolling", considered: flag_leaf_rolling}
+    - {name: "Waxiness of leaf", form: flag_leaf.wax}
+    - {name: "Disease severity score", considered: disease_severity}
+    - {name: "Canopy temperature depression (CTD)", considered: physiological_traits}
+    - {name: "Flag leaf chlorophyll content", considered: physiological_traits}
+    - {name: "Relative water content", considered: physiological_traits}
+    - {name: "Excised leaf water retention (ELWR)", considered: physiological_traits}
+    - {name: "Relative water loss (RWL)", considered: physiological_traits}
+    - {name: "Leaf membrane stability index (MSI)", considered: physiological_traits}
