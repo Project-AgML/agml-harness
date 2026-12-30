@@ -1,0 +1,31 @@
+# The chat models the page offers; the first one available is selected at the start.
+#   api: openai (any OpenAI-compatible server) | anthropic
+#   key_env: the environment variable holding the key (its name only; a model whose variable is unset is greyed out)
+#   prices: USD per million tokens [cached input, uncached input, output], for the cost shown under each answer
+- id: deepseek
+  label: DeepSeek Flash
+  api: openai
+  base_url: https://api.deepseek.com
+  model: deepseek-flash
+  key_env: DEEPSEEK_API_KEY
+  reasoning_back: true          # its thinking mode needs each reply's reasoning sent back
+  images: true
+  max_tokens: 32768
+  prices: [0.006, 0.3, 1.2]     # as in scripts/mcp_run/launch_open.sh
+
+- id: claude
+  label: Claude Opus 5.5
+  api: anthropic                # ANTHROPIC_API_KEY or an `ant auth login` sign-in, found by the SDK
+  model: claude-opus-5-5
+  effort: medium                # low | medium | high | xhigh | max
+  images: true
+  max_tokens: 64000
+  prices: [0.2, 4.0, 20.0]
+
+- id: local
+  label: Local model
+  api: openai
+  base_url: http://127.0.0.1:8000/v1   # vLLM, llama.cpp or Ollama (http://127.0.0.1:11434/v1), tool calling on
+  model: ""                     # set to the served model's name to switch this entry on
+  images: false
+  max_tokens: 8192

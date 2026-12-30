@@ -1,0 +1,36 @@
+[project]
+name = "agml-viewer"
+version = "0.1.0"
+description = "Local chat + viewer over the agml MCP server (AgML datasets, knowledge base, crop cards and libraries)"
+requires-python = ">=3.12"
+dependencies = [
+    "agml-agent",
+    "mcp>=2.2.0",
+    "starlette>=1.6",
+    "uvicorn>=0.53",
+    "websockets>=17",
+    "openai>=3.40",
+    "anthropic>=2.22",
+    "pyyaml>=6.0",
+    "tabulate>=0.9",
+]
+
+[project.scripts]
+agml-viewer = "agml_viewer.app:main"
+
+# Its own environment (viewer/.venv), so installing the viewer never changes the one the agent runs use.
+[tool.uv.sources]
+agml-agent = { path = "..", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agml_viewer"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

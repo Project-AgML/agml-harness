@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgML viewer</title>
+<link rel="stylesheet" href="/web/style.css">
+<script type="importmap">{"imports": {"three": "/web/vendor/three/three.module.js", "three/addons/": "/web/vendor/three/addons/"}}</script>
+<script type="module" src="/web/app.js"></script>
+</head>
+<body>
+<section id="chat" aria-label="Chat">
+  <header>
+    <select id="model" aria-label="Chat model"></select>
+    <button id="new" type="button">New chat</button>
+    <span id="status" role="status"></span>
+    <button id="hide-chat" type="button" title="Hide the chat: the viewer takes the whole window" aria-label="Hide the chat">⟨</button>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <textarea id="input" rows="3" aria-label="Message" placeholder="Ask about a dataset, a paper or a crop"></textarea>
+    <button id="send" type="submit">Send</button>
+    <button id="stop" type="button" hidden>Stop</button>
+  </form>
+</section>
+<div id="split" role="separator" aria-orientation="vertical" aria-label="Resize chat and viewer" tabindex="0"
+  title="Drag to resize, double-click to reset"></div>
+<section id="viewer" aria-label="Viewer">
+  <header>
+    <button id="show-chat" type="button" title="Show the chat" hidden>Chat ⟩</button>
+    <button id="libraries" type="button" title="Every crop library on this computer, by crop">Libraries</button>
+    <nav id="tabs" aria-label="Open panels"></nav>
+    <button id="all" type="button">Show all</button>
+  </header>
+  <div id="panels"></div>
+</section>
+</body>
+</html>
