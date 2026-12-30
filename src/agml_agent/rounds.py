@@ -3,10 +3,10 @@
 After each full check and review (grow, fix1, fix2, ...) the launcher records the round: the build file as it was
 (memory/sim/<genus_species>/rounds/<label>.py) and how the round went (rounds/rounds.yaml): library plants the
 reviewer passed (possible or unusual), library plants, whether the library check passed. A round is worse than the
-best so far when its library check failed where the best's passed, or both checks agree and the reviewer passed
-fewer library plants (24 Dec: a passing check first; run 5 ended on a 28-plant library whose check failed, chosen
-over a 68-plant one whose check passed by 3 against 1 of 12 plants passed, within what a 12-plant review varies on
-the same plants). Then the best round's build file is put back and its library re-assembled from its batches (they stay on
+best so far when the review failed where the best's passed, or the reviewer passed fewer library plants, or both
+agree and its library check failed where the best's passed (29 Dec: the reviewer first, see score(); from 24 Dec
+to 29 Dec a passing check ranked first, after run 5 ended on a 28-plant library whose check failed, chosen over a
+68-plant one whose check passed by 3 against 1 of 12 plants passed). Then the best round's build file is put back and its library re-assembled from its batches (they stay on
 disk: batch.py assemble), and the next session is told. At the end of a crop the run's library is the best round's.
 Equal rounds (25 Dec): the one with fewer library plants the reviewer called wrong, then the later (run 6's fix 1 and fix
 2 both passed the check with 0 of 12 passed; the earlier was kept although fix 2 had no plant judged wrong and was the
@@ -76,19 +76,21 @@ def unfinished(r: dict) -> bool:
 
 
 def score(r: dict) -> tuple:
-    """A passing library check first, then library plants the reviewer passed, then fewer judged wrong, then more
-    graded possible (not only unusual), then better against the Helios standard (better minus worse), then fewer
-    checklist items open. 26 Dec: run 7's passing fix rounds (12 of 12, check ok, none wrong) were split on the open
+    """A passing review first, then library plants the reviewer passed, then a passing library check, then fewer
+    judged wrong, then more graded possible (not only unusual), then better against the Helios standard (better minus
+    worse), then fewer checklist items open. 29 Dec (Earl): the reviewer ranks before the library check (how the plants
+    look decides the library; the correlation check stays loose, 23 Dec); run 13 had kept fix3 (check ok, review FAIL
+    on 3 ear forms) over fix4 (review PASS, every form told apart, one correlation short). 26 Dec: run 7's passing fix rounds (12 of 12, check ok, none wrong) were split on the open
     count first, which rises when the reviewer looks closer; it kept fix 2 (7 possible, 2 better / 4 worse) over fix 5
     (11 possible, 3 better / 1 worse), and Earl chose fix 5. 26 Dec (Earl): a passing review counts before plants
     passed; run 8b kept grow (12 of 12 passed, FAIL on a leaf angle form) over fix 3 (9 of 12, PASS, every organ
     form told apart blind) and started fix 4 from grow."""
-    return (bool(r.get("check_ok")), r.get("verdict") == "PASS", r.get("passed") or 0, -(r.get("wrong") or 0), r.get("possible") or 0,
+    return (r.get("verdict") == "PASS", r.get("passed") or 0, bool(r.get("check_ok")), -(r.get("wrong") or 0), r.get("possible") or 0,
             r.get("versus_standard") or 0, -((r.get("checklist") or {}).get("open") or 0))
 
 
 def best(rs: list[dict]) -> dict | None:
-    """The best round: a passing library check, then a passing review, then most library plants passed by the reviewer, then fewest judged
+    """The best round: a passing review, then most library plants passed by the reviewer, then a passing library check, then fewest judged
     wrong, then most graded possible, then best against the Helios standard, then fewest checklist items open; the
     later of equals (the builder's later work, which no review found worse). Rounds the deadline or budget
     stopped are left out."""

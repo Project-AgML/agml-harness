@@ -15,7 +15,8 @@ not a different plant per stage.
   your code does with `age`: Helios grows its own plant with age; organs you build yourself must appear, grow and
   change colour with the stage as the card's stages and stage looks say (none before its stage). Test one stage
   with `plant_try` and `age: <that stage's days>`.
-- **Batches and check.** `library_batch` grows every plant through every stage and keeps it only when every stage
+- **Batches and check.** `library_batch` grows every plant at the last stage first; a plant outside the card there
+  is rejected without growing its earlier stages. The others are grown through every stage and kept only when every stage
   is inside that stage's card rows, without faults, and without organs the card says it does not have yet (the
   reasons name the stage: `BBCH 3 plant_height ... outside`). Coverage is given per stage too. `library_view` with
   `stages: true` shows one plant at every stage.

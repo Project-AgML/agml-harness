@@ -512,6 +512,18 @@ def same_inputs(a: dict, b: dict) -> bool:
     return {k: v["sha256"] for k, v in a.items()} == {k: v["sha256"] for k, v in b.items()}
 
 
+def batch_stages(h: dict) -> list[int]:
+    """The BBCH stages a batch's plants were grown through ([] for one age)."""
+    return sorted(int(b) for b in ((h.get("design") or {}).get("stages") or {}))
+
+
+def next_batch_number(prev: list) -> int:
+    """One more than the highest batch number so far (29 Dec: not the count of batch files, which reused b76 when
+    two batches were moved out of a library and the new batch overwrote it)."""
+    return max((int(h["id"][1:]) for h, _ in prev if str(h.get("id", "")).startswith("b") and h["id"][1:].isdigit()),
+               default=0) + 1
+
+
 def renders_dir(lib: Path) -> Path:
     """The render cache of a library (outside the record: renders can differ by GPU): sim/out/<library path>."""
     lib = lib.resolve()
@@ -533,10 +545,11 @@ def assemble(lib: Path, now: bool = False) -> dict:
     if not heads:
         raise SystemExit(f"{lib}: no batches")
     current = inputs_now(heads[-1][0]["inputs"]) if now else heads[-1][0]["inputs"]
-    use = [(h, ps) for h, ps in heads if same_inputs(h["inputs"], current)]
+    stages = batch_stages(heads[-1][0])     # 29 Dec: and at the same stages (a one-age batch is not a staged library's)
+    use = [(h, ps) for h, ps in heads if same_inputs(h["inputs"], current) and batch_stages(h) == stages]
     if not use:
         raise SystemExit(f"{lib}: no batch was grown from the input files as they are now")
-    old = [h for h, _ in heads if not same_inputs(h["inputs"], current)]
+    old = [h for h, _ in heads if not (same_inputs(h["inputs"], current) and batch_stages(h) == stages)]
     kept = []
     for h, ps in use:
         for p in ps:
@@ -576,7 +589,8 @@ def assemble(lib: Path, now: bool = False) -> dict:
            "batches": [{"id": h["id"], "plant_type": h["plant_type"], "n": h["n"], "seed": h["seed"],
                         "aimed": bool(h["design"].get("aim")), "kept": h["kept"], "finished": h["finished"],
                         "sha256": core.sha256(lib / "batches" / f"{h['id']}.jsonl")} for h, _ in use],
-           "superseded": [{"id": h["id"], "kept": h["kept"], "why": "grown from other inputs"} for h in old],
+           "superseded": [{"id": h["id"], "kept": h["kept"], "why": "grown from other inputs" if not same_inputs(h["inputs"], current)
+                           else "grown at other stages"} for h in old],
            "plants": {"file": "plants.jsonl", "count": len(kept), "sha256": core.sha256(lib / "plants.jsonl")},
            "coverage": {t: {"kept": c["kept"], "mean_spanned": c["mean_spanned"]} for t, c in cov.items()},
            "renders": {"stored": False, "cache": rd.relative_to(ROOT).as_posix() if rd.is_relative_to(ROOT) else str(rd)},
@@ -611,7 +625,8 @@ def _software() -> dict:
 def grow_staged(a, fd, link: dict, card: dict, p: dict, j: int, seed: int, rd: Path, recs: list) -> None:
     """One plant of a staged batch: grown through every stage (build.stage_records), compared at each (compare_stages),
     rendered at each stage when kept (side_<j>_s<bbch>.png, top_, close_; the last stage also as side_<j>.png, what a
-    library at one age has), and its record appended to recs."""
+    library at one age has), and its record appended to recs. 29 Dec: the last stage is grown and compared first; a
+    plant rejected there is not grown at the earlier stages (its record has the last stage only)."""
     import build as bld
     ages = {int(b): v for b, v in run_stages(card, getattr(a, "stages", None)).items()}
     turns, shots = {}, []
@@ -630,8 +645,11 @@ def grow_staged(a, fd, link: dict, card: dict, p: dict, j: int, seed: int, rd: P
             bld.render(built, close, look=extra["close_up"], distance=getattr(fd, "CLOSE_UP_DISTANCE", 0.45))
             shots.append(close)
 
+    def last_kept(r):
+        return compare_stages(card, r, link, a.type, turns)["kept"]
+
     try:
-        rec = bld.stage_records(fd, link, p, j, seed * 1000 + j, a.type, ages, on_built=seen)
+        rec = bld.stage_records(fd, link, p, j, seed * 1000 + j, a.type, ages, on_built=seen, last_kept=last_kept)
     except Exception as e:  # a plant the code cannot build is a rejected plant, with the reason
         rec = {"i": j, "seed": seed * 1000 + j, "group": a.type, "targets": p["targets"], "card_rows": p["card_rows"],
                "measured": {}, "extra": {}}
@@ -682,8 +700,9 @@ def cmd_grow(a) -> None:
     inputs = {k: {"path": p, "sha256": core.sha256(ROOT / p)} for k, p in files.items()}
     (lib / "batches").mkdir(parents=True, exist_ok=True)
     prev = [read_batch(f) for f in batch_files(lib)]
-    bid = f"b{len(prev) + 1:02d}"
-    seed = a.seed if a.seed is not None else len(prev) + 1
+    num = next_batch_number(prev)
+    bid = f"b{num:02d}"
+    seed = a.seed if a.seed is not None else num
     # aim at the gaps of this type's kept plants grown from the same inputs, unless --wide
     kept_now = [dict(p, group=h["plant_type"]) for h, ps in prev if same_inputs(h["inputs"], inputs)
                 and h["plant_type"] == a.type for p in ps if p["kept"]]

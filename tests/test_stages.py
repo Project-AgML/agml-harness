@@ -172,3 +172,38 @@ def test_review_plants_are_spread_over_stages_in_groups_of_three():
     assert got[:12] == [9, 9, 9, 6, 6, 6, 4, 4, 4, 1, 1, 1]       # the first (form-covering) plants at the last stage
     assert got[12:] == [9, 6, 4]                                   # the hidden tests over the same stages
     assert batch.review_stages([{"kind": "library"}] * 2, ages) == [9, 9]   # too few for groups: the last stage
+
+
+def test_a_plant_rejected_at_the_last_stage_is_not_grown_at_the_earlier_ones(tmp_path, monkeypatch):
+    """29 Dec: the last stage is grown and compared first; a plant outside the card there skips the earlier stages."""
+    fd, calls = fake_fd()
+    seen = []
+    rec = build.stage_records(fd, {}, P, 0, 7, "tall", AGES, on_built=lambda b, bt, ex: seen.append(b),
+                              last_kept=lambda r: False)
+    assert seen == [9] and list(rec["stages"]) == ["9"] and {c[2] for c in calls} == {120.0}
+    fd, _ = fake_fd()
+    rec = build.stage_records(fd, {}, P, 0, 7, "tall", AGES, last_kept=lambda r: list(r["stages"]) == ["9"])
+    assert list(rec["stages"]) == ["1", "5", "9"]                                  # kept at the last: every stage
+
+    monkeypatch.setattr(build, "render", lambda built, path, **k: Path(path).write_text("png"))
+    monkeypatch.setattr(batch, "render_top", lambda built, path, *a, **k: Path(path).write_text("png"))
+    monkeypatch.setattr(batch, "sharpest_turn", lambda built, link: 10.0)
+    monkeypatch.setattr(batch, "top_of", lambda built: 1.0)
+    a = argparse.Namespace(stages="1,5,9", type="tall", no_render=False)
+    recs = []
+    batch.grow_staged(a, fd, {}, CARD, dict(P, targets={"plant_height": 1.3}, aimed=None), 0, 1, tmp_path, recs)
+    r = recs[0]                                                                    # 1.3 m: outside 0.6-1.0 at BBCH 9
+    assert not r["kept"] and list(r["stages"]) == ["9"] and r["stage_kept"] == {"9": False}
+    assert r["outside"][0]["stage"] == 9 and not (tmp_path / "side_000_s1.png").exists()
+    recs = []
+    batch.grow_staged(a, fd, {}, CARD, dict(P, aimed=None), 1, 1, tmp_path, recs)  # inside at every stage
+    assert recs[0]["kept"] and set(recs[0]["stages"]) == {"1", "5", "9"}
+
+
+def test_batch_numbers_continue_from_the_highest_and_stages_split_libraries():
+    """29 Dec: a batch moved out of a library must not make the next batch reuse a number; a batch grown at one age
+    is not part of a library whose newest batch was grown through the stages."""
+    prev = [({"id": "b01"}, []), ({"id": "b03"}, [])]
+    assert batch.next_batch_number(prev) == 4 and batch.next_batch_number([]) == 1
+    assert batch.batch_stages({"design": {"stages": {9: 120.0, 1: 15.0}}}) == [1, 9]
+    assert batch.batch_stages({"design": {}}) == []

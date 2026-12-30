@@ -93,15 +93,26 @@ def test_a_round_the_budget_stopped_is_not_compared_either(tmp_path):
     assert rounds.best(rounds.load(tmp_path, "x"))["round"] == "grow"
 
 
-def test_a_passing_check_counts_before_plants_passed(tmp_path):
-    """Run 5: fix3 (3 passed, check failing, 28 plants) against fix5 (1 passed, check ok, 68 plants)."""
-    _round(tmp_path, "fix3", "v3", 3, check_ok=False)
-    _round(tmp_path, "fix5", "v5", 1, check_ok=True)
+def test_plants_passed_count_before_a_passing_check(tmp_path):
+    """29 Dec: the reviewer ranks before the library check. fix3 (1 passed, check ok) against fix4 (3 passed, check
+    failing): fix4 is best; a check only splits rounds the reviewer graded the same."""
+    _round(tmp_path, "fix3", "v3", 1, check_ok=True)
+    _round(tmp_path, "fix4", "v4", 3, check_ok=False)
     assert rounds.after(tmp_path, "x", None) == ""
+    assert rounds.best(rounds.load(tmp_path, "x"))["round"] == "fix4"
+    _round(tmp_path, "fix5", "v5", 3, check_ok=True)                   # as many passed and the check ok: better
     assert rounds.best(rounds.load(tmp_path, "x"))["round"] == "fix5"
-    _round(tmp_path, "fix6", "v6", 4, check_ok=False)                  # more passed but the check fails: worse
+    _round(tmp_path, "fix6", "v6", 2, check_ok=True)                   # fewer passed, check ok: worse
     assert rounds.after(tmp_path, "x", None) != ""
     assert (tmp_path / "memory/sim/x/foundation.py").read_text() == "v5"
+
+
+def test_a_passing_review_counts_before_a_passing_check():
+    """Run 13: fix3 (check ok, review FAIL, 10 passed) against fix4 (check failing, review PASS, 8 passed)."""
+    fix3 = {"round": "fix3", "check_ok": True, "verdict": "FAIL", "passed": 10}
+    fix4 = {"round": "fix4", "check_ok": False, "verdict": "PASS", "passed": 8}
+    fix6 = {"round": "fix6", "check_ok": False, "verdict": "FAIL", "passed": 7}
+    assert rounds.best([fix3, fix4, fix6])["round"] == "fix4"
 
 
 def test_a_check_counts_for_a_library_named_below_the_species(tmp_path):
